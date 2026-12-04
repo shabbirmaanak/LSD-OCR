@@ -17,6 +17,113 @@ document.addEventListener('DOMContentLoaded', () => {
     setupInputEvents();
     setupFontUpload();
     setupActions();
+    setupSuggestFix();
+    loadCommunityRules();
+
+    const presetSelectEl = document.getElementById('preset-select');
+    if (presetSelectEl) {
+        presetSelectEl.addEventListener('change', () => loadCommunityRules());
+    }
+
+    async function loadCommunityRules() {
+        try {
+            const presetSelect = document.getElementById('preset-select');
+            const preset = presetSelect ? presetSelect.value : 'alkanz_normal';
+            const res = await fetch(`/api/rules/community?preset=${encodeURIComponent(preset)}`);
+            const data = await res.json();
+            if (data.success && data.rules && Object.keys(data.rules).length > 0) {
+                Object.assign(ruleManager.rules, data.rules);
+                ruleManager.render();
+                performLiveConversion();
+            }
+        } catch (e) {
+            console.error("Error loading community rules:", e);
+        }
+    }
+
+    function setupSuggestFix() {
+        const btnOpen = document.getElementById('btn-suggest-fix');
+        const btnClose = document.getElementById('btn-close-suggest-modal');
+        const btnCancel = document.getElementById('btn-cancel-suggest');
+        const btnSubmit = document.getElementById('btn-submit-suggest');
+        const modal = document.getElementById('suggest-fix-modal');
+        const originalField = document.getElementById('suggest-original');
+        const correctedField = document.getElementById('suggest-corrected');
+        const contextField = document.getElementById('suggest-context');
+        const statusMsg = document.getElementById('suggest-status-msg');
+
+        if (!modal || !btnOpen) return;
+
+        function openModal() {
+            const outputEditor = document.getElementById('output-editor');
+            const selected = outputEditor ? outputEditor.value.substring(outputEditor.selectionStart, outputEditor.selectionEnd) : '';
+            originalField.value = selected || '';
+            correctedField.value = '';
+            contextField.value = '';
+            statusMsg.classList.add('hidden');
+            modal.classList.remove('hidden');
+        }
+
+        function closeModal() {
+            modal.classList.add('hidden');
+        }
+
+        btnOpen.addEventListener('click', openModal);
+        if (btnClose) btnClose.addEventListener('click', closeModal);
+        if (btnCancel) btnCancel.addEventListener('click', closeModal);
+
+        if (btnSubmit) {
+            btnSubmit.addEventListener('click', async () => {
+                const original = originalField.value.trim();
+                const corrected = correctedField.value.trim();
+                const context = contextField.value.trim();
+
+                if (!original || !corrected) {
+                    statusMsg.textContent = "Please fill in both the wrong text and the corrected text.";
+                    statusMsg.className = "text-xs text-rose-600";
+                    statusMsg.classList.remove('hidden');
+                    return;
+                }
+
+                const presetSelect = document.getElementById('preset-select');
+                const preset = presetSelect ? presetSelect.value : 'alkanz_normal';
+
+                btnSubmit.disabled = true;
+                btnSubmit.textContent = "Submitting...";
+
+                try {
+                    const res = await fetch('/api/suggestions', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            original_snippet: original,
+                            corrected_snippet: corrected,
+                            context: context,
+                            preset: preset
+                        })
+                    });
+                    const data = await res.json();
+                    if (data.success) {
+                        statusMsg.textContent = "Thanks! Your suggestion was submitted for review.";
+                        statusMsg.className = "text-xs text-emerald-700";
+                        statusMsg.classList.remove('hidden');
+                        setTimeout(closeModal, 1500);
+                    } else {
+                        statusMsg.textContent = "Error: " + (data.detail || "Could not submit suggestion.");
+                        statusMsg.className = "text-xs text-rose-600";
+                        statusMsg.classList.remove('hidden');
+                    }
+                } catch (err) {
+                    statusMsg.textContent = "Network error: " + err.message;
+                    statusMsg.className = "text-xs text-rose-600";
+                    statusMsg.classList.remove('hidden');
+                } finally {
+                    btnSubmit.disabled = false;
+                    btnSubmit.textContent = "Submit Suggestion";
+                }
+            });
+        }
+    }
 
     function setupFontUpload() {
         const btnUploadFont = document.getElementById('btn-upload-font');

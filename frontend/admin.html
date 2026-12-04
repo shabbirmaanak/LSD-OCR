@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LSD-OCR — Suggestion Review</title>
+    <link rel="icon" type="image/png" href="/static/img/logo.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <style>html, body { direction: ltr; text-align: left; }</style>
+</head>
+<body class="bg-[#f7f4ee] text-slate-800 min-h-screen flex flex-col antialiased">
+
+    <header class="bg-white/90 backdrop-blur-md border-b border-[#e6dfd5] sticky top-0 z-40 px-4 py-3 shadow-sm">
+        <div class="max-w-[1100px] mx-auto flex items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+                <img src="/static/img/logo.png" alt="Lisan Al Dawat Logo" class="w-9 h-9 rounded-xl border border-amber-600/30 object-contain bg-amber-50/20 p-0.5">
+                <h1 class="text-base font-bold text-[#0f4c81]">Suggestion Review</h1>
+            </div>
+            <div class="flex items-center gap-2">
+                <select id="status-filter" class="bg-[#f7f4ee] border border-[#d8d0c2] text-slate-800 rounded-xl px-3 py-1.5 text-xs font-semibold">
+                    <option value="pending" selected>Pending</option>
+                    <option value="approved">Approved</option>
+                    <option value="rejected">Rejected</option>
+                    <option value="">All</option>
+                </select>
+                <button id="btn-refresh" class="bg-[#0f4c81] hover:bg-[#0c3c66] text-white font-semibold px-3 py-1.5 rounded-xl text-xs">
+                    <i class="fa-solid fa-rotate"></i> Refresh
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-[1100px] w-full mx-auto p-4 flex flex-col gap-4">
+
+        <div id="token-gate" class="bg-white border border-[#e4ded5] rounded-2xl p-4 shadow-sm flex items-center gap-3">
+            <i class="fa-solid fa-lock text-[#854d0e]"></i>
+            <input id="admin-token-input" type="password" placeholder="Admin token" class="flex-1 border border-stone-200 rounded-xl px-3 py-2 text-sm bg-stone-50 focus:outline-none focus:border-[#0f4c81]">
+            <button id="btn-save-token" class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold px-4 py-2 rounded-xl text-xs">Save</button>
+        </div>
+
+        <div id="suggestions-list" class="flex flex-col gap-3"></div>
+        <p id="empty-msg" class="hidden text-center text-sm text-slate-400 py-10">No suggestions here.</p>
+        <p id="error-msg" class="hidden text-center text-sm text-rose-600 py-4"></p>
+    </main>
+
+    <script>
+    const TOKEN_KEY = 'lsd_admin_token';
+
+    function getToken() { return localStorage.getItem(TOKEN_KEY) || ''; }
+    function setToken(t) { localStorage.setItem(TOKEN_KEY, t); }
+
+    document.getElementById('admin-token-input').value = getToken();
+
+    document.getElementById('btn-save-token').addEventListener('click', () => {
+        setToken(document.getElementById('admin-token-input').value.trim());
+        loadSuggestions();
+    });
+    document.getElementById('btn-refresh').addEventListener('click', loadSuggestions);
+    document.getElementById('status-filter').addEventListener('change', loadSuggestions);
+
+    async function loadSuggestions() {
+        const listEl = document.getElementById('suggestions-list');
+        const emptyEl = document.getElementById('empty-msg');
+        const errorEl = document.getElementById('error-msg');
+        listEl.innerHTML = '';
+        emptyEl.classList.add('hidden');
+        errorEl.classList.add('hidden');
+
+        const status = document.getElementById('status-filter').value;
+        const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+
+        try {
+            const res = await fetch(`/api/admin/suggestions${qs}`, {
+                headers: { 'X-Admin-Token': getToken() }
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                errorEl.textContent = data.detail || 'Request failed.';
+                errorEl.classList.remove('hidden');
+                return;
+            }
+            const suggestions = data.suggestions || [];
+            if (suggestions.length === 0) {
+                emptyEl.classList.remove('hidden');
+                return;
+            }
+            suggestions.forEach(renderCard);
+        } catch (e) {
+            errorEl.textContent = 'Network error: ' + e.message;
+            errorEl.classList.remove('hidden');
+        }
+    }
+
+    function renderCard(s) {
+        const listEl = document.getElementById('suggestions-list');
+        const card = document.createElement('div');
+        card.className = 'bg-white border border-[#e4ded5] rounded-2xl p-4 shadow-sm flex flex-col gap-2';
+
+        const statusColor = s.status === 'approved' ? 'text-emerald-700' : s.status === 'rejected' ? 'text-rose-600' : 'text-amber-700';
+
+        card.innerHTML = `
+            <div class="flex items-center justify-between text-xs text-slate-500">
+                <span>#${s.id} · preset: ${s.preset || '-'} · ${s.submitted_at}</span>
+                <span class="font-bold ${statusColor} uppercase">${s.status}</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="bg-rose-50 border border-rose-100 rounded-xl p-2">
+                    <div class="text-[10px] font-bold text-rose-600 mb-1">WRONG</div>
+                    <div dir="rtl" class="font-amiri text-base">${escapeHtml(s.original_snippet)}</div>
+                </div>
+                <div class="bg-emerald-50 border border-emerald-100 rounded-xl p-2">
+                    <div class="text-[10px] font-bold text-emerald-700 mb-1">CORRECTED</div>
+                    <div dir="rtl" class="font-amiri text-base">${escapeHtml(s.corrected_snippet)}</div>
+                </div>
+            </div>
+            ${s.context ? `<div class="text-xs text-slate-500">Context: ${escapeHtml(s.context)}</div>` : ''}
+            <div class="flex items-center gap-2 pt-1 ${s.status !== 'pending' ? 'hidden' : ''}">
+                <button class="btn-approve bg-emerald-700 hover:bg-emerald-800 text-white font-semibold px-3 py-1.5 rounded-xl text-xs" data-id="${s.id}">
+                    <i class="fa-solid fa-check"></i> Approve
+                </button>
+                <button class="btn-reject bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold px-3 py-1.5 rounded-xl text-xs" data-id="${s.id}">
+                    <i class="fa-solid fa-xmark"></i> Reject
+                </button>
+            </div>
+        `;
+
+        card.querySelector('.btn-approve')?.addEventListener('click', () => review(s.id, true));
+        card.querySelector('.btn-reject')?.addEventListener('click', () => review(s.id, false));
+
+        listEl.appendChild(card);
+    }
+
+    async function review(id, approve) {
+        try {
+            const res = await fetch(`/api/admin/suggestions/${id}/review`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Admin-Token': getToken() },
+                body: JSON.stringify({ approve: approve, note: '' })
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                loadSuggestions();
+            } else {
+                alert('Error: ' + (data.detail || 'Could not update suggestion.'));
+            }
+        } catch (e) {
+            alert('Network error: ' + e.message);
+        }
+    }
+
+    function escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str || '';
+        return div.innerHTML;
+    }
+
+    loadSuggestions();
+    </script>
+</body>
+</html>

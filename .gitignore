@@ -6,3 +6,5 @@ __pycache__/
 tesseract-main.zip
 uploads/
 .vercel
+.env
+.env.local

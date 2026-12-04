@@ -7,7 +7,7 @@ import json
 import base64
 import asyncio
 from typing import List, Optional, Dict, Any
-from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Response
+from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Response, Header
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
@@ -16,12 +16,43 @@ from pydantic import BaseModel
 from backend.converter_engine import convert_text, PRESETS, ALKANZ_NORMAL_RULES
 from backend.docx_generator import generate_lsd_docx
 from backend.doc_parser import extract_text_from_file
+from backend import db
 
 app = FastAPI(
     title="Lisan al Dawat Alkanz Unicode Document Converter",
     description="Non-AI Deterministic Converter for Alkanz, Kanzmarjan, and Unicode Lisan al Dawat documents.",
     version="2.0.0"
 )
+
+ADMIN_TOKEN = os.environ.get("LSD_ADMIN_TOKEN", "")
+
+
+@app.on_event("startup")
+async def on_startup():
+    try:
+        db.init_schema()
+    except Exception as e:
+        print(f"DB schema init skipped/failed: {e}")
+
+
+def require_admin(request_token: Optional[str]):
+    if not ADMIN_TOKEN:
+        raise HTTPException(status_code=503, detail="Admin review is not configured on this server.")
+    if not request_token or request_token != ADMIN_TOKEN:
+        raise HTTPException(status_code=401, detail="Invalid or missing admin token.")
+
+
+def get_merged_rules(preset_key: str) -> Dict[str, str]:
+    """Base preset rules + any admin-approved community corrections for that preset."""
+    preset_val = PRESETS.get(preset_key)
+    base_rules = dict(preset_val["rules"]) if preset_val else dict(ALKANZ_NORMAL_RULES)
+    try:
+        community_rules = db.get_approved_rules(preset_key)
+    except Exception as e:
+        print(f"Error fetching community rules: {e}")
+        community_rules = {}
+    base_rules.update(community_rules)
+    return base_rules
 
 # Enable CORS for web frontend
 app.add_middleware(
@@ -56,6 +87,63 @@ async def get_presets():
     })
 
 
+class SuggestionRequest(BaseModel):
+    original_snippet: str
+    corrected_snippet: str
+    context: Optional[str] = ""
+    preset: Optional[str] = "alkanz_normal"
+
+
+class ReviewRequest(BaseModel):
+    approve: bool
+    note: Optional[str] = ""
+
+
+@app.get("/api/rules/community")
+async def get_community_rules(preset: str = "alkanz_normal"):
+    """Returns admin-approved community correction rules for a preset, for the client to merge in."""
+    try:
+        rules = db.get_approved_rules(preset)
+    except Exception as e:
+        print(f"Error fetching community rules: {e}")
+        rules = {}
+    return JSONResponse(content={"success": True, "preset": preset, "rules": rules})
+
+
+@app.post("/api/suggestions")
+async def submit_suggestion(req: SuggestionRequest):
+    """Public endpoint: anyone can submit a correction suggestion for admin review."""
+    if not req.original_snippet.strip() or not req.corrected_snippet.strip():
+        raise HTTPException(status_code=400, detail="Both original and corrected text are required.")
+    if not db.is_configured():
+        raise HTTPException(status_code=503, detail="Suggestion storage is not configured on this server yet.")
+
+    suggestion_id = db.add_suggestion(
+        original_snippet=req.original_snippet.strip(),
+        corrected_snippet=req.corrected_snippet.strip(),
+        context=(req.context or "").strip(),
+        preset=req.preset or "alkanz_normal",
+    )
+    if suggestion_id is None:
+        raise HTTPException(status_code=500, detail="Could not save suggestion.")
+    return JSONResponse(content={"success": True, "id": suggestion_id})
+
+
+@app.get("/api/admin/suggestions")
+async def admin_list_suggestions(status: Optional[str] = None, x_admin_token: Optional[str] = Header(default=None)):
+    require_admin(x_admin_token)
+    return JSONResponse(content={"success": True, "suggestions": db.list_suggestions(status)})
+
+
+@app.post("/api/admin/suggestions/{suggestion_id}/review")
+async def admin_review_suggestion(suggestion_id: int, req: ReviewRequest, x_admin_token: Optional[str] = Header(default=None)):
+    require_admin(x_admin_token)
+    ok = db.review_suggestion(suggestion_id, approve=req.approve, reviewer_note=req.note or "")
+    if not ok:
+        raise HTTPException(status_code=404, detail="Suggestion not found or could not be updated.")
+    return JSONResponse(content={"success": True})
+
+
 @app.post("/api/convert")
 async def convert_document(
     file: Optional[UploadFile] = File(None),
@@ -87,14 +175,19 @@ async def convert_document(
         if not raw_text and not image_base64:
             raw_text = ""
             
-        # Parse custom rules if provided
+        # Parse custom rules if provided (the client sends its live-session rule table,
+        # which already includes community-approved rules fetched via /api/rules/community).
+        # Otherwise fall back to the server-side preset + community merge.
         rules_dict = None
         if custom_rules_json:
             try:
                 rules_dict = json.loads(custom_rules_json)
             except Exception:
                 rules_dict = None
-                
+
+        if not rules_dict:
+            rules_dict = get_merged_rules(preset)
+
         converted_text, replacements_count = convert_text(
             raw_text,
             rules=rules_dict,
@@ -232,3 +325,11 @@ async def read_root():
     if os.path.exists(index_file):
         return FileResponse(index_file)
     return {"message": "Lisan al Dawat Non-AI Converter Backend API is running."}
+
+
+@app.get("/admin")
+async def read_admin():
+    admin_file = os.path.join(frontend_dir, "admin.html")
+    if os.path.exists(admin_file):
+        return FileResponse(admin_file)
+    return {"message": "Admin page not found."}

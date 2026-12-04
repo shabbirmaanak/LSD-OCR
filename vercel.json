@@ -20,6 +20,10 @@
       "dest": "/backend/app.py"
     },
     {
+      "src": "/admin",
+      "dest": "/frontend/admin.html"
+    },
+    {
       "src": "/(.*)",
       "dest": "/frontend/index.html"
     }
