@@ -3,6 +3,24 @@
  * 100% Deterministic Document Converter for .docx, .txt, and .pdf
  */
 
+window.showToast = function (message, type) {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+    const colors = {
+        success: 'bg-emerald-700',
+        error: 'bg-rose-700',
+        info: 'bg-[#0f4c81]'
+    };
+    const toast = document.createElement('div');
+    toast.className = `${colors[type] || colors.info} text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg pointer-events-auto animate-in fade-in slide-in-from-bottom-2 duration-200`;
+    toast.textContent = message;
+    container.appendChild(toast);
+    setTimeout(() => {
+        toast.classList.add('opacity-0', 'transition-opacity', 'duration-300');
+        setTimeout(() => toast.remove(), 300);
+    }, 2800);
+};
+
 document.addEventListener('DOMContentLoaded', () => {
     const ruleManager = new RuleManager('rules-grid', 'preset-select');
     const editor = new TextEditor('input-editor', 'output-editor', 'font-select', 'replacement-stats');
@@ -31,7 +49,28 @@ document.addEventListener('DOMContentLoaded', () => {
     setupFontUpload();
     setupActions();
     setupSuggestFix();
+    setupCollapsiblePanels();
     loadCommunityRules();
+
+    function setupCollapsiblePanels() {
+        const btnToggleRules = document.getElementById('btn-toggle-rules');
+        const rulesPanel = document.getElementById('rules-editor-panel');
+        if (btnToggleRules && rulesPanel) {
+            btnToggleRules.addEventListener('click', () => {
+                rulesPanel.classList.toggle('hidden');
+            });
+        }
+
+        const btnToggleMoreTools = document.getElementById('btn-toggle-more-tools');
+        const moreToolsPanel = document.getElementById('more-tools-panel');
+        const moreToolsChevron = document.getElementById('more-tools-chevron');
+        if (btnToggleMoreTools && moreToolsPanel) {
+            btnToggleMoreTools.addEventListener('click', () => {
+                moreToolsPanel.classList.toggle('hidden');
+                if (moreToolsChevron) moreToolsChevron.classList.toggle('rotate-180');
+            });
+        }
+    }
 
     const presetSelectEl = document.getElementById('preset-select');
     if (presetSelectEl) {
@@ -120,7 +159,10 @@ document.addEventListener('DOMContentLoaded', () => {
                         statusMsg.textContent = "Thanks! Your suggestion was submitted for review.";
                         statusMsg.className = "text-xs text-emerald-700";
                         statusMsg.classList.remove('hidden');
-                        setTimeout(closeModal, 1500);
+                        setTimeout(() => {
+                            closeModal();
+                            if (window.showToast) window.showToast("Suggestion submitted for review — thank you!", "success");
+                        }, 1200);
                     } else {
                         statusMsg.textContent = "Error: " + (data.detail || "Could not submit suggestion.");
                         statusMsg.className = "text-xs text-rose-600";

@@ -19,14 +19,20 @@
 </head>
 <body class="bg-[#f7f4ee] text-slate-800 min-h-screen flex flex-col antialiased selection:bg-blue-600 selection:text-white">
 
+    <!-- Toast Notifications -->
+    <div id="toast-container" class="fixed bottom-4 inset-x-0 z-[60] flex flex-col items-center gap-2 pointer-events-none px-4"></div>
+
     <!-- Navigation Header -->
     <header class="bg-white/90 backdrop-blur-md border-b border-[#e6dfd5] sticky top-0 z-40 px-4 py-3 shadow-sm">
         <div class="max-w-[1600px] mx-auto flex items-center justify-between gap-2">
             <div class="flex items-center gap-3">
                 <img src="/static/img/logo.png" alt="Lisan Al Dawat Logo" class="w-10 h-10 rounded-xl border border-amber-600/30 object-contain bg-amber-50/20 p-0.5 shadow-sm hover:scale-105 transition">
-                <h1 class="text-base sm:text-lg font-bold text-[#0f4c81] tracking-wide">
-                    Lisan al-Dawat Converter
-                </h1>
+                <div class="flex flex-col leading-tight">
+                    <h1 class="text-base sm:text-lg font-bold text-[#0f4c81] tracking-wide">
+                        Lisan al-Dawat Converter
+                    </h1>
+                    <p class="hidden sm:block text-[11px] text-slate-500">Convert old documents to Word, or type phonetically — free, no login, corrected by the community.</p>
+                </div>
             </div>
 
             <div class="flex items-center gap-2">
@@ -42,12 +48,12 @@
     <main class="flex-1 flex flex-col max-w-[1600px] w-full mx-auto p-3 sm:p-5 gap-4">
 
         <!-- Mode Tab Switcher -->
-        <div class="flex items-center gap-2">
-            <button id="tab-btn-document" class="bg-[#0f4c81] text-white font-semibold px-4 py-2 rounded-xl text-xs shadow-sm transition flex items-center gap-1.5">
+        <div class="bg-white border border-[#e4ded5] rounded-2xl p-1 shadow-sm inline-flex items-center gap-1 self-start">
+            <button id="tab-btn-document" class="bg-[#0f4c81] text-white font-semibold px-4 py-2 rounded-xl text-xs transition flex items-center gap-1.5">
                 <i class="fa-solid fa-file-word"></i>
                 <span>Document Converter</span>
             </button>
-            <button id="tab-btn-phonetic" class="bg-white hover:bg-[#f3ede3] text-slate-700 border border-[#d8d0c2] font-semibold px-4 py-2 rounded-xl text-xs shadow-sm transition flex items-center gap-1.5">
+            <button id="tab-btn-phonetic" class="text-slate-500 hover:text-slate-800 hover:bg-[#f3ede3] font-semibold px-4 py-2 rounded-xl text-xs transition flex items-center gap-1.5">
                 <i class="fa-solid fa-keyboard"></i>
                 <span>Type Phonetically</span>
             </button>
@@ -155,53 +161,62 @@
                         </div>
                     </div>
 
-                    <!-- Bottom Row: Clean Responsive Action Buttons Bar -->
-                    <div class="grid grid-cols-2 sm:grid-cols-9 gap-2 pt-1 border-t border-[#d6cbba]/40">
+                    <!-- Primary Actions Row -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-[#d6cbba]/40">
                         <button id="btn-upload-pane" class="bg-[#0f4c81] hover:bg-[#0c3c66] text-white font-semibold py-2 px-2 rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-1.5">
-                            <i class="fa-solid fa-file-arrow-up text-blue-200"></i>
+                            <i class="fa-solid fa-file-arrow-up"></i>
                             <span>Upload File</span>
                         </button>
                         <input type="file" id="file-input-pane" accept=".docx,.txt,.pdf,.png,.jpg,.jpeg,.webp,.bmp,.tiff" class="hidden">
-
-                        <button id="btn-paste-input" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-[#854d0e] font-semibold py-2 px-2 rounded-xl text-xs border border-[#d6cbba] shadow-sm transition flex items-center justify-center gap-1.5">
-                            <i class="fa-solid fa-paste text-[#854d0e]"></i>
-                            <span>Paste</span>
-                        </button>
-
-                        <button id="btn-fix-spaced" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-teal-900 font-semibold py-2 px-2 rounded-xl text-xs border border-[#d6cbba] shadow-sm transition flex items-center justify-center gap-1.5" title="Rejoin isolated letters separated by spaces (e.g. ت س ل س ل -> تسلسل)">
-                            <i class="fa-solid fa-link text-teal-700"></i>
-                            <span>Fix Spaced</span>
-                        </button>
-
-                        <button id="btn-reverse-flow" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-indigo-900 font-semibold py-2 px-2 rounded-xl text-xs border border-[#d6cbba] shadow-sm transition flex items-center justify-center gap-1.5" title="Flip/reverse word order per line">
-                            <i class="fa-solid fa-right-left text-indigo-700"></i>
-                            <span>Reverse Words</span>
-                        </button>
-
-                        <button id="btn-reverse-lines" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-purple-900 font-semibold py-2 px-2 rounded-xl text-xs border border-[#d6cbba] shadow-sm transition flex items-center justify-center gap-1.5" title="Flip line order top-to-bottom">
-                            <i class="fa-solid fa-arrows-up-down text-purple-700"></i>
-                            <span>Reverse Lines</span>
-                        </button>
-
-                        <button id="btn-copy-text" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-slate-800 font-semibold py-2 px-2 rounded-xl text-xs border border-[#d6cbba] shadow-sm transition flex items-center justify-center gap-1.5">
-                            <i class="fa-solid fa-copy text-slate-700"></i>
-                            <span>Copy</span>
-                        </button>
 
                         <button id="btn-export-docx" class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-2 px-2 rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-1.5">
                             <i class="fa-solid fa-file-word text-sm"></i>
                             <span>Export Word</span>
                         </button>
 
-                        <button id="btn-export-docx-layout" class="hidden bg-indigo-700 hover:bg-indigo-800 text-white font-semibold py-2 px-2 rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-1.5 col-span-2 sm:col-span-1" title="Exports using the original PDF's font sizes, headings, centering and spacing. Manual edits made in the text box afterward are not included in this export.">
+                        <button id="btn-export-docx-layout" class="hidden bg-white border-2 border-emerald-700 text-emerald-800 hover:bg-emerald-50 font-semibold py-2 px-2 rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-1.5" title="Exports using the original PDF's font sizes, headings, centering and spacing. Manual edits made in the text box afterward are not included in this export.">
                             <i class="fa-solid fa-table-cells text-sm"></i>
-                            <span>Export Word (Keep Layout)</span>
+                            <span>Keep Original Layout</span>
                         </button>
 
-                        <button id="btn-clear-input" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold py-2 px-2 rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-1.5 col-span-2 sm:col-span-1">
+                        <button id="btn-clear-input" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold py-2 px-2 rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-1.5">
                             <i class="fa-solid fa-trash-can text-xs"></i>
                             <span>Clear</span>
                         </button>
+                    </div>
+
+                    <!-- More Tools Toggle + Collapsible Secondary Actions -->
+                    <div class="pt-1 border-t border-[#d6cbba]/40">
+                        <button id="btn-toggle-more-tools" class="w-full text-left text-[11px] font-semibold text-slate-500 hover:text-slate-700 flex items-center gap-1.5 py-1 transition">
+                            <i class="fa-solid fa-chevron-down text-[10px] transition-transform" id="more-tools-chevron"></i>
+                            <span>More tools (paste, fix spacing, reverse, copy)</span>
+                        </button>
+                        <div id="more-tools-panel" class="hidden grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2">
+                            <button id="btn-paste-input" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-slate-700 font-semibold py-2 px-2 rounded-xl text-xs border border-[#d6cbba] shadow-sm transition flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-paste"></i>
+                                <span>Paste</span>
+                            </button>
+
+                            <button id="btn-fix-spaced" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-slate-700 font-semibold py-2 px-2 rounded-xl text-xs border border-[#d6cbba] shadow-sm transition flex items-center justify-center gap-1.5" title="Rejoin isolated letters separated by spaces (e.g. ت س ل س ل -> تسلسل)">
+                                <i class="fa-solid fa-link"></i>
+                                <span>Fix Spaced</span>
+                            </button>
+
+                            <button id="btn-reverse-flow" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-slate-700 font-semibold py-2 px-2 rounded-xl text-xs border border-[#d6cbba] shadow-sm transition flex items-center justify-center gap-1.5" title="Flip/reverse word order per line">
+                                <i class="fa-solid fa-right-left"></i>
+                                <span>Reverse Words</span>
+                            </button>
+
+                            <button id="btn-reverse-lines" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-slate-700 font-semibold py-2 px-2 rounded-xl text-xs border border-[#d6cbba] shadow-sm transition flex items-center justify-center gap-1.5" title="Flip line order top-to-bottom">
+                                <i class="fa-solid fa-arrows-up-down"></i>
+                                <span>Reverse Lines</span>
+                            </button>
+
+                            <button id="btn-copy-text" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-slate-700 font-semibold py-2 px-2 rounded-xl text-xs border border-[#d6cbba] shadow-sm transition flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-copy"></i>
+                                <span>Copy</span>
+                            </button>
+                        </div>
                     </div>
 
                     <!-- Community Correction Row -->
@@ -272,7 +287,7 @@
                             </button>
                         </div>
                     </div>
-                    <div id="phonetic-output" dir="rtl" class="flex-1 p-4 bg-[#fbf9f5] font-amiri text-xl leading-relaxed min-h-[400px] whitespace-pre-wrap"></div>
+                    <div id="phonetic-output" dir="rtl" data-placeholder="Your transliteration will appear here..." class="flex-1 p-4 bg-[#fbf9f5] font-amiri text-xl leading-relaxed min-h-[400px] whitespace-pre-wrap"></div>
                 </div>
             </section>
         </div>
@@ -296,7 +311,7 @@
 
             <div>
                 <h3 id="preloader-title" class="font-bold text-stone-800 text-sm sm:text-base mb-1">Extracting & Converting Document...</h3>
-                <p id="preloader-subtext" class="text-xs text-stone-500">Applying Lisan al-Dawat rules and auto-fixing sentence flow</p>
+                <p id="preloader-subtext" class="text-xs text-stone-500">Applying Lisan al-Dawat rules and extracting layout</p>
             </div>
         </div>
     </div>
@@ -309,7 +324,7 @@
                     <i class="fa-solid fa-lightbulb"></i>
                     <span>Suggest a Correction</span>
                 </h3>
-                <button id="btn-close-suggest-modal" class="text-slate-400 hover:text-slate-700">
+                <button id="btn-close-suggest-modal" class="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 hover:bg-stone-100 transition">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
@@ -340,7 +355,7 @@
                     <i class="fa-solid fa-plus"></i>
                     <span>Add / Correct Word</span>
                 </h3>
-                <button id="btn-close-phonetic-modal" class="text-slate-400 hover:text-slate-700">
+                <button id="btn-close-phonetic-modal" class="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 hover:bg-stone-100 transition">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>

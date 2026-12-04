@@ -102,7 +102,27 @@ textarea, input, select, .font-amiri, .font-scheherazade, #output-editor {
     cursor: pointer;
     background-color: rgba(192, 138, 46, 0.08);
     border-radius: 2px;
+    position: relative;
 }
 .phonetic-unverified:hover {
     background-color: rgba(192, 138, 46, 0.18);
+}
+.phonetic-unverified::after {
+    content: '';
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    background-color: #c08a2e;
+    border-radius: 50%;
+    vertical-align: super;
+    margin-inline-start: 3px;
+}
+
+/* Empty-state placeholder for the live phonetic output panel */
+#phonetic-output:empty::before {
+    content: attr(data-placeholder);
+    color: #94a3b8;
+    font-style: italic;
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 0.95rem;
 }

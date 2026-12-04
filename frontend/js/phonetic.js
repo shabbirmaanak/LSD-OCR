@@ -30,6 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
             phoneticInput.classList.add('text-lg');
             phoneticInput.placeholder = 'Type phonetically, e.g. mane kehjo';
             phoneticOutput.setAttribute('dir', 'rtl');
+            phoneticOutput.setAttribute('data-placeholder', 'Your transliteration will appear here...');
             phoneticInputLabel.innerHTML = '<i class="fa-solid fa-font text-slate-500"></i> English (Phonetic)';
             phoneticOutputLabel.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles text-emerald-700"></i> Lisanul Dawat Output';
             phoneticInfoText.querySelector('span').textContent = 'Type English phonetically (e.g. "mane kehjo") - works for WhatsApp-style messages too - and see it transliterated into Lisanul Dawat live. Words shown with a dotted underline are unverified best-guesses — click one to correct it and help grow the shared dictionary.';
@@ -39,6 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
             phoneticInput.classList.remove('text-lg');
             phoneticInput.placeholder = 'پیسٹ یا ٹائپ کریں...';
             phoneticOutput.setAttribute('dir', 'ltr');
+            phoneticOutput.setAttribute('data-placeholder', 'Your phonetic guess will appear here...');
             phoneticInputLabel.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles text-slate-500"></i> Lisanul Dawat (Script)';
             phoneticOutputLabel.innerHTML = '<i class="fa-solid fa-font text-emerald-700"></i> English (Phonetic) Output';
             phoneticInfoText.querySelector('span').textContent = 'Paste or type Lisanul Dawat script - e.g. from an old WhatsApp message - and see a phonetic English guess live. Words shown with a dotted underline are unverified best-guesses — click one to correct it and help grow the shared dictionary.';
@@ -54,7 +56,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const statusMsg = document.getElementById('phonetic-word-status-msg');
 
     const ACTIVE_TAB_CLASSES = ['bg-[#0f4c81]', 'text-white'];
-    const INACTIVE_TAB_CLASSES = ['bg-white', 'hover:bg-[#f3ede3]', 'text-slate-700', 'border', 'border-[#d8d0c2]'];
+    const INACTIVE_TAB_CLASSES = ['text-slate-500', 'hover:text-slate-800', 'hover:bg-[#f3ede3]'];
+    const btnLoadSample = document.getElementById('btn-load-sample');
 
     function activateTab(tab) {
         if (tab === 'phonetic') {
@@ -64,6 +67,7 @@ document.addEventListener('DOMContentLoaded', () => {
             tabBtnPhonetic.classList.add(...ACTIVE_TAB_CLASSES);
             tabBtnDocument.classList.remove(...ACTIVE_TAB_CLASSES);
             tabBtnDocument.classList.add(...INACTIVE_TAB_CLASSES);
+            if (btnLoadSample) btnLoadSample.classList.add('hidden');
         } else {
             panelPhonetic.classList.add('hidden');
             panelDocument.classList.remove('hidden');
@@ -71,6 +75,7 @@ document.addEventListener('DOMContentLoaded', () => {
             tabBtnDocument.classList.add(...ACTIVE_TAB_CLASSES);
             tabBtnPhonetic.classList.remove(...ACTIVE_TAB_CLASSES);
             tabBtnPhonetic.classList.add(...INACTIVE_TAB_CLASSES);
+            if (btnLoadSample) btnLoadSample.classList.remove('hidden');
         }
     }
 
@@ -198,7 +203,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     statusMsg.textContent = "Thanks! Submitted for review.";
                     statusMsg.className = "text-xs text-emerald-700";
                     statusMsg.classList.remove('hidden');
-                    setTimeout(closePhoneticModal, 1200);
+                    setTimeout(() => {
+                        closePhoneticModal();
+                        if (window.showToast) window.showToast("Word submitted for review — thank you!", "success");
+                    }, 1000);
                 } else {
                     statusMsg.textContent = "Error: " + (data.detail || "Could not submit.");
                     statusMsg.className = "text-xs text-rose-600";
