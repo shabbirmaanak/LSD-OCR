@@ -7,6 +7,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const ruleManager = new RuleManager('rules-grid', 'preset-select');
     const editor = new TextEditor('input-editor', 'output-editor', 'font-select', 'replacement-stats');
     const PUNCTUATION_SET = new Set(['،', '؛', '.', ':', '!', '؟', '"', '(', ')', '[', ']', '•']);
+    let lastLayoutBlocks = null;
+
+    function setLayoutBlocks(blocks) {
+        lastLayoutBlocks = (blocks && blocks.length > 0) ? blocks : null;
+        const btnLayout = document.getElementById('btn-export-docx-layout');
+        if (btnLayout) {
+            if (lastLayoutBlocks) {
+                btnLayout.classList.remove('hidden');
+            } else {
+                btnLayout.classList.add('hidden');
+            }
+        }
+    }
 
     // Register rule change callback
     window.onRuleChanged = () => {
@@ -262,6 +275,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const clipboardText = await navigator.clipboard.readText();
                     if (clipboardText) {
                         editor.setOutputText(clipboardText);
+                        setLayoutBlocks(null);
                         performLiveConversion();
                         updateStatus("Text pasted from clipboard successfully!", false);
                     } else {
@@ -489,12 +503,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (data.success) {
                 let convertedText = data.converted_text || data.original_text || "";
-                
+
                 editor.setOutputText(convertedText);
                 editor.setStats(data.replacements_count || 0);
+                setLayoutBlocks(data.layout_blocks);
 
                 if (!convertedText) {
                     updateStatus(`Document ${data.filename} loaded, but no selectable text was found.`, true);
+                } else if (data.layout_blocks) {
+                    updateStatus(`Document ${data.filename} extracted & converted - original layout available for export!`, false);
                 } else {
                     updateStatus(`Document ${data.filename} extracted & converted successfully!`, false);
                 }
@@ -513,6 +530,8 @@ document.addEventListener('DOMContentLoaded', () => {
     function setupActions() {
         const btnLoadSample = document.getElementById('btn-load-sample');
         const btnExportDocx = document.getElementById('btn-export-docx');
+        const btnExportDocxLayout = document.getElementById('btn-export-docx-layout');
+        const btnClearInput = document.getElementById('btn-clear-input');
 
         if (btnLoadSample) {
             btnLoadSample.addEventListener('click', () => loadSampleText());
@@ -520,6 +539,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (btnExportDocx) {
             btnExportDocx.addEventListener('click', () => exportToDocx());
+        }
+
+        if (btnExportDocxLayout) {
+            btnExportDocxLayout.addEventListener('click', () => exportToDocxLayout());
+        }
+
+        if (btnClearInput) {
+            btnClearInput.addEventListener('click', () => setLayoutBlocks(null));
         }
     }
 
@@ -531,6 +558,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (data.success) {
                 editor.setOutputText(data.converted_text || data.original_text);
                 editor.setStats(data.replacements_count || 0);
+                setLayoutBlocks(null);
             }
         } catch (e) {
             console.error("Sample load error:", e);
@@ -582,6 +610,53 @@ document.addEventListener('DOMContentLoaded', () => {
             window.URL.revokeObjectURL(url);
         } catch (err) {
             console.error("Docx export error:", err);
+            alert("Error exporting Word document: " + err.message);
+        } finally {
+            updateStatus("Ready for instant conversion", false);
+        }
+    }
+
+    async function exportToDocxLayout() {
+        if (!lastLayoutBlocks) {
+            alert("No layout data available. Upload a text-layer PDF first - this option isn't available for pasted text, images, or Word/.txt files.");
+            return;
+        }
+
+        const fontSelect = document.getElementById('font-select');
+        const fontName = fontSelect ? fontSelect.value : "Amiri";
+
+        const payload = {
+            title: "Lisan al-Dawat Converted Document",
+            layout_blocks: lastLayoutBlocks,
+            font_name: fontName,
+            font_size: 14
+        };
+
+        updateStatus("Generating layout-preserving Word document (.docx)...", true);
+
+        try {
+            const response = await fetch('/api/export-docx-layout', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) {
+                const errData = await response.json().catch(() => ({}));
+                throw new Error(errData.detail || "Failed to create Word document");
+            }
+
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `LSD_Converted_Layout_${Date.now()}.docx`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            console.error("Layout docx export error:", err);
             alert("Error exporting Word document: " + err.message);
         } finally {
             updateStatus("Ready for instant conversion", false);

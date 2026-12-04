@@ -14,8 +14,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
 from backend.converter_engine import convert_text, PRESETS, ALKANZ_NORMAL_RULES
-from backend.docx_generator import generate_lsd_docx
-from backend.doc_parser import extract_text_from_file
+from backend.docx_generator import generate_lsd_docx, generate_lsd_docx_structured
+from backend.doc_parser import extract_text_from_file, extract_structured_pdf
 from backend import db
 
 app = FastAPI(
@@ -73,6 +73,13 @@ class ConvertTextRequest(BaseModel):
 class ExportDocxRequest(BaseModel):
     title: Optional[str] = "Lisan al Dawat Document"
     text: str
+    font_name: str = "Amiri"
+    font_size: int = 14
+
+
+class ExportDocxLayoutRequest(BaseModel):
+    title: Optional[str] = "Lisan al Dawat Document"
+    layout_blocks: List[List[Dict[str, Any]]]
     font_name: str = "Amiri"
     font_size: int = 14
 
@@ -158,7 +165,8 @@ async def convert_document(
         raw_text = ""
         filename = "pasted_text.txt"
         image_base64 = None
-        
+        structured_layout = None
+
         if file is not None:
             filename = file.filename
             content = await file.read()
@@ -167,11 +175,16 @@ async def convert_document(
                 if ext in ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'tiff']:
                     b64_str = base64.b64encode(content).decode('utf-8')
                     image_base64 = f"data:image/{ext if ext != 'jpg' else 'jpeg'};base64,{b64_str}"
-                
+
                 raw_text = await asyncio.to_thread(extract_text_from_file, content, filename)
+
+                if ext == 'pdf':
+                    extracted_layout = await asyncio.to_thread(extract_structured_pdf, content)
+                    if extracted_layout and any(page_lines for page_lines in extracted_layout):
+                        structured_layout = extracted_layout
         elif text:
             raw_text = text
-            
+
         if not raw_text and not image_base64:
             raw_text = ""
             
@@ -193,7 +206,17 @@ async def convert_document(
             rules=rules_dict,
             preset_key=preset
         )
-        
+
+        converted_layout = None
+        if structured_layout:
+            converted_layout = []
+            for page_lines in structured_layout:
+                conv_page = []
+                for line in page_lines:
+                    conv_line_text, _ = convert_text(line["text"], rules=rules_dict, preset_key=preset)
+                    conv_page.append({**line, "text": conv_line_text})
+                converted_layout.append(conv_page)
+
         return JSONResponse(content={
             "success": True,
             "filename": filename,
@@ -201,7 +224,8 @@ async def convert_document(
             "converted_text": converted_text,
             "replacements_count": replacements_count,
             "preset_used": preset,
-            "image_base64": image_base64
+            "image_base64": image_base64,
+            "layout_blocks": converted_layout
         })
         
     except Exception as e:
@@ -244,6 +268,41 @@ async def export_docx(req: ExportDocxRequest):
     except Exception as e:
         print(f"Error in /api/export-docx: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to generate docx: {str(e)}")
+
+
+@app.post("/api/export-docx-layout")
+async def export_docx_layout(req: ExportDocxLayoutRequest):
+    """
+    Generates a .docx that preserves the original PDF's layout (relative font
+    sizes, bold headings, centering, spacing) as captured at conversion time.
+    Independent of any manual edits made afterward in the plain text editor.
+    """
+    try:
+        if not req.layout_blocks or not any(page for page in req.layout_blocks):
+            raise HTTPException(status_code=400, detail="No layout data to export. Convert a text-layer PDF first.")
+
+        docx_bytes = generate_lsd_docx_structured(
+            pages_layout=req.layout_blocks,
+            document_title=req.title or "Lisan al Dawat Document",
+            font_name=req.font_name,
+            base_font_size=req.font_size
+        )
+
+        ascii_filename = "LSD_Converted_Document_Layout.docx"
+        encoded_filename = quote(f"{req.title or 'LSD_Converted_Document_Layout'}.docx")
+
+        return Response(
+            content=docx_bytes,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={
+                "Content-Disposition": f"attachment; filename=\"{ascii_filename}\"; filename*=UTF-8''{encoded_filename}"
+            }
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Error in /api/export-docx-layout: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to generate layout-preserving docx: {str(e)}")
 
 
 @app.get("/api/fonts")

@@ -78,6 +78,64 @@ def parse_pdf(file_bytes: bytes) -> str:
         return parse_pdf_via_ocr(file_bytes)
 
 
+def extract_structured_pdf(file_bytes: bytes) -> list:
+    """
+    Extracts per-line layout metadata from a text-layer PDF: text, font size,
+    bold/italic flags, a horizontal-alignment guess, and vertical spacing
+    before each line - so the exported docx can approximate the original
+    page's look (headings, centering, spacing) instead of flat paragraphs.
+    Returns [] for scanned/image-only PDFs (no extractable text).
+    """
+    try:
+        import fitz
+        doc = fitz.open(stream=file_bytes, filetype="pdf")
+        pages_layout = []
+        for page in doc:
+            page_width = page.rect.width
+            raw = page.get_text("dict")
+            lines_out = []
+            prev_bottom = None
+            for block in raw.get("blocks", []):
+                if block.get("type") != 0:
+                    continue
+                for line in block.get("lines", []):
+                    spans = line.get("spans", [])
+                    if not spans:
+                        continue
+                    text = "".join(s.get("text", "") for s in spans).strip()
+                    if not text:
+                        continue
+                    sizes = [s.get("size", 0) for s in spans]
+                    flags_list = [s.get("flags", 0) for s in spans]
+                    font_size = max(sizes) if sizes else 12.0
+                    is_bold = any(f & 16 for f in flags_list)
+                    is_italic = any(f & 2 for f in flags_list)
+                    bbox = line.get("bbox", [0, 0, page_width, 0])
+                    x0, y0, x1, y1 = bbox
+                    center = (x0 + x1) / 2
+                    page_center = page_width / 2
+                    if abs(center - page_center) < page_width * 0.08 and x0 > page_width * 0.15:
+                        align = "center"
+                    else:
+                        align = "default"  # full-width body text keeps normal RTL (right) alignment
+                    space_before = (y0 - prev_bottom) if prev_bottom is not None else 0.0
+                    prev_bottom = y1
+                    lines_out.append({
+                        "text": text,
+                        "font_size": round(font_size, 1),
+                        "bold": is_bold,
+                        "italic": is_italic,
+                        "align": align,
+                        "space_before": round(max(space_before, 0.0), 1)
+                    })
+            pages_layout.append(lines_out)
+        doc.close()
+        return pages_layout
+    except Exception as e:
+        print(f"Structured PDF layout extraction error: {e}")
+        return []
+
+
 def extract_text_from_file(file_bytes: bytes, filename: str) -> str:
     """Determines file type and extracts clean text."""
     fname = filename.lower()
