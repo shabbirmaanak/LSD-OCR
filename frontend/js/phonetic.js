@@ -16,6 +16,34 @@ document.addEventListener('DOMContentLoaded', () => {
     const phoneticOutput = document.getElementById('phonetic-output');
     const btnPhoneticClear = document.getElementById('btn-phonetic-clear');
     const btnPhoneticCopy = document.getElementById('btn-phonetic-copy');
+    const btnSwapDirection = document.getElementById('btn-swap-direction');
+    const phoneticInputLabel = document.getElementById('phonetic-input-label');
+    const phoneticOutputLabel = document.getElementById('phonetic-output-label');
+    const phoneticInfoText = document.getElementById('phonetic-info-text');
+
+    let direction = 'en-to-lsd'; // or 'lsd-to-en'
+
+    function applyDirectionUI() {
+        if (direction === 'en-to-lsd') {
+            phoneticInput.setAttribute('dir', 'ltr');
+            phoneticInput.classList.remove('font-amiri', 'text-xl');
+            phoneticInput.classList.add('text-lg');
+            phoneticInput.placeholder = 'Type phonetically, e.g. mane kehjo';
+            phoneticOutput.setAttribute('dir', 'rtl');
+            phoneticInputLabel.innerHTML = '<i class="fa-solid fa-font text-slate-500"></i> English (Phonetic)';
+            phoneticOutputLabel.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles text-emerald-700"></i> Lisanul Dawat Output';
+            phoneticInfoText.querySelector('span').textContent = 'Type English phonetically (e.g. "mane kehjo") - works for WhatsApp-style messages too - and see it transliterated into Lisanul Dawat live. Words shown with a dotted underline are unverified best-guesses — click one to correct it and help grow the shared dictionary.';
+        } else {
+            phoneticInput.setAttribute('dir', 'rtl');
+            phoneticInput.classList.add('font-amiri', 'text-xl');
+            phoneticInput.classList.remove('text-lg');
+            phoneticInput.placeholder = 'پیسٹ یا ٹائپ کریں...';
+            phoneticOutput.setAttribute('dir', 'ltr');
+            phoneticInputLabel.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles text-slate-500"></i> Lisanul Dawat (Script)';
+            phoneticOutputLabel.innerHTML = '<i class="fa-solid fa-font text-emerald-700"></i> English (Phonetic) Output';
+            phoneticInfoText.querySelector('span').textContent = 'Paste or type Lisanul Dawat script - e.g. from an old WhatsApp message - and see a phonetic English guess live. Words shown with a dotted underline are unverified best-guesses — click one to correct it and help grow the shared dictionary.';
+        }
+    }
 
     const modal = document.getElementById('phonetic-word-modal');
     const btnCloseModal = document.getElementById('btn-close-phonetic-modal');
@@ -64,12 +92,26 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderPhoneticOutput() {
         if (!phoneticInput || !phoneticOutput) return;
-        const { html } = window.PhoneticTransliterate.transliterateText(phoneticInput.value);
+        const { html } = direction === 'en-to-lsd'
+            ? window.PhoneticTransliterate.transliterateText(phoneticInput.value)
+            : window.PhoneticTransliterate.transliterateTextReverse(phoneticInput.value);
         phoneticOutput.innerHTML = html;
     }
 
     if (phoneticInput) {
         phoneticInput.addEventListener('input', renderPhoneticOutput);
+    }
+
+    if (btnSwapDirection) {
+        btnSwapDirection.addEventListener('click', () => {
+            direction = (direction === 'en-to-lsd') ? 'lsd-to-en' : 'en-to-lsd';
+            // Swap the current content over to the other box so a round trip is easy
+            const prevInputValue = phoneticInput.value;
+            const prevOutputText = phoneticOutput.textContent;
+            phoneticInput.value = prevOutputText || '';
+            applyDirectionUI();
+            renderPhoneticOutput();
+        });
     }
 
     if (btnPhoneticClear) {
@@ -78,6 +120,8 @@ document.addEventListener('DOMContentLoaded', () => {
             renderPhoneticOutput();
         });
     }
+
+    applyDirectionUI();
 
     if (btnPhoneticCopy) {
         btnPhoneticCopy.addEventListener('click', () => {
@@ -95,7 +139,13 @@ document.addEventListener('DOMContentLoaded', () => {
         phoneticOutput.addEventListener('click', (e) => {
             const span = e.target.closest('.phonetic-unverified');
             if (!span) return;
-            openPhoneticModal(span.getAttribute('data-word') || '', span.textContent || '');
+            if (direction === 'en-to-lsd') {
+                // forward: data-word is the English core, span text is the guessed LSD
+                openPhoneticModal(span.getAttribute('data-word') || '', span.textContent || '');
+            } else {
+                // reverse: data-lsd-word is the original LSD core, span text is the guessed English
+                openPhoneticModal(span.textContent || '', span.getAttribute('data-lsd-word') || '');
+            }
         });
     }
 

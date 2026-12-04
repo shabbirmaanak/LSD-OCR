@@ -238,17 +238,21 @@
 
         <!-- ===================== PHONETIC TYPING PANEL ===================== -->
         <div id="panel-phonetic" class="hidden flex-1 flex flex-col gap-4">
-            <section class="bg-white border border-[#e4ded5] rounded-2xl p-3.5 sm:p-4 shadow-sm">
-                <p class="text-xs text-slate-600 flex items-center gap-2">
+            <section class="bg-white border border-[#e4ded5] rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <p id="phonetic-info-text" class="text-xs text-slate-600 flex items-center gap-2">
                     <i class="fa-solid fa-circle-info text-[#854d0e]"></i>
-                    <span>Type English phonetically (e.g. "mane kehjo") and see it transliterated into Lisanul Dawat live. Words shown with a dotted underline are unverified best-guesses — click one to correct it and help grow the shared dictionary.</span>
+                    <span>Type English phonetically (e.g. "mane kehjo") - works for WhatsApp-style messages too - and see it transliterated into Lisanul Dawat live. Words shown with a dotted underline are unverified best-guesses — click one to correct it and help grow the shared dictionary.</span>
                 </p>
+                <button id="btn-swap-direction" class="bg-[#0f4c81] hover:bg-[#0c3c66] text-white font-semibold px-3 py-2 rounded-xl text-xs shadow-sm transition flex items-center gap-1.5 whitespace-nowrap">
+                    <i class="fa-solid fa-right-left"></i>
+                    <span>Swap Direction</span>
+                </button>
             </section>
 
             <section class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-4 min-h-[500px]">
                 <div class="bg-white border border-[#e4ded5] rounded-2xl flex flex-col shadow-sm">
                     <div class="bg-[#faf7f2] p-3 border-b border-[#e6dfd5] flex items-center justify-between">
-                        <span class="font-bold text-sm text-slate-700 flex items-center gap-2"><i class="fa-solid fa-font text-slate-500"></i> English (Phonetic)</span>
+                        <span id="phonetic-input-label" class="font-bold text-sm text-slate-700 flex items-center gap-2"><i class="fa-solid fa-font text-slate-500"></i> English (Phonetic)</span>
                         <button id="btn-phonetic-clear" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold py-1.5 px-2.5 rounded-xl text-xs shadow-sm transition">
                             <i class="fa-solid fa-trash-can text-xs"></i> Clear
                         </button>
@@ -258,7 +262,7 @@
 
                 <div class="bg-white border border-[#e4ded5] rounded-2xl flex flex-col shadow-sm">
                     <div class="bg-[#faf7f2] p-3 border-b border-[#e6dfd5] flex items-center justify-between">
-                        <span class="font-bold text-sm text-emerald-900 flex items-center gap-2"><i class="fa-solid fa-wand-magic-sparkles text-emerald-700"></i> Lisanul Dawat Output</span>
+                        <span id="phonetic-output-label" class="font-bold text-sm text-emerald-900 flex items-center gap-2"><i class="fa-solid fa-wand-magic-sparkles text-emerald-700"></i> Lisanul Dawat Output</span>
                         <div class="flex items-center gap-2">
                             <button onclick="window.openAddPhoneticWord()" class="bg-[#854d0e]/10 hover:bg-[#854d0e]/20 text-[#854d0e] font-semibold py-1.5 px-2.5 rounded-xl text-xs border border-[#854d0e]/30 shadow-sm transition">
                                 <i class="fa-solid fa-plus"></i> Add Word

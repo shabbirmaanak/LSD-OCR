@@ -51,6 +51,98 @@ function getMergedPhoneticDictionary() {
     return Object.assign({}, PHONETIC_SEED_DICTIONARY, _communityPhoneticDictionary);
 }
 
+function getReverseDictionary() {
+    // Inverts the same shared dictionary (lsd spelling -> english word) so corrections
+    // added in either direction benefit both. Last write wins on duplicate LSD spellings.
+    const forward = getMergedPhoneticDictionary();
+    const reverse = {};
+    for (const englishWord in forward) {
+        if (!Object.prototype.hasOwnProperty.call(forward, englishWord)) continue;
+        reverse[forward[englishWord]] = englishWord;
+    }
+    return reverse;
+}
+
+// Best-effort single-character reverse map (Lisanul Dawat/Urdu-style script -> Roman).
+// Lossy by nature (several English letters can produce the same script letter) - this
+// is a fallback for words not already in the dictionary, same philosophy as the forward direction.
+const REVERSE_FALLBACK_CHARS = {
+    "ا": "aa", "آ": "aa", "ب": "b", "پ": "p", "ت": "t", "ٹ": "t", "ث": "s",
+    "ج": "j", "چ": "ch", "ح": "h", "خ": "kh", "د": "d", "ڈ": "d", "ذ": "z",
+    "ر": "r", "ڑ": "r", "ز": "z", "ژ": "zh", "س": "s", "ش": "sh", "ص": "s",
+    "ض": "z", "ط": "t", "ظ": "z", "ع": "", "غ": "gh", "ف": "f", "ق": "q",
+    "ک": "k", "گ": "g", "ل": "l", "م": "m", "ن": "n", "ں": "n", "و": "o",
+    "ہ": "h", "ھ": "h", "ء": "'", "ی": "i", "ے": "e", "ئ": "i", "ؤ": "o"
+};
+
+function phoneticReverseFallbackConvert(word) {
+    let out = "";
+    for (const ch of word) {
+        if (Object.prototype.hasOwnProperty.call(REVERSE_FALLBACK_CHARS, ch)) {
+            out += REVERSE_FALLBACK_CHARS[ch];
+        } else if (/[ً-ْٰ]/.test(ch)) {
+            // Arabic diacritics/harakat - skip, no Roman equivalent in this scheme
+        } else {
+            out += ch; // unknown character (digit, Latin, punctuation) - pass through
+        }
+    }
+    return out;
+}
+
+/**
+ * Reverse direction: Lisanul Dawat script -> English phonetic guess.
+ * Returns { text, verified }.
+ */
+function transliterateWordReverse(word) {
+    const reverseDict = getReverseDictionary();
+    if (Object.prototype.hasOwnProperty.call(reverseDict, word)) {
+        return { text: reverseDict[word], verified: true };
+    }
+    return { text: phoneticReverseFallbackConvert(word), verified: false };
+}
+
+/**
+ * Transliterates a full LSD phrase/sentence back to English phonetics, preserving
+ * whitespace. Returns { html, plainText }, same shape as transliterateText.
+ */
+function transliterateTextReverse(text) {
+    if (!text) return { html: "", plainText: "" };
+
+    const tokens = text.split(/(\s+)/);
+    let html = "";
+    let plainText = "";
+
+    for (const tok of tokens) {
+        if (/^\s+$/.test(tok) || tok === "") {
+            html += tok;
+            plainText += tok;
+            continue;
+        }
+
+        const match = tok.match(/^([^؀-ۿ\w]*)([؀-ۿ]*)([^؀-ۿ\w]*)$/);
+        const [, lead, core, trail] = match || ["", "", tok, ""];
+
+        if (!core) {
+            html += escapeHtml(tok);
+            plainText += tok;
+            continue;
+        }
+
+        const { text: converted, verified } = transliterateWordReverse(core);
+        plainText += lead + converted + trail;
+
+        if (verified) {
+            html += escapeHtml(lead) + escapeHtml(converted) + escapeHtml(trail);
+        } else {
+            html += escapeHtml(lead) +
+                `<span class="phonetic-unverified" data-word="${escapeHtml(converted)}" data-lsd-word="${escapeHtml(core)}" title="Unverified guess - click to correct it">${escapeHtml(converted)}</span>` +
+                escapeHtml(trail);
+        }
+    }
+
+    return { html, plainText };
+}
+
 function phoneticFallbackConvert(word) {
     let remaining = word.toLowerCase();
     let out = "";
@@ -137,6 +229,9 @@ function escapeHtml(str) {
 window.PhoneticTransliterate = {
     transliterateText,
     transliterateWord,
+    transliterateTextReverse,
+    transliterateWordReverse,
     setCommunityPhoneticDictionary,
-    getMergedPhoneticDictionary
+    getMergedPhoneticDictionary,
+    getReverseDictionary
 };
