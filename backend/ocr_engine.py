@@ -5,11 +5,14 @@ Supports local image preprocessing, fast binarization, and offline neural OCR.
 """
 
 import io
+import os
 import re
 from typing import Dict, Any, Optional
 from PIL import Image, ImageEnhance, ImageFilter
 
 _EASYOCR_READER = None
+_LSD_TESSDATA_DIR = os.path.join(os.path.dirname(__file__), "tessdata")
+_HAS_LSD_MODEL = os.path.exists(os.path.join(_LSD_TESSDATA_DIR, "lsd.traineddata"))
 
 
 def get_easyocr_reader():
@@ -49,9 +52,23 @@ def extract_text_from_image(image_bytes: bytes) -> Dict[str, Any]:
         w, h = raw_img.size
         processed_img = preprocess_image(raw_img)
 
-        # 1. Try pytesseract first (instant C++ binary if available)
+        # 1. Try pytesseract first (instant C++ binary if available), preferring
+        # our Kanz-font fine-tuned LSTM model over stock Arabic/Urdu
         try:
             import pytesseract
+            if _HAS_LSD_MODEL:
+                text = pytesseract.image_to_string(
+                    processed_img, lang='lsd',
+                    config=f'--tessdata-dir "{_LSD_TESSDATA_DIR}"'
+                ).strip()
+                if text:
+                    return {
+                        "success": True,
+                        "text": text,
+                        "engine": "pytesseract (lsd fine-tuned)",
+                        "dimensions": {"width": w, "height": h}
+                    }
+
             text = pytesseract.image_to_string(processed_img, lang='ara+urd').strip()
             if text:
                 return {

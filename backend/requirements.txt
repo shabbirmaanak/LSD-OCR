@@ -8,3 +8,4 @@ pymupdf>=1.22.0
 python-multipart>=0.0.6
 pytest>=7.0.0
 libsql-client>=0.3.1
+pytesseract>=0.3.10
