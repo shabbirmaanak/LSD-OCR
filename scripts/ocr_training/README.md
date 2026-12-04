@@ -41,3 +41,25 @@ single biggest way to improve accuracy further.
 - Requires the `tesseract-ocr` binary on the host. Where that isn't available
   (e.g. some serverless deploy targets), `ocr_engine.py` falls back to
   EasyOCR, which does not use this fine-tuned model.
+
+## Handwriting
+
+This model is trained on printed Kanz fonts only -- it will do poorly on
+handwritten pages, which have no font file to render synthetic training data
+from. There is no way around that: a handwriting reader can only be trained
+on real handwritten samples with known-correct transcriptions, and none
+exist in this project yet.
+
+To start collecting them, the app's "This is Handwritten" flow (shown after
+uploading a photo of an image) lets anyone submit a photo plus its correct
+transcription; `/admin` has a "Handwriting Samples" tab to review submissions
+before they count. Once a meaningful number are approved, run:
+
+    python3 scripts/ocr_training/export_handwriting_samples.py ./handwriting_gt
+
+to export them as image/`.gt.txt` ground-truth pairs, and adapt
+`train_lsd_model.sh`'s training step to use those `.lstmf` files (generated
+the same way, via `tesseract image.ext base --psm 6 lstm.train`) instead of
+synthetic renders. Handwriting is far more visually varied than print, so
+expect to need hundreds of real samples before accuracy is usable, and more
+after that to keep improving it.

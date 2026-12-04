@@ -2,8 +2,10 @@
 Database layer for the LSD-OCR community correction loop.
 Uses a dedicated Turso (libSQL) database — separate from any other project's database.
 Stores user-submitted correction suggestions and the admin-approved rules that
-grow out of them. No AI involved: this is plain CRUD plus a cached merge into
-the deterministic rule tables in converter_engine.py.
+grow out of them, plus handwriting samples (image + corrected transcription)
+collected to eventually fine-tune a handwriting OCR model. No AI involved:
+this is plain CRUD plus a cached merge into the deterministic rule tables
+in converter_engine.py.
 """
 
 import os
@@ -62,6 +64,19 @@ def init_schema() -> bool:
             added_at TEXT NOT NULL,
             source_suggestion_id INTEGER,
             UNIQUE(source_pattern, preset)
+        )
+    """)
+    client.execute("""
+        CREATE TABLE IF NOT EXISTS handwriting_samples (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            image_blob BLOB NOT NULL,
+            image_mime TEXT NOT NULL,
+            transcription TEXT NOT NULL,
+            context TEXT,
+            status TEXT NOT NULL DEFAULT 'pending',
+            submitted_at TEXT NOT NULL,
+            reviewed_at TEXT,
+            reviewer_note TEXT
         )
     """)
     return True
@@ -176,6 +191,68 @@ def get_approved_rules(preset: str) -> Dict[str, str]:
     _rules_cache["data"][preset] = rules
     _rules_cache["fetched_at"] = now
     return rules
+
+
+def add_handwriting_sample(image_bytes: bytes, image_mime: str, transcription: str, context: str = "") -> Optional[int]:
+    client = _get_client()
+    if client is None:
+        return None
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    rs = client.execute(
+        "INSERT INTO handwriting_samples (image_blob, image_mime, transcription, context, status, submitted_at) "
+        "VALUES (?, ?, ?, ?, 'pending', ?) RETURNING id",
+        [image_bytes, image_mime, transcription, context, now],
+    )
+    try:
+        return rs.rows[0][0]
+    except Exception:
+        return None
+
+
+def list_handwriting_samples(status: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Metadata only (no image_blob, to keep list responses light)."""
+    client = _get_client()
+    if client is None:
+        return []
+    if status:
+        rs = client.execute(
+            "SELECT id, image_mime, transcription, context, status, submitted_at, reviewed_at, reviewer_note "
+            "FROM handwriting_samples WHERE status = ? ORDER BY submitted_at DESC",
+            [status],
+        )
+    else:
+        rs = client.execute(
+            "SELECT id, image_mime, transcription, context, status, submitted_at, reviewed_at, reviewer_note "
+            "FROM handwriting_samples ORDER BY submitted_at DESC"
+        )
+    cols = ["id", "image_mime", "transcription", "context", "status", "submitted_at", "reviewed_at", "reviewer_note"]
+    return [dict(zip(cols, row)) for row in rs.rows]
+
+
+def get_handwriting_sample_image(sample_id: int) -> Optional[Dict[str, Any]]:
+    client = _get_client()
+    if client is None:
+        return None
+    rs = client.execute(
+        "SELECT image_blob, image_mime FROM handwriting_samples WHERE id = ?",
+        [sample_id],
+    )
+    if not rs.rows:
+        return None
+    return {"image_blob": rs.rows[0][0], "image_mime": rs.rows[0][1]}
+
+
+def review_handwriting_sample(sample_id: int, approve: bool, reviewer_note: str = "") -> bool:
+    client = _get_client()
+    if client is None:
+        return False
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    new_status = "approved" if approve else "rejected"
+    client.execute(
+        "UPDATE handwriting_samples SET status = ?, reviewed_at = ?, reviewer_note = ? WHERE id = ?",
+        [new_status, now, reviewer_note, sample_id],
+    )
+    return True
 
 
 def is_configured() -> bool:

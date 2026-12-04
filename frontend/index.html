@@ -92,7 +92,7 @@
                         <i class="fa-solid fa-file-arrow-up"></i>
                         <span>Upload Document</span>
                     </button>
-                    <input type="file" id="file-input" accept=".docx,.txt,.pdf,.png,.jpg,.jpeg,.webp,.bmp,.tiff" class="hidden">
+                    <input type="file" id="file-input" accept=".docx,.txt,.pdf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff" class="hidden">
                 </div>
             </div>
 
@@ -167,7 +167,7 @@
                             <i class="fa-solid fa-file-arrow-up"></i>
                             <span>Upload File</span>
                         </button>
-                        <input type="file" id="file-input-pane" accept=".docx,.txt,.pdf,.png,.jpg,.jpeg,.webp,.bmp,.tiff" class="hidden">
+                        <input type="file" id="file-input-pane" accept=".docx,.txt,.pdf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff" class="hidden">
 
                         <button id="btn-export-docx" class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-2 px-2 rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-1.5">
                             <i class="fa-solid fa-file-word text-sm"></i>
@@ -228,6 +228,18 @@
                         <button id="btn-suggest-fix" class="bg-[#854d0e]/10 hover:bg-[#854d0e]/20 text-[#854d0e] font-semibold py-2 px-3 rounded-xl text-xs border border-[#854d0e]/30 shadow-sm transition flex items-center justify-center gap-1.5 whitespace-nowrap">
                             <i class="fa-solid fa-lightbulb"></i>
                             <span>Suggest Fix</span>
+                        </button>
+                    </div>
+
+                    <!-- Handwriting Training Banner (shown only after an image upload) -->
+                    <div id="handwriting-banner" class="hidden flex items-center justify-between gap-2 pt-2 border-t border-[#d6cbba]/40">
+                        <p class="text-[11px] text-slate-500 flex items-center gap-1.5">
+                            <i class="fa-solid fa-pen-nib text-slate-400"></i>
+                            <span>Is this a handwritten page? Help us train a dedicated handwriting reader.</span>
+                        </p>
+                        <button id="btn-handwriting-help" class="bg-[#0f4c81]/10 hover:bg-[#0f4c81]/20 text-[#0f4c81] font-semibold py-2 px-3 rounded-xl text-xs border border-[#0f4c81]/30 shadow-sm transition flex items-center justify-center gap-1.5 whitespace-nowrap">
+                            <i class="fa-solid fa-pen-nib"></i>
+                            <span>This is Handwritten</span>
                         </button>
                     </div>
                 </div>
@@ -372,6 +384,36 @@
                 <button id="btn-submit-phonetic-word" class="text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 px-4 py-2 rounded-xl shadow-sm">Submit</button>
             </div>
             <p id="phonetic-word-status-msg" class="text-xs hidden"></p>
+        </div>
+    </div>
+
+    <!-- Handwriting Training Sample Modal -->
+    <div id="handwriting-modal" class="hidden fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white border border-stone-200/80 rounded-3xl p-5 sm:p-6 max-w-lg w-full shadow-2xl flex flex-col gap-3 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between">
+                <h3 class="font-bold text-[#0f4c81] text-sm flex items-center gap-2">
+                    <i class="fa-solid fa-pen-nib"></i>
+                    <span>Help Train the Handwriting Reader</span>
+                </h3>
+                <button id="btn-close-handwriting-modal" class="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 hover:bg-stone-100 transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-500">There's no handwriting reader yet — it has to be trained on real handwritten pages like this one. Your photo and the correct text below are reviewed before they're used for training; they're never shown to other users.</p>
+
+            <img id="handwriting-modal-preview" class="w-full max-h-56 object-contain rounded-xl border border-stone-200 bg-stone-50" alt="Uploaded handwriting preview">
+
+            <label class="text-xs font-bold text-slate-700">Correct transcription (type exactly what the handwriting says)</label>
+            <textarea id="handwriting-transcription" dir="rtl" class="w-full border border-stone-200 rounded-xl p-2 text-base font-amiri bg-stone-50 focus:outline-none focus:border-[#0f4c81]" rows="6" placeholder="Type the full, correct Lisanul Dawat text here..."></textarea>
+
+            <label class="text-xs font-bold text-slate-700">Context (optional)</label>
+            <input id="handwriting-context" type="text" class="w-full border border-stone-200 rounded-xl p-2 text-xs bg-stone-50 focus:outline-none focus:border-[#0f4c81]" placeholder="e.g. personal letter, old notebook page, whiteboard photo...">
+
+            <div class="flex items-center justify-end gap-2 pt-1">
+                <button id="btn-cancel-handwriting" class="text-xs font-semibold text-slate-500 px-3 py-2 rounded-xl hover:bg-stone-100">Cancel</button>
+                <button id="btn-submit-handwriting" class="text-xs font-semibold text-white bg-[#0f4c81] hover:bg-[#0c3c66] px-4 py-2 rounded-xl shadow-sm">Submit Sample</button>
+            </div>
+            <p id="handwriting-status-msg" class="text-xs hidden"></p>
         </div>
     </div>
 

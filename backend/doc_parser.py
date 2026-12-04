@@ -143,7 +143,7 @@ def extract_text_from_file(file_bytes: bytes, filename: str) -> str:
         return parse_docx(file_bytes)
     elif fname.endswith('.pdf'):
         return parse_pdf(file_bytes)
-    elif fname.endswith(('.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tiff')):
+    elif fname.endswith(('.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff')):
         try:
             from backend.ocr_engine import extract_text_from_image
             res = extract_text_from_image(file_bytes)

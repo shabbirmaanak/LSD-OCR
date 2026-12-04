@@ -26,6 +26,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const editor = new TextEditor('input-editor', 'output-editor', 'font-select', 'replacement-stats');
     const PUNCTUATION_SET = new Set(['،', '؛', '.', ':', '!', '؟', '"', '(', ')', '[', ']', '•']);
     let lastLayoutBlocks = null;
+    let lastUploadedImage = null; // { file, base64 } when the last upload was a photo/scan
 
     function setLayoutBlocks(blocks) {
         lastLayoutBlocks = (blocks && blocks.length > 0) ? blocks : null;
@@ -39,6 +40,14 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function setUploadedImage(file, base64) {
+        lastUploadedImage = (file && base64) ? { file, base64 } : null;
+        const banner = document.getElementById('handwriting-banner');
+        if (banner) {
+            banner.classList.toggle('hidden', !lastUploadedImage);
+        }
+    }
+
     // Register rule change callback
     window.onRuleChanged = () => {
         performLiveConversion();
@@ -49,6 +58,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setupFontUpload();
     setupActions();
     setupSuggestFix();
+    setupHandwritingModal();
     setupCollapsiblePanels();
     loadCommunityRules();
 
@@ -175,6 +185,94 @@ document.addEventListener('DOMContentLoaded', () => {
                 } finally {
                     btnSubmit.disabled = false;
                     btnSubmit.textContent = "Submit Suggestion";
+                }
+            });
+        }
+    }
+
+    function setupHandwritingModal() {
+        const btnOpen = document.getElementById('btn-handwriting-help');
+        const btnClose = document.getElementById('btn-close-handwriting-modal');
+        const btnCancel = document.getElementById('btn-cancel-handwriting');
+        const btnSubmit = document.getElementById('btn-submit-handwriting');
+        const modal = document.getElementById('handwriting-modal');
+        const previewImg = document.getElementById('handwriting-modal-preview');
+        const transcriptionField = document.getElementById('handwriting-transcription');
+        const contextField = document.getElementById('handwriting-context');
+        const statusMsg = document.getElementById('handwriting-status-msg');
+
+        if (!modal || !btnOpen) return;
+
+        function openModal() {
+            if (!lastUploadedImage) return;
+            previewImg.src = lastUploadedImage.base64;
+            const outputEditor = document.getElementById('output-editor');
+            transcriptionField.value = outputEditor ? outputEditor.value : '';
+            contextField.value = '';
+            statusMsg.classList.add('hidden');
+            modal.classList.remove('hidden');
+        }
+
+        function closeModal() {
+            modal.classList.add('hidden');
+        }
+
+        btnOpen.addEventListener('click', openModal);
+        if (btnClose) btnClose.addEventListener('click', closeModal);
+        if (btnCancel) btnCancel.addEventListener('click', closeModal);
+
+        if (btnSubmit) {
+            btnSubmit.addEventListener('click', async () => {
+                const transcription = transcriptionField.value.trim();
+                const context = contextField.value.trim();
+
+                if (!transcription) {
+                    statusMsg.textContent = "Please type the correct transcription of the handwriting.";
+                    statusMsg.className = "text-xs text-rose-600";
+                    statusMsg.classList.remove('hidden');
+                    return;
+                }
+                if (!lastUploadedImage) {
+                    statusMsg.textContent = "No uploaded image found. Please upload a photo first.";
+                    statusMsg.className = "text-xs text-rose-600";
+                    statusMsg.classList.remove('hidden');
+                    return;
+                }
+
+                btnSubmit.disabled = true;
+                btnSubmit.textContent = "Submitting...";
+
+                try {
+                    const formData = new FormData();
+                    formData.append('file', lastUploadedImage.file);
+                    formData.append('transcription', transcription);
+                    formData.append('context', context);
+
+                    const res = await fetch('/api/handwriting-samples', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    const data = await res.json();
+                    if (data.success) {
+                        statusMsg.textContent = "Thanks! Your sample was submitted for review.";
+                        statusMsg.className = "text-xs text-emerald-700";
+                        statusMsg.classList.remove('hidden');
+                        setTimeout(() => {
+                            closeModal();
+                            if (window.showToast) window.showToast("Handwriting sample submitted — thank you for helping train it!", "success");
+                        }, 1200);
+                    } else {
+                        statusMsg.textContent = "Error: " + (data.detail || "Could not submit sample.");
+                        statusMsg.className = "text-xs text-rose-600";
+                        statusMsg.classList.remove('hidden');
+                    }
+                } catch (err) {
+                    statusMsg.textContent = "Network error: " + err.message;
+                    statusMsg.className = "text-xs text-rose-600";
+                    statusMsg.classList.remove('hidden');
+                } finally {
+                    btnSubmit.disabled = false;
+                    btnSubmit.textContent = "Submit Sample";
                 }
             });
         }
@@ -318,6 +416,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (clipboardText) {
                         editor.setOutputText(clipboardText);
                         setLayoutBlocks(null);
+                        setUploadedImage(null, null);
                         performLiveConversion();
                         updateStatus("Text pasted from clipboard successfully!", false);
                     } else {
@@ -549,6 +648,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 editor.setOutputText(convertedText);
                 editor.setStats(data.replacements_count || 0);
                 setLayoutBlocks(data.layout_blocks);
+                setUploadedImage(data.image_base64 ? file : null, data.image_base64);
 
                 if (!convertedText) {
                     updateStatus(`Document ${data.filename} loaded, but no selectable text was found.`, true);
@@ -588,7 +688,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (btnClearInput) {
-            btnClearInput.addEventListener('click', () => setLayoutBlocks(null));
+            btnClearInput.addEventListener('click', () => { setLayoutBlocks(null); setUploadedImage(null, null); });
         }
     }
 
@@ -601,6 +701,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 editor.setOutputText(data.converted_text || data.original_text);
                 editor.setStats(data.replacements_count || 0);
                 setLayoutBlocks(null);
+                setUploadedImage(null, null);
             }
         } catch (e) {
             console.error("Sample load error:", e);

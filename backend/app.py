@@ -3,6 +3,7 @@ FastAPI Application Backend for Lisan al Dawat (Alkanz / Kanzmarjan / Unicode) N
 """
 
 import os
+import io
 import json
 import base64
 import asyncio
@@ -151,6 +152,90 @@ async def admin_review_suggestion(suggestion_id: int, req: ReviewRequest, x_admi
     return JSONResponse(content={"success": True})
 
 
+MAX_HANDWRITING_DIMENSION = 2200
+
+
+def _compress_image_for_storage(content: bytes) -> tuple:
+    """Downscales/re-encodes an uploaded photo to a reasonable size for DB storage.
+    Returns (bytes, mime_type)."""
+    from PIL import Image
+    img = Image.open(io.BytesIO(content))
+    img = img.convert("RGB")
+    if max(img.size) > MAX_HANDWRITING_DIMENSION:
+        img.thumbnail((MAX_HANDWRITING_DIMENSION, MAX_HANDWRITING_DIMENSION), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=85)
+    return buf.getvalue(), "image/jpeg"
+
+
+@app.post("/api/handwriting-samples")
+async def submit_handwriting_sample(
+    file: UploadFile = File(...),
+    transcription: str = Form(...),
+    context: Optional[str] = Form("")
+):
+    """
+    Public endpoint: submit a photo/scan of handwritten Lisan al-Dawat text together
+    with its correct transcription. These are queued for admin review and, once
+    approved, become training data for a future handwriting-recognition model
+    (see scripts/ocr_training/README.md) -- there is no synthetic substitute for
+    real handwriting samples.
+    """
+    if not transcription.strip():
+        raise HTTPException(status_code=400, detail="A transcription of the handwriting is required.")
+    if not db.is_configured():
+        raise HTTPException(status_code=503, detail="Handwriting sample storage is not configured on this server yet.")
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Empty file upload.")
+
+    try:
+        image_bytes, image_mime = await asyncio.to_thread(_compress_image_for_storage, content)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Could not read image: {e}")
+
+    sample_id = db.add_handwriting_sample(
+        image_bytes=image_bytes,
+        image_mime=image_mime,
+        transcription=transcription.strip(),
+        context=(context or "").strip(),
+    )
+    if sample_id is None:
+        raise HTTPException(status_code=500, detail="Could not save handwriting sample.")
+    return JSONResponse(content={"success": True, "id": sample_id})
+
+
+@app.get("/api/admin/handwriting-samples")
+async def admin_list_handwriting_samples(status: Optional[str] = None, x_admin_token: Optional[str] = Header(default=None)):
+    require_admin(x_admin_token)
+    return JSONResponse(content={"success": True, "samples": db.list_handwriting_samples(status)})
+
+
+@app.get("/api/admin/handwriting-samples/{sample_id}/image")
+async def admin_get_handwriting_sample_image(
+    sample_id: int,
+    x_admin_token: Optional[str] = Header(default=None),
+    token: Optional[str] = None
+):
+    # <img> tags can't send a custom header, so this endpoint also accepts
+    # the admin token as a query param.
+    require_admin(x_admin_token or token)
+    row = db.get_handwriting_sample_image(sample_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Sample not found.")
+    return Response(content=row["image_blob"], media_type=row["image_mime"])
+
+
+@app.post("/api/admin/handwriting-samples/{sample_id}/review")
+async def admin_review_handwriting_sample(sample_id: int, req: ReviewRequest, x_admin_token: Optional[str] = Header(default=None)):
+    require_admin(x_admin_token)
+    ok = db.review_handwriting_sample(sample_id, approve=req.approve, reviewer_note=req.note or "")
+    if not ok:
+        raise HTTPException(status_code=404, detail="Sample not found or could not be updated.")
+    return JSONResponse(content={"success": True})
+
+
 @app.post("/api/convert")
 async def convert_document(
     file: Optional[UploadFile] = File(None),
@@ -172,7 +257,7 @@ async def convert_document(
             content = await file.read()
             if content:
                 ext = filename.lower().split('.')[-1] if '.' in filename else ''
-                if ext in ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'tiff']:
+                if ext in ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'tif', 'tiff']:
                     b64_str = base64.b64encode(content).decode('utf-8')
                     image_base64 = f"data:image/{ext if ext != 'jpg' else 'jpeg'};base64,{b64_str}"
 
