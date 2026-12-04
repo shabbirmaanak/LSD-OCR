@@ -95,3 +95,14 @@ textarea, input, select, .font-amiri, .font-scheherazade, #output-editor {
 ::-webkit-scrollbar-thumb:hover {
     background: #a39785;
 }
+
+/* Unverified phonetic transliteration guesses - click to correct */
+.phonetic-unverified {
+    border-bottom: 2px dotted #c08a2e;
+    cursor: pointer;
+    background-color: rgba(192, 138, 46, 0.08);
+    border-radius: 2px;
+}
+.phonetic-unverified:hover {
+    background-color: rgba(192, 138, 46, 0.18);
+}
