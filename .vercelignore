@@ -1,0 +1,5 @@
+# Offline OCR-training corpus (hundreds of MB of scanned page images) --
+# needed only for scripts/ocr_training/train_lsd_model.sh, never at runtime.
+# Bundling it blew the serverless function past Vercel's 500MB limit.
+scripts/ocr_training/printed_corpus
+tests
