@@ -13,25 +13,27 @@
     <link rel="stylesheet" href="/static/css/style.css">
     <style>html, body { direction: ltr; text-align: left; }</style>
 </head>
-<body class="bg-[#f7f4ee] text-slate-800 min-h-screen flex flex-col antialiased">
+<body class="bg-[#fbfaf7] text-slate-800 min-h-screen flex flex-col antialiased">
 
-    <header class="bg-white/90 backdrop-blur-md border-b border-[#e6dfd5] sticky top-0 z-40 px-4 py-3 shadow-sm">
+    <div class="gold-rule"></div>
+
+    <header class="bg-white/90 backdrop-blur-md border-b border-[#e7e2d6] sticky top-0 z-40 px-4 py-3 shadow-sm">
         <div class="max-w-[1100px] mx-auto flex items-center justify-between gap-2">
             <div class="flex items-center gap-3">
                 <img src="/static/img/logo.png" alt="Lisan Al Dawat Logo" class="w-9 h-9 rounded-xl border border-amber-600/30 object-contain bg-amber-50/20 p-0.5">
                 <div class="flex flex-col leading-tight">
-                    <h1 class="text-base font-bold text-[#0f4c81]">Review Queue</h1>
-                    <a href="/converter" class="text-[11px] text-slate-500 hover:text-[#0f4c81]"><i class="fa-solid fa-arrow-left text-[10px]"></i> Back to Converter</a>
+                    <h1 class="text-base font-bold text-[#1d4d90]">Review Queue</h1>
+                    <a href="/converter" class="text-[11px] text-slate-500 hover:text-[#1d4d90]"><i class="fa-solid fa-arrow-left text-[10px]"></i> Back to Converter</a>
                 </div>
             </div>
             <div class="flex items-center gap-2">
-                <select id="status-filter" class="bg-[#f7f4ee] border border-[#d8d0c2] text-slate-800 rounded-xl px-3 py-1.5 text-xs font-semibold">
+                <select id="status-filter" class="bg-[#fbfaf7] border border-[#d8d0c2] text-slate-800 rounded-xl px-3 py-1.5 text-xs font-semibold">
                     <option value="pending" selected>Pending</option>
                     <option value="approved">Approved</option>
                     <option value="rejected">Rejected</option>
                     <option value="">All</option>
                 </select>
-                <button id="btn-refresh" class="bg-[#0f4c81] hover:bg-[#0c3c66] text-white font-semibold px-3 py-1.5 rounded-xl text-xs">
+                <button id="btn-refresh" class="bg-[#1d4d90] hover:bg-[#123766] text-white font-semibold px-3 py-1.5 rounded-xl text-xs">
                     <i class="fa-solid fa-rotate"></i> Refresh
                 </button>
             </div>
@@ -40,14 +42,14 @@
 
     <main class="flex-1 max-w-[1100px] w-full mx-auto p-4 flex flex-col gap-4">
 
-        <div id="token-gate" class="bg-white border border-[#e4ded5] rounded-2xl p-4 shadow-sm flex items-center gap-3">
-            <i class="fa-solid fa-lock text-[#854d0e]"></i>
-            <input id="admin-token-input" type="password" placeholder="Admin token" class="flex-1 border border-stone-200 rounded-xl px-3 py-2 text-sm bg-stone-50 focus:outline-none focus:border-[#0f4c81]">
+        <div id="token-gate" class="bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex items-center gap-3">
+            <i class="fa-solid fa-lock text-[#8a6a1e]"></i>
+            <input id="admin-token-input" type="password" placeholder="Admin token" class="flex-1 border border-stone-200 rounded-xl px-3 py-2 text-sm bg-stone-50 focus:outline-none focus:border-[#1d4d90]">
             <button id="btn-save-token" class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold px-4 py-2 rounded-xl text-xs">Save</button>
         </div>
 
-        <div class="bg-white border border-[#e4ded5] rounded-2xl p-1 shadow-sm inline-flex items-center gap-1 self-start">
-            <button id="tab-btn-suggestions" class="bg-[#0f4c81] text-white font-semibold px-3 py-1.5 rounded-xl text-xs transition">
+        <div class="bg-white border border-[#e7e2d6] rounded-2xl p-1 shadow-sm inline-flex items-center gap-1 self-start">
+            <button id="tab-btn-suggestions" class="bg-[#1d4d90] text-white font-semibold px-3 py-1.5 rounded-xl text-xs transition">
                 <i class="fa-solid fa-lightbulb"></i> Text Suggestions
             </button>
             <button id="tab-btn-handwriting" class="text-slate-500 hover:text-slate-800 hover:bg-[#f3ede3] font-semibold px-3 py-1.5 rounded-xl text-xs transition">
@@ -95,7 +97,7 @@
         else loadHandwritingSamples();
     }
 
-    const ACTIVE = ['bg-[#0f4c81]', 'text-white'];
+    const ACTIVE = ['bg-[#1d4d90]', 'text-white'];
     const INACTIVE = ['text-slate-500', 'hover:text-slate-800', 'hover:bg-[#f3ede3]'];
     const tabBtnSuggestions = document.getElementById('tab-btn-suggestions');
     const tabBtnHandwriting = document.getElementById('tab-btn-handwriting');
@@ -161,7 +163,7 @@
     function renderSuggestionCard(s) {
         const listEl = document.getElementById('suggestions-list');
         const card = document.createElement('div');
-        card.className = 'bg-white border border-[#e4ded5] rounded-2xl p-4 shadow-sm flex flex-col gap-2';
+        card.className = 'bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-2';
 
         const statusColor = s.status === 'approved' ? 'text-emerald-700' : s.status === 'rejected' ? 'text-rose-600' : 'text-amber-700';
 
@@ -251,7 +253,7 @@
     function renderHandwritingCard(s) {
         const listEl = document.getElementById('handwriting-list');
         const card = document.createElement('div');
-        card.className = 'bg-white border border-[#e4ded5] rounded-2xl p-4 shadow-sm flex flex-col gap-2';
+        card.className = 'bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-2';
 
         const statusColor = s.status === 'approved' ? 'text-emerald-700' : s.status === 'rejected' ? 'text-rose-600' : 'text-amber-700';
         const imgUrl = `/api/admin/handwriting-samples/${s.id}/image?token=${encodeURIComponent(getToken())}`;

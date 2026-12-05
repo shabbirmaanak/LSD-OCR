@@ -9,7 +9,7 @@ window.showToast = function (message, type) {
     const colors = {
         success: 'bg-emerald-700',
         error: 'bg-rose-700',
-        info: 'bg-[#0f4c81]'
+        info: 'bg-[#1d4d90]'
     };
     const toast = document.createElement('div');
     toast.className = `${colors[type] || colors.info} text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg pointer-events-auto animate-in fade-in slide-in-from-bottom-2 duration-200`;

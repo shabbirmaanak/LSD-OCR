@@ -55,7 +55,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const lsdField = document.getElementById('phonetic-word-lsd');
     const statusMsg = document.getElementById('phonetic-word-status-msg');
 
-    const ACTIVE_TAB_CLASSES = ['bg-[#0f4c81]', 'text-white'];
+    const ACTIVE_TAB_CLASSES = ['bg-[#1d4d90]', 'text-white'];
     const INACTIVE_TAB_CLASSES = ['text-slate-500', 'hover:text-slate-800', 'hover:bg-[#f3ede3]'];
     const btnLoadSample = document.getElementById('btn-load-sample');
 

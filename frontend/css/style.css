@@ -43,12 +43,31 @@
     font-display: swap;
 }
 
+:root {
+    --sapphire: #1d4d90;
+    --sapphire-dark: #123766;
+    --mist: #eef4fb;
+    --gilt: #d4a53a;
+    --gilt-soft: #f3e4c1;
+    --ink: #1b2430;
+    --slate: #5c6676;
+    --paper: #fbfaf7;
+    --line: #e7e2d6;
+}
+
 html, body {
     direction: rtl;
     text-align: right;
-    background-color: #f7f4ee;
+    background-color: var(--paper);
     color: #1e293b;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+/* Thin gold-to-sapphire rule used at the top of every page, tying the
+   whole site to the Funoon-inspired frame-band convention. */
+.gold-rule {
+    height: 4px;
+    background: linear-gradient(90deg, var(--sapphire) 0%, var(--gilt) 50%, var(--sapphire) 100%);
 }
 
 /* Force strict Right-to-Left alignment & cursive letter joining for text areas, input fields, and editors */
@@ -92,7 +111,7 @@ textarea, input, select, .font-amiri, .font-scheherazade, .font-al-fatemi, #outp
 }
 
 ::-webkit-scrollbar-track {
-    background: #eae4d9;
+    background: var(--line);
 }
 
 ::-webkit-scrollbar-thumb {
@@ -106,24 +125,54 @@ textarea, input, select, .font-amiri, .font-scheherazade, .font-al-fatemi, #outp
 
 /* Unverified phonetic transliteration guesses - click to correct */
 .phonetic-unverified {
-    border-bottom: 2px dotted #c08a2e;
+    border-bottom: 2px dotted var(--gilt);
     cursor: pointer;
-    background-color: rgba(192, 138, 46, 0.08);
+    background-color: rgba(212, 165, 58, 0.1);
     border-radius: 2px;
     position: relative;
 }
 .phonetic-unverified:hover {
-    background-color: rgba(192, 138, 46, 0.18);
+    background-color: rgba(212, 165, 58, 0.2);
 }
 .phonetic-unverified::after {
     content: '';
     display: inline-block;
     width: 5px;
     height: 5px;
-    background-color: #c08a2e;
+    background-color: var(--gilt);
     border-radius: 50%;
     vertical-align: super;
     margin-inline-start: 3px;
+}
+
+/* Gilt-to-sapphire top border that sweeps in on hover, used on the
+   landing page's tool cards. */
+.tool-card {
+    position: relative;
+    overflow: hidden;
+}
+.tool-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--gilt), var(--sapphire));
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform .35s ease;
+}
+.tool-card:hover::before {
+    transform: scaleX(1);
+}
+
+.diamond {
+    width: 8px;
+    height: 8px;
+    background: var(--gilt);
+    transform: rotate(45deg);
+    display: inline-block;
 }
 
 /* Empty-state placeholder for the live phonetic output panel */

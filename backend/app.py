@@ -477,3 +477,11 @@ async def read_admin():
     if os.path.exists(admin_file):
         return FileResponse(admin_file)
     return {"message": "Admin page not found."}
+
+
+@app.get("/converter")
+async def read_converter():
+    converter_file = os.path.join(frontend_dir, "converter.html")
+    if os.path.exists(converter_file):
+        return FileResponse(converter_file)
+    return {"message": "Converter page not found."}
