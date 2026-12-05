@@ -81,12 +81,21 @@ PRESETS = {
 PUNCTUATION_CHARS = {'،', '؛', '.', ':', '!', '؟', '"', '(', ')', '[', ']', '•'}
 
 def sanitize_text(text: str) -> str:
-    """Strips invisible Unicode control characters and normalizes carriage returns."""
+    """
+    Strips invisible Unicode control characters, normalizes carriage returns,
+    and collapses Arabic Presentation Forms (pre-shaped initial/medial/final/
+    isolated glyph codepoints and ligatures, e.g. U+FB50-FDFF, U+FE70-FEFF)
+    back into base Arabic letters via NFKC. Many legacy Lisan al-Dawat fonts
+    (e.g. Kanz-al-Marjaan) embed PDF text using these presentation-form
+    codepoints instead of plain Arabic letters; without this step the raw
+    extracted text looks like disconnected, garbled glyphs even though the
+    underlying letters and word order are already correct.
+    """
     if not text:
         return ""
     text = text.replace('\r\n', '\n').replace('\r', '\n')
     text = re.sub(r'[\u200e\u200f\ufeff\u202a-\u202e\xa0]', '', text)
-    return unicodedata.normalize('NFC', text)
+    return unicodedata.normalize('NFKC', text)
 
 
 def reverse_word_flow(line: str) -> str:

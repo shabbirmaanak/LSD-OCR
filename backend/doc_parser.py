@@ -58,6 +58,14 @@ def parse_pdf(file_bytes: bytes) -> str:
     Falls back to OCR only if 0 text characters are extracted (scanned image PDF).
     """
     try:
+        from backend.legacy_font_decoder import decode_pdf_with_legacy_fonts
+        legacy_text = decode_pdf_with_legacy_fonts(file_bytes)
+        if legacy_text:
+            return legacy_text
+    except Exception as e:
+        print(f"Legacy-font glyph decode error (falling back to plain extraction): {e}")
+
+    try:
         import fitz
         doc = fitz.open(stream=file_bytes, filetype="pdf")
         lines = []

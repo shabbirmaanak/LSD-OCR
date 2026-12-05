@@ -1,0 +1,255 @@
+"""
+Decodes PDF text typeset in a legacy Lisan al-Dawat desktop-publishing font
+(Al-Fatemi, Al-Kanz, Kanz-al-Marjaan, Kanz-al-Yaqoot, Kanz-al-Lulu).
+
+Some PDFs produced by older DTP tools embed a broken ToUnicode table for
+these fonts: the Unicode value PyMuPDF reports per character does not match
+the letter the glyph actually draws, so plain text extraction returns
+unreadable, scrambled output even though the page renders correctly.
+
+This module recovers the real text deterministically (no AI/LLM): for each
+distinct glyph a PDF actually draws, it renders that glyph's shape from the
+PDF's own embedded (sub-setted) copy of the font, and compares it against a
+reference atlas of glyph shapes rendered from the *same font family's*
+bundled, correctly-mapped copy in frontend/fonts/. The best pixel-shape
+match gives the real Unicode codepoint. Presentation-form / ligature matches
+are then collapsed to plain base letters via NFKC normalization.
+"""
+
+import os
+import re
+import tempfile
+import unicodedata
+from functools import lru_cache
+from typing import Dict, List, Optional, Tuple
+
+import freetype
+import numpy as np
+from PIL import Image
+
+FONTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend", "fonts")
+
+# font-name substring (lowercased, spaces/underscores -> '-') -> bundled reference ttf
+LEGACY_FONTS = {
+    "al-fatemi": "Al-Fatemi.ttf",
+    "al-kanz": "Al-Kanz.ttf",
+    "kanz-al-marjaan": "Kanz-al-Marjaan.ttf",
+    "kanz-al-yaqoot": "Kanz-al-Yaqoot.ttf",
+    "kanz-al-lulu": "Kanz-al-Lulu.ttf",
+}
+
+CANVAS = 64
+_MIN_MATCH_SCORE = 0.35
+_RENDER_PX = 80
+
+# Only base letters that actually occur in Arabic/Urdu/Lisan-al-Dawat text.
+# Deliberately excludes other Arabic-script languages' extra letters (Sindhi,
+# Pashto, Uyghur, Kazakh, Kurdish, ...): those are visually close to plausible
+# letters (an extra ring or dot) and, left in, win false-positive matches
+# against anti-aliasing noise far more often than they're ever actually used.
+_PLAUSIBLE_BASE_LETTERS = set(
+    "ءآأؤإئابةتثجحخ"
+    "دذرزسشصضطظعغـف"
+    "قكلمنهوىي"  # standard Arabic letters + tatweel
+    "ًٌٍَُِّْٰ"  # harakat
+    "پٹچڈڑژکگںھہۂیےۓ"  # Urdu extensions: peh,tteh,tcheh,ddal,rreh,jeh,keheh,gaf,noon ghunna,heh goal/doachashmee,farsi yeh,yeh barree
+    "،؛؟"  # Arabic comma/semicolon/question mark
+)
+_PLAUSIBLE_CODEPOINTS = set(ord(c) for c in _PLAUSIBLE_BASE_LETTERS) | set(range(0x0020, 0x007F))
+
+
+def _is_plausible(cp: int) -> bool:
+    if cp in _PLAUSIBLE_CODEPOINTS:
+        return True
+    if cp < 0xFB00:
+        return False
+    # Presentation-form / ligature: plausible only if every base letter it
+    # decomposes to (via NFKC) is itself one we actually expect to see.
+    decomposed = unicodedata.normalize("NFKC", chr(cp))
+    return all(ord(ch) in _PLAUSIBLE_CODEPOINTS for ch in decomposed)
+
+
+REF_CODEPOINTS = [
+    cp for cp in (
+        list(range(0x0600, 0x0700))
+        + list(range(0xFB50, 0xFE00))
+        + list(range(0xFE70, 0xFF00))
+        + list(range(0x0020, 0x007F))
+    )
+    if _is_plausible(cp)
+]
+
+
+def match_font_key(font_name: str) -> Optional[str]:
+    """Returns the bundled reference ttf filename if font_name is a known legacy font."""
+    name = (font_name or "").lower().replace(" ", "-").replace("_", "-")
+    for key, filename in LEGACY_FONTS.items():
+        if key in name:
+            return filename
+    return None
+
+
+def _render_glyph_bitmap(face: "freetype.Face", gid: int) -> np.ndarray:
+    canvas = np.zeros((CANVAS, CANVAS), dtype=np.float32)
+    try:
+        face.load_glyph(gid, freetype.FT_LOAD_RENDER)
+    except Exception:
+        return canvas
+    bm = face.glyph.bitmap
+    w, h = bm.width, bm.rows
+    if w == 0 or h == 0:
+        return canvas
+    arr = np.frombuffer(bytes(bm.buffer), dtype=np.uint8).reshape(h, w).astype(np.float32) / 255.0
+    scale = min((CANVAS - 4) / w, (CANVAS - 4) / h, 1.0)
+    nw, nh = max(1, int(w * scale)), max(1, int(h * scale))
+    if scale < 1.0:
+        img = Image.fromarray((arr * 255).astype(np.uint8)).resize((nw, nh))
+        arr = np.asarray(img).astype(np.float32) / 255.0
+    oy, ox = (CANVAS - nh) // 2, (CANVAS - nw) // 2
+    canvas[oy:oy + nh, ox:ox + nw] = arr[:nh, :nw]
+    return canvas
+
+
+@lru_cache(maxsize=8)
+def _reference_atlas(font_filename: str) -> Tuple[Tuple[int, ...], np.ndarray, np.ndarray]:
+    font_path = os.path.join(FONTS_DIR, font_filename)
+    face = freetype.Face(font_path)
+    face.set_pixel_sizes(0, _RENDER_PX)
+    codepoints: List[int] = []
+    vectors: List[np.ndarray] = []
+    for cp in REF_CODEPOINTS:
+        idx = face.get_char_index(cp)
+        if idx == 0:
+            continue
+        bmp = _render_glyph_bitmap(face, idx)
+        if bmp.sum() <= 0.5:
+            continue
+        codepoints.append(cp)
+        vectors.append(bmp.flatten())
+    matrix = np.stack(vectors)
+    norms = np.linalg.norm(matrix, axis=1) + 1e-6
+    return tuple(codepoints), matrix, norms
+
+
+def decode_glyph_run(embedded_font_bytes: bytes, font_filename: str, glyph_ids: List[int]) -> str:
+    """
+    glyph_ids: glyph indices as drawn, in reading order, for text sharing one
+    embedded (sub-setted) font. Returns decoded, NFKC-normalized text.
+    """
+    codepoints, matrix, norms = _reference_atlas(font_filename)
+
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".ttf", delete=False) as tmp:
+            tmp.write(embedded_font_bytes)
+            tmp_path = tmp.name
+        face = freetype.Face(tmp_path)
+        face.set_pixel_sizes(0, _RENDER_PX)
+
+        chars: List[str] = []
+        for gid in glyph_ids:
+            if gid is None or gid < 0:
+                chars.append(" ")
+                continue
+            bmp = _render_glyph_bitmap(face, gid)
+            if bmp.sum() <= 0.5:
+                continue  # blank glyph (space/kashida spacer) - layout already adds separators
+            vec = bmp.flatten()
+            sims = (matrix @ vec) / (norms * (np.linalg.norm(vec) + 1e-6))
+            best = int(np.argmax(sims))
+            if sims[best] < _MIN_MATCH_SCORE:
+                continue
+            chars.append(chr(codepoints[best]))
+        text = "".join(chars)
+        return unicodedata.normalize("NFKC", text)
+    finally:
+        if tmp_path:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+
+def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
+    """
+    Reconstructs a PDF's text when any page uses a known legacy LSD font,
+    by glyph-shape matching instead of trusting the PDF's own (possibly
+    broken) ToUnicode table. Returns None if no legacy font is present, so
+    callers can fall back to normal extraction for ordinary documents.
+    """
+    import fitz
+
+    doc = fitz.open(stream=file_bytes, filetype="pdf")
+    try:
+        found_legacy = False
+        for page in doc:
+            for f in page.get_fonts():
+                if match_font_key(f[3]):
+                    found_legacy = True
+                    break
+            if found_legacy:
+                break
+        if not found_legacy:
+            return None
+
+        font_bytes_cache: Dict[int, bytes] = {}
+        pages_text: List[str] = []
+
+        for page in doc:
+            # get_texttrace() strips the "ABCDE+" subset-tag prefix from font
+            # names and truncates long ones, so match by clean-name prefix
+            # rather than requiring an exact match against get_fonts().
+            clean_name_to_xref = []
+            for f in page.get_fonts():
+                clean = re.sub(r"^[A-Z]{6}\+", "", f[3])
+                clean_name_to_xref.append((clean, f[0]))
+
+            def _resolve_xref(font_name: str) -> Optional[int]:
+                for clean, xref in clean_name_to_xref:
+                    if clean == font_name or clean.startswith(font_name) or font_name.startswith(clean):
+                        return xref
+                return None
+
+            tt = page.get_texttrace()
+
+            rows = []  # (y_bucket, x, font_name, [(unicode_cp, gid), ...])
+            for span in tt:
+                chars = span.get("chars", [])
+                if not chars:
+                    continue
+                font_name = span.get("font", "")
+                x0 = min(c[2][0] for c in chars)
+                y0 = chars[0][2][1]
+                rows.append((round(y0 / 5), x0, font_name, chars))
+
+            rows.sort(key=lambda r: (r[0], -r[1]))
+
+            lines: Dict[int, List[tuple]] = {}
+            for y_bucket, x0, font_name, chars in rows:
+                lines.setdefault(y_bucket, []).append((x0, font_name, chars))
+
+            page_lines = []
+            for y_bucket in sorted(lines.keys()):
+                span_texts = []
+                for x0, font_name, chars in sorted(lines[y_bucket], key=lambda r: -r[0]):
+                    # get_texttrace lists glyphs in visual (ascending-x, left-to-right)
+                    # paint order; RTL text needs them reversed to logical reading order.
+                    chars = list(reversed(chars))
+                    legacy_filename = match_font_key(font_name)
+                    if legacy_filename:
+                        xref = _resolve_xref(font_name)
+                        if xref is not None:
+                            if xref not in font_bytes_cache:
+                                extracted = doc.extract_font(xref)
+                                font_bytes_cache[xref] = extracted[3]
+                            glyph_ids = [c[1] for c in chars]
+                            span_texts.append(decode_glyph_run(font_bytes_cache[xref], legacy_filename, glyph_ids))
+                            continue
+                    # Non-legacy font on this line: trust PyMuPDF's own unicode value.
+                    span_texts.append("".join(chr(c[0]) for c in chars if c[0] > 0))
+                page_lines.append(" ".join(t for t in span_texts if t.strip()))
+            pages_text.append("\n".join(page_lines))
+
+        return "\n\n".join(pages_text).strip()
+    finally:
+        doc.close()
