@@ -110,7 +110,7 @@ _RENDER_PX = 80
 
 # Letters that connect only to a PRECEDING letter (never to the one after):
 # they have just an isolated form and a final form, never initial/medial.
-NON_JOINING_LETTERS = set("اآأؤإدذرزژڈڑوےۓة")
+NON_JOINING_LETTERS = set("اآأؤإدذرزژڈڑوےۓةں")
 # A lone hamza never joins on either side.
 ISOLATED_ONLY_LETTERS = set("ء")
 # Everything else plausible is a dual-joining consonant with 4 position forms.
@@ -241,8 +241,17 @@ def _position_variants(letter: str, neighbor_a: str, neighbor_b: str) -> Dict[st
     }
 
 
-@lru_cache(maxsize=8)
-def _reference_atlas(font_filename: str) -> Tuple[Tuple[str, ...], np.ndarray, np.ndarray]:
+# A handful of Urdu-extension letters (e.g. noon ghunna, heh goal/
+# doachashmee) are missing from this one bundled reference font outright -
+# it has no glyph for them at all, not just an unreliable shape - so no
+# amount of shape-matching against its own glyphs can ever find them.
+# Letters entirely absent from the primary font fall back to this one,
+# which is known to cover the full Lisan al-Dawat letter repertoire, so
+# the atlas still gets a usable (if slightly less exact) shape for them.
+_ATLAS_FALLBACK_FONT = "Al-Fatemi.ttf"
+
+
+def _build_atlas_entries(font_filename: str, letters: List[str]) -> Tuple[List[str], List[np.ndarray], set]:
     font_path = os.path.join(FONTS_DIR, font_filename)
     with open(font_path, "rb") as f:
         font_bytes = f.read()
@@ -255,10 +264,10 @@ def _reference_atlas(font_filename: str) -> Tuple[Tuple[str, ...], np.ndarray, n
 
     labels: List[str] = []
     vectors: List[np.ndarray] = []
-    seen_gids = set()
+    found_letters = set()
 
     neighbor_a, neighbor_b = "ل", "م"
-    for letter in CONSONANT_LETTERS:
+    for letter in letters:
         variants = _position_variants(letter, neighbor_a, neighbor_b)
         for form, word in variants.items():
             target_index = word.index(letter)
@@ -269,15 +278,27 @@ def _reference_atlas(font_filename: str) -> Tuple[Tuple[str, ...], np.ndarray, n
             match = next((gid for gid, cluster in shaped if cluster == target_index), None)
             if match is None or match == 0:
                 continue
-            key = (letter, match)
-            if key in seen_gids:
-                continue
-            seen_gids.add(key)
             bmp = _render_glyph_bitmap(face, match)
             if bmp.sum() <= 0.5:
                 continue
             labels.append(letter)
             vectors.append(bmp.flatten())
+            found_letters.add(letter)
+    return labels, vectors, found_letters
+
+
+@lru_cache(maxsize=8)
+def _reference_atlas(font_filename: str) -> Tuple[Tuple[str, ...], np.ndarray, np.ndarray]:
+    labels, vectors, found_letters = _build_atlas_entries(font_filename, CONSONANT_LETTERS)
+
+    missing_letters = [l for l in CONSONANT_LETTERS if l not in found_letters]
+    if missing_letters and font_filename != _ATLAS_FALLBACK_FONT:
+        fallback_labels, fallback_vectors, _ = _build_atlas_entries(_ATLAS_FALLBACK_FONT, missing_letters)
+        labels.extend(fallback_labels)
+        vectors.extend(fallback_vectors)
+
+    face = freetype.Face(os.path.join(FONTS_DIR, font_filename))
+    face.set_pixel_sizes(0, _RENDER_PX)
 
     # Harakat, punctuation and tatweel: looked up directly by codepoint, as
     # these are not meaningfully positional the way consonants are.
