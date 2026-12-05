@@ -8,29 +8,92 @@ this is plain CRUD plus a cached merge into the deterministic rule tables
 in converter_engine.py.
 """
 
+import base64
 import os
 import time
+import urllib.parse
 from typing import Any, Dict, List, Optional
+
+import requests
 
 TURSO_DATABASE_URL = os.environ.get("TURSO_DATABASE_URL", "")
 TURSO_AUTH_TOKEN = os.environ.get("TURSO_AUTH_TOKEN", "")
+
+
+def _value_to_wire(value: Any) -> Dict[str, Any]:
+    if value is None:
+        return {"type": "null"}
+    if isinstance(value, bool):
+        return {"type": "integer", "value": str(int(value))}
+    if isinstance(value, int):
+        return {"type": "integer", "value": str(value)}
+    if isinstance(value, float):
+        return {"type": "float", "value": value}
+    if isinstance(value, (bytes, bytearray)):
+        return {"type": "blob", "base64": base64.b64encode(bytes(value)).decode("ascii")}
+    return {"type": "text", "value": str(value)}
+
+
+def _value_from_wire(value: Dict[str, Any]) -> Any:
+    t = value.get("type")
+    if t == "null":
+        return None
+    if t == "integer":
+        return int(value["value"])
+    if t == "float":
+        return float(value["value"])
+    if t == "text":
+        return value["value"]
+    if t == "blob":
+        # sqld may omit base64 padding; pad defensively before decoding.
+        raw = value.get("base64", "")
+        return base64.b64decode(raw + "=" * (-len(raw) % 4))
+    return None
+
+
+class _ResultSet:
+    def __init__(self, result: Dict[str, Any]):
+        self.rows = [tuple(_value_from_wire(v) for v in row) for row in result.get("rows", [])]
+        last_id = result.get("last_insert_rowid")
+        self.last_insert_rowid = int(last_id) if last_id is not None else None
+
+
+class _TursoHttpClient:
+    """Minimal Hrana-over-HTTP (sqld /v1/execute) client, used instead of the
+    libsql_client package because its default transport is a WebSocket, which
+    some network setups (proxies, strict firewalls) don't allow through."""
+
+    def __init__(self, database_url: str, auth_token: str):
+        parsed = urllib.parse.urlparse(database_url)
+        scheme = "https" if parsed.scheme in ("libsql", "wss", "https") else "http"
+        self._base_url = f"{scheme}://{parsed.netloc}/"
+        self._headers = {"Authorization": f"Bearer {auth_token}"} if auth_token else {}
+
+    def execute(self, sql: str, args: Optional[List[Any]] = None) -> _ResultSet:
+        wire_args = [_value_to_wire(a) for a in (args or [])]
+        body = {"stmt": {"sql": sql, "args": wire_args, "named_args": [], "want_rows": True}}
+        resp = requests.post(
+            urllib.parse.urljoin(self._base_url, "v1/execute"),
+            json=body, headers=self._headers, timeout=20,
+        )
+        if not resp.ok:
+            raise RuntimeError(f"Turso request failed ({resp.status_code}): {resp.text[:300]}")
+        data = resp.json()
+        return _ResultSet(data["result"])
+
 
 _client = None
 
 
 def _get_client():
-    """Lazily creates the libsql client. Returns None if not configured."""
+    """Lazily creates the Turso HTTP client. Returns None if not configured."""
     global _client
     if _client is not None:
         return _client
     if not TURSO_DATABASE_URL:
         return None
     try:
-        import libsql_client
-        _client = libsql_client.create_client_sync(
-            url=TURSO_DATABASE_URL,
-            auth_token=TURSO_AUTH_TOKEN or None,
-        )
+        _client = _TursoHttpClient(TURSO_DATABASE_URL, TURSO_AUTH_TOKEN)
         return _client
     except Exception as e:
         print(f"Turso client init failed: {e}")
