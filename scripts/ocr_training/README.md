@@ -27,20 +27,32 @@ single biggest way to improve accuracy further.
 
 ## Current state / known limits
 
-- Trained on ~300 corpus lines (one real sample document plus recombined
-  vocabulary from it) for 800 iterations — a working proof of concept, not a
-  final model. On a held-out font/size test, it measured ~4.5% character
+- Trained on ~300 synthetic corpus lines plus 22 real scanned pages (see
+  below) for 800 iterations — a working proof of concept, not a final model.
+  On a held-out *synthetic* font/size test, it measured ~4.5% character
   error rate, versus ~15-22% for stock Tesseract Arabic/Urdu models.
+- **On real scanned pages, accuracy is still poor** (character error rate
+  close to 100% on a held-out real-page eval -- see "Real scanned printed
+  books" below) and 22 real training pages made only a marginal, inconclusive
+  difference against the synthetic-only baseline on that same eval. This is
+  expected: this book is dense, heavily-diacritized classical Arabic
+  interleaved with Gujarati-influenced vernacular, which the stock Urdu base
+  model has essentially never seen, and 22 pages is a tiny training set for
+  that much complexity. Treat current OCR output on real scans as a rough
+  draft for a human to correct, not a reliable transcription -- the
+  Suggest-Fix / admin-review flow exists for exactly this reason. The real
+  fix is more transcribed real pages (hundreds, not dozens); each book added
+  to `printed_corpus/raw_pages/` and re-run through `train_lsd_model.sh`
+  should move this further.
 - A couple of fonts in `frontend/fonts/` are missing glyphs for some Urdu
   letters (e.g. ٹ ں ے), which `text2image` silently drops during training.
   Worth checking those font files if OCR output on real scans keeps confusing
   those letters.
-- The real accuracy gains will come from feeding it genuine scanned pages
-  (not synthetic renders) as more become available — add them to
-  `sample_data/` and include them in the training corpus.
 - Requires the `tesseract-ocr` binary on the host. Where that isn't available
-  (e.g. some serverless deploy targets), `ocr_engine.py` falls back to
-  EasyOCR, which does not use this fine-tuned model.
+  (e.g. most serverless deploy targets, including Vercel's Python runtime,
+  which has no system binaries), `ocr_engine.py` falls back to EasyOCR, which
+  does not use this fine-tuned model at all -- the OCR feature on such a
+  deployment is unaffected by anything in this file.
 
 ## Handwriting
 
@@ -77,6 +89,21 @@ matching `.gt.txt` was intentionally skipped (photo covers, blank leaves,
 barcode labels -- not useful running-text training material), so the
 training step should only pick up pages that have both files.
 
-Currently contains a pilot batch from `B1_384323_DMH2214_v1.pdf` (4 of its 9
-pages). Many more scanned books are queued; each needs the same manual
-page-by-page transcription before it can be added here.
+Currently contains 25 pages across 2 books: a pilot batch from
+`B1_384323_DMH2214_v1.pdf` (4 of its 9 pages) and `B_399373_DMH2516_v1.pdf`
+(21 of its 25 pages). `make_box_from_gt.py` turns each page's image +
+line-ordered `.gt.txt` into the `.box` file Tesseract's `lstm.train` config
+requires (it always reads box data, never a bare `.gt.txt`), using
+Tesseract's own line-geometry detection to find each line's extent since
+per-character precision isn't needed for LSTM training.
+
+`train_lsd_model.sh` holds 3 of these real pages out of training as a fixed
+eval set (`HOLDOUT_REL` in the script) specifically to measure whether real
+data is actually helping, rather than trusting synthetic-only metrics.
+
+Many more scanned books are queued (rasterized but not yet transcribed, in
+their own `raw_pages/<book_slug>/` folders) -- each needs the same manual
+page-by-page transcription before it's useful for training. At ~3,000 pages
+remaining across 15 books, this is a large amount of further manual work;
+the 25 pages done so far are not enough to meaningfully fix real-scan
+accuracy on their own (see "Current state / known limits" above).
