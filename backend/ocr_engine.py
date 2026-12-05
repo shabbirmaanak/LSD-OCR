@@ -43,14 +43,61 @@ def preprocess_image(image: Image.Image) -> Image.Image:
     return img_sharp
 
 
+_OCR_SERVICE_URL = os.environ.get("OCR_SERVICE_URL", "").rstrip("/")
+_OCR_SHARED_SECRET = os.environ.get("OCR_SHARED_SECRET", "")
+
+
+def _extract_via_remote_service(image_bytes: bytes, w: int, h: int) -> Optional[Dict[str, Any]]:
+    """
+    Vercel's serverless Python runtime has no system tesseract binary, so
+    local OCR below is a no-op there. When OCR_SERVICE_URL is set, this
+    calls the separate ocr-service (ocr-service/) instead - a plain Linux
+    container where tesseract actually runs - over a plain HTTPS POST.
+    Returns None (never raises) so the caller falls back to local OCR when
+    the service isn't configured, is unreachable, or is still waking up
+    from a free-tier cold start.
+    """
+    if not _OCR_SERVICE_URL:
+        return None
+    try:
+        import requests
+        headers = {"X-OCR-Secret": _OCR_SHARED_SECRET} if _OCR_SHARED_SECRET else {}
+        resp = requests.post(
+            f"{_OCR_SERVICE_URL}/ocr",
+            files={"file": ("page.png", image_bytes, "image/png")},
+            headers=headers,
+            timeout=90,  # a free-tier cold start can take 30-60s to wake up
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        if data.get("success") and data.get("text"):
+            return {
+                "success": True,
+                "text": data["text"],
+                "engine": data.get("engine", "remote ocr-service"),
+                "dimensions": {"width": w, "height": h}
+            }
+        return None
+    except Exception as e:
+        print(f"Warning: remote OCR service unavailable, falling back to local: {e}")
+        return None
+
+
 def extract_text_from_image(image_bytes: bytes) -> Dict[str, Any]:
     """
-    Extracts text from scanned image bytes using 100% offline local OCR.
+    Extracts text from scanned image bytes using 100% offline/local OCR -
+    either in-process (pytesseract/EasyOCR, when the runtime actually has
+    them) or via the separate ocr-service (see _extract_via_remote_service),
+    never a third-party AI service.
     """
     try:
         raw_img = Image.open(io.BytesIO(image_bytes))
         w, h = raw_img.size
         processed_img = preprocess_image(raw_img)
+
+        remote_result = _extract_via_remote_service(image_bytes, w, h)
+        if remote_result is not None:
+            return remote_result
 
         # 1. Try pytesseract first (instant C++ binary if available), preferring
         # our Kanz-font fine-tuned LSTM model over stock Arabic/Urdu
