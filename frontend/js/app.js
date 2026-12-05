@@ -28,6 +28,23 @@ document.addEventListener('DOMContentLoaded', () => {
     let lastLayoutBlocks = null;
     let lastUploadedImage = null; // { file, base64 } when the last upload was a photo/scan
 
+    // Every path that fills the canvas (upload, sample text, paste, fix-spaced,
+    // reverse word/line order) goes through editor.setOutputText, so wrapping
+    // it once here is enough to keep the empty-state hint in sync everywhere.
+    const _setOutputText = editor.setOutputText.bind(editor);
+    editor.setOutputText = function (val) {
+        _setOutputText(val);
+        updateCanvasEmptyHint();
+    };
+
+    function updateCanvasEmptyHint() {
+        const hint = document.getElementById('canvas-empty-hint');
+        const outputEditor = document.getElementById('output-editor');
+        if (hint && outputEditor) {
+            hint.classList.toggle('hidden', outputEditor.value.trim().length > 0);
+        }
+    }
+
     function setLayoutBlocks(blocks) {
         lastLayoutBlocks = (blocks && blocks.length > 0) ? blocks : null;
         const btnLayout = document.getElementById('btn-export-docx-layout');
@@ -61,6 +78,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setupHandwritingModal();
     setupCollapsiblePanels();
     loadCommunityRules();
+    updateCanvasEmptyHint();
 
     function setupCollapsiblePanels() {
         const btnToggleRules = document.getElementById('btn-toggle-rules');
@@ -75,9 +93,24 @@ document.addEventListener('DOMContentLoaded', () => {
         const moreToolsPanel = document.getElementById('more-tools-panel');
         const moreToolsChevron = document.getElementById('more-tools-chevron');
         if (btnToggleMoreTools && moreToolsPanel) {
-            btnToggleMoreTools.addEventListener('click', () => {
+            btnToggleMoreTools.addEventListener('click', (e) => {
+                e.stopPropagation();
                 moreToolsPanel.classList.toggle('hidden');
                 if (moreToolsChevron) moreToolsChevron.classList.toggle('rotate-180');
+            });
+            // It's a floating dropdown now, not an inline panel - close it on an
+            // outside click, or after picking one of its own actions.
+            moreToolsPanel.addEventListener('click', (e) => {
+                if (e.target.closest('button')) {
+                    moreToolsPanel.classList.add('hidden');
+                    if (moreToolsChevron) moreToolsChevron.classList.remove('rotate-180');
+                }
+            });
+            document.addEventListener('click', (e) => {
+                if (!moreToolsPanel.classList.contains('hidden') && !moreToolsPanel.contains(e.target) && e.target !== btnToggleMoreTools) {
+                    moreToolsPanel.classList.add('hidden');
+                    if (moreToolsChevron) moreToolsChevron.classList.remove('rotate-180');
+                }
             });
         }
     }
@@ -377,6 +410,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (outputEditor) {
             outputEditor.addEventListener('input', () => {
                 performLiveConversion();
+                updateCanvasEmptyHint();
             });
         }
 
@@ -387,20 +421,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (fileInput) {
             fileInput.addEventListener('change', (e) => {
-                if (e.target.files && e.target.files.length > 0) {
-                    uploadAndConvertFile(e.target.files[0]);
-                    e.target.value = '';
-                }
-            });
-        }
-
-        const btnUploadPane = document.getElementById('btn-upload-pane');
-        const fileInputPane = document.getElementById('file-input-pane');
-        if (btnUploadPane && fileInputPane) {
-            btnUploadPane.addEventListener('click', () => fileInputPane.click());
-        }
-        if (fileInputPane) {
-            fileInputPane.addEventListener('change', (e) => {
                 if (e.target.files && e.target.files.length > 0) {
                     uploadAndConvertFile(e.target.files[0]);
                     e.target.value = '';
@@ -688,7 +708,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (btnClearInput) {
-            btnClearInput.addEventListener('click', () => { setLayoutBlocks(null); setUploadedImage(null, null); });
+            btnClearInput.addEventListener('click', () => {
+                setLayoutBlocks(null);
+                setUploadedImage(null, null);
+                updateCanvasEmptyHint();
+            });
         }
     }
 
