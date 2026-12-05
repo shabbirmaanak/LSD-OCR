@@ -7,6 +7,7 @@ Supports local image preprocessing, fast binarization, and offline neural OCR.
 import io
 import os
 import re
+import time
 from typing import Dict, Any, Optional
 from PIL import Image, ImageEnhance, ImageFilter
 
@@ -46,6 +47,33 @@ def preprocess_image(image: Image.Image) -> Image.Image:
 _OCR_SERVICE_URL = os.environ.get("OCR_SERVICE_URL", "").rstrip("/")
 _OCR_SHARED_SECRET = os.environ.get("OCR_SHARED_SECRET", "")
 
+# A Render free-tier instance that has spun down from inactivity can take
+# well over its advertised ~50s to wake (Docker images in particular), so a
+# single page's OCR timeout isn't long enough to both wait for the wake-up
+# and get a result back. Waking it is a one-time cost per document (or per
+# warm Lambda instance), not a per-page one: probe /health once with a long
+# timeout and remember it's awake for a while, so a multi-page scan doesn't
+# re-pay that wait on every page.
+_WAKE_TIMEOUT = 110
+_PAGE_TIMEOUT = 45
+_WARM_FOR_SECONDS = 600
+_service_warm_until = 0.0
+
+
+def _ensure_remote_service_awake() -> bool:
+    global _service_warm_until
+    if time.time() < _service_warm_until:
+        return True
+    try:
+        import requests
+        resp = requests.get(f"{_OCR_SERVICE_URL}/health", timeout=_WAKE_TIMEOUT)
+        if resp.ok:
+            _service_warm_until = time.time() + _WARM_FOR_SECONDS
+            return True
+    except Exception as e:
+        print(f"Warning: OCR service didn't wake up in time: {e}")
+    return False
+
 
 def _extract_via_remote_service(image_bytes: bytes, w: int, h: int) -> Optional[Dict[str, Any]]:
     """
@@ -54,10 +82,11 @@ def _extract_via_remote_service(image_bytes: bytes, w: int, h: int) -> Optional[
     calls the separate ocr-service (ocr-service/) instead - a plain Linux
     container where tesseract actually runs - over a plain HTTPS POST.
     Returns None (never raises) so the caller falls back to local OCR when
-    the service isn't configured, is unreachable, or is still waking up
-    from a free-tier cold start.
+    the service isn't configured or doesn't wake up in time.
     """
     if not _OCR_SERVICE_URL:
+        return None
+    if not _ensure_remote_service_awake():
         return None
     try:
         import requests
@@ -66,7 +95,7 @@ def _extract_via_remote_service(image_bytes: bytes, w: int, h: int) -> Optional[
             f"{_OCR_SERVICE_URL}/ocr",
             files={"file": ("page.png", image_bytes, "image/png")},
             headers=headers,
-            timeout=90,  # a free-tier cold start can take 30-60s to wake up
+            timeout=_PAGE_TIMEOUT,
         )
         resp.raise_for_status()
         data = resp.json()
