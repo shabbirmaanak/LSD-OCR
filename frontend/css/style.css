@@ -61,7 +61,7 @@ textarea, input, select, #output-editor {
 }
 
 /* Clean Standard Ligatures for Arabic / Lisan al Dawat Fonts */
-textarea, input, select, .font-amiri, .font-scheherazade, #output-editor {
+textarea, input, select, .font-amiri, .font-scheherazade, .font-al-fatemi, #output-editor {
     font-feature-settings: "liga" 1, "calt" 1 !important;
     font-variant-ligatures: common-ligatures contextual !important;
     text-rendering: optimizeLegibility !important;
@@ -75,6 +75,14 @@ textarea, input, select, .font-amiri, .font-scheherazade, #output-editor {
 
 .font-scheherazade {
     font-family: 'Scheherazade New', 'Amiri', serif;
+}
+
+/* Default output display: the community's own Lisan al Dawat calligraphy,
+   not a generic Arabic/Urdu font - shared letters (e.g. the bari ye "ے")
+   otherwise render in that font's own unrelated style instead of this
+   script's actual shape. */
+.font-al-fatemi {
+    font-family: 'Al Fatemi', 'Amiri', serif;
 }
 
 /* Custom Light Theme RTL Scrollbar */

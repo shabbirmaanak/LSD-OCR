@@ -375,7 +375,7 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
 
             tt = page.get_texttrace()
 
-            rows = []  # (y_bucket, x, font_name, [(unicode_cp, gid), ...])
+            rows = []  # (y0, x0, font_name, [(unicode_cp, gid, origin), ...], bbox)
             for span in tt:
                 chars = span.get("chars", [])
                 if not chars:
@@ -383,21 +383,56 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                 font_name = span.get("font", "")
                 x0 = min(c[2][0] for c in chars)
                 y0 = chars[0][2][1]
-                rows.append((round(y0 / 5), x0, font_name, chars))
+                rows.append((y0, x0, font_name, chars, span.get("bbox")))
 
-            rows.sort(key=lambda r: (r[0], -r[1]))
+            # Group spans into physical lines by vertical position. A fixed
+            # bucket size is unsafe: some fonts (e.g. Quranic typesetting
+            # fonts such as me_quran) draw almost every single letter and
+            # diacritic as its own span, and their baseline origins can
+            # legitimately vary by several points within one real printed
+            # line (ligatures sit a little higher/lower than a lone
+            # diacritic). A bucket too narrow splits one word's letters
+            # across two synthetic "lines"; instead, walk spans top-to-
+            # bottom and only start a new line when the vertical jump is
+            # bigger than a real printed line's own height ever gets.
+            rows.sort(key=lambda r: r[0])
+            clusters: List[List[tuple]] = []
+            cluster_max_y0 = None
+            cluster_max_height = 0.0
+            for y0, x0, font_name, chars, bbox in rows:
+                height = (bbox[3] - bbox[1]) if bbox else 0.0
+                tolerance = max(10.0, 0.8 * max(cluster_max_height, height))
+                if cluster_max_y0 is None or y0 - cluster_max_y0 > tolerance:
+                    clusters.append([])
+                    cluster_max_height = 0.0
+                clusters[-1].append((x0, font_name, chars, bbox))
+                cluster_max_y0 = y0
+                cluster_max_height = max(cluster_max_height, height)
 
-            lines: Dict[int, List[tuple]] = {}
-            for y_bucket, x0, font_name, chars in rows:
-                lines.setdefault(y_bucket, []).append((x0, font_name, chars))
-
+            harakat_set = set(_HARAKAT)
             page_lines = []
-            for y_bucket in sorted(lines.keys()):
+            for cluster in clusters:
                 span_texts = []
-                for x0, font_name, chars in sorted(lines[y_bucket], key=lambda r: -r[0]):
+                # Tracks the left edge of the most recent span that drew a real
+                # letter (not a bare diacritic), to size-up the horizontal gap
+                # before the next one. Some fonts (e.g. Quranic typesetting
+                # fonts such as me_quran) give almost every single letter its
+                # own span plus a tiny "glue" glyph the PDF reports as a literal
+                # space character (0x20), even though the font draws no visible
+                # gap there at all - trusting that character directly would
+                # split every word into its individual letters. A real
+                # word-break instead shows up as a much larger physical gap
+                # between consecutive letters than the font's own internal
+                # letter-to-letter kerning, so word breaks for these fonts are
+                # detected from that gap, not from any particular character code.
+                prev_letter_x0 = None
+                for x0, font_name, chars, bbox in sorted(cluster, key=lambda r: -r[0]):
                     # get_texttrace lists glyphs in visual (ascending-x, left-to-right)
                     # paint order; RTL text needs them reversed to logical reading order.
                     chars = list(reversed(chars))
+                    has_letter = any(
+                        c[0] and c[0] != 32 and chr(c[0]) not in harakat_set for c in chars
+                    )
                     legacy_filename = match_font_key(font_name)
                     if legacy_filename:
                         xref = _resolve_xref(font_name)
@@ -407,9 +442,22 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                                 font_bytes_cache[xref] = extracted[3]
                             glyph_ids = [c[1] for c in chars]
                             span_texts.append(decode_glyph_run(font_bytes_cache[xref], legacy_filename, glyph_ids))
+                            if has_letter and bbox:
+                                prev_letter_x0 = bbox[0]
                             continue
-                    # Non-legacy font on this line: trust PyMuPDF's own unicode value.
-                    span_texts.append("".join(chr(c[0]) if c[0] > 0 else " " for c in chars))
+                    # Non-legacy font on this line: trust PyMuPDF's own unicode
+                    # value for actual letters/diacritics, but never its literal
+                    # space character (0x20) - see prev_letter_x0 comment above.
+                    text = "".join(chr(c[0]) for c in chars if c[0] and c[0] != 32)
+                    prefix = ""
+                    if has_letter and prev_letter_x0 is not None and bbox:
+                        height = max(bbox[3] - bbox[1], 1.0)
+                        threshold = max(0.6, 0.05 * height)
+                        if prev_letter_x0 - bbox[2] > threshold:
+                            prefix = " "
+                    span_texts.append(prefix + text)
+                    if has_letter and bbox:
+                        prev_letter_x0 = bbox[0]
                 # This font draws a word (sometimes even a word fragment) as several
                 # adjacent spans rather than one run, with its own space/kashida
                 # glyphs marking real word breaks - so spans are concatenated

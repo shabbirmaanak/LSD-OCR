@@ -141,10 +141,10 @@
 
                         <div class="flex items-center gap-2">
                             <select id="font-select" dir="ltr" class="bg-white border border-[#d8d0c2] rounded-xl text-slate-800 text-xs px-3 py-1.5 focus:outline-none focus:border-[#0f4c81] font-sans font-semibold shadow-sm">
-                                <option value="Amiri" selected>Amiri (Standard Unicode)</option>
+                                <option value="Amiri">Amiri (Standard Unicode)</option>
                                 <option value="Scheherazade New">Scheherazade New</option>
                                 <option value="Al Kanz">Al Kanz</option>
-                                <option value="Al Fatemi">Al Fatemi</option>
+                                <option value="Al Fatemi" selected>Al Fatemi</option>
                                 <option value="Kanz al Marjaan">Kanz al Marjaan</option>
                                 <option value="Kanz al Yaqoot">Kanz al Yaqoot</option>
                                 <option value="Kanz al Lulu">Kanz al Lulu</option>
@@ -253,7 +253,7 @@
                         <p class="font-bold text-sm">Drop document here for instant conversion (.docx, .pdf, .txt)</p>
                     </div>
 
-                    <textarea id="output-editor" dir="rtl" class="w-full min-h-[500px] sm:min-h-[600px] flex-1 bg-transparent border-0 text-slate-800 font-amiri text-lg sm:text-xl leading-relaxed focus:outline-none resize-y p-2" placeholder="Paste your text or upload a document (.pdf, .docx, .txt) to convert..."></textarea>
+                    <textarea id="output-editor" dir="rtl" class="w-full min-h-[500px] sm:min-h-[600px] flex-1 bg-transparent border-0 text-slate-800 font-al-fatemi text-lg sm:text-xl leading-relaxed focus:outline-none resize-y p-2" placeholder="Paste your text or upload a document (.pdf, .docx, .txt) to convert..."></textarea>
                     <textarea id="input-editor" class="hidden"></textarea>
                 </div>
             </div>
@@ -299,7 +299,7 @@
                             </button>
                         </div>
                     </div>
-                    <div id="phonetic-output" dir="rtl" data-placeholder="Your transliteration will appear here..." class="flex-1 p-4 bg-[#fbf9f5] font-amiri text-xl leading-relaxed min-h-[400px] whitespace-pre-wrap"></div>
+                    <div id="phonetic-output" dir="rtl" data-placeholder="Your transliteration will appear here..." class="flex-1 p-4 bg-[#fbf9f5] font-al-fatemi text-xl leading-relaxed min-h-[400px] whitespace-pre-wrap"></div>
                 </div>
             </section>
         </div>
