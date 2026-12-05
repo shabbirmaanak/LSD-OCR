@@ -43,6 +43,27 @@ from backend.quran_matcher import match_quran_citation
 
 _UNI_NAME_RE = re.compile(r"^uni([0-9A-Fa-f]{4,6})$")
 
+# Some fonts (confirmed for the Al-Fatemi subset embedded in real documents)
+# pre-compose a few shapes as their own glyph and give that glyph a private-
+# use-area name like "uniE812" - a literal, custom-invented codepoint with no
+# standard Unicode meaning, which is why naively decoding it as chr(0xE812)
+# renders as an unrelated CJK/box-drawing fallback glyph instead of the
+# intended letters. Checked against this exact embedded font's own GSUB
+# table (fontTools TTFont(...)["GSUB"]): uniE812/uniE814 are the ligature
+# outputs of beh-initial+heh-medial and teh-initial+heh-medial respectively
+# (OpenType lookup type 4), and uniE821/uniE822 are single-substitution
+# stylistic alternates of damma and sukun (lookup type 8/1). uniE826 did not
+# resolve to a Unicode input through GSUB, but renders as the same short
+# diagonal stroke shape as fatha and sits in the same alternate-diacritic
+# group as uniE821/uniE822, so it is decoded as a fatha alternate too.
+_CUSTOM_PUA_LIGATURES = {
+    "uniE812": "به",  # beh + heh ("به")
+    "uniE814": "ته",  # teh + heh ("ته")
+    "uniE821": "ُ",  # damma (alternate form)
+    "uniE822": "ْ",  # sukun (alternate form)
+    "uniE826": "َ",  # fatha (alternate form)
+}
+
 
 @lru_cache(maxsize=16)
 def _embedded_glyph_order(embedded_font_bytes: bytes) -> Tuple[str, ...]:
@@ -61,6 +82,9 @@ def _embedded_glyph_order(embedded_font_bytes: bytes) -> Tuple[str, ...]:
 
 
 def _char_from_glyph_name(name: str) -> Optional[str]:
+    override = _CUSTOM_PUA_LIGATURES.get(name)
+    if override is not None:
+        return override
     m = _UNI_NAME_RE.match(name)
     if m:
         return chr(int(m.group(1), 16))
