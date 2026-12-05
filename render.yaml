@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: lsd-ocr-service
+    runtime: docker
+    rootDir: ocr-service
+    dockerfilePath: ./Dockerfile
+    plan: free
+    envVars:
+      - key: OCR_SHARED_SECRET
+        sync: false
