@@ -153,7 +153,8 @@ def decode_glyph_run(embedded_font_bytes: bytes, font_filename: str, glyph_ids: 
                 continue
             bmp = _render_glyph_bitmap(face, gid)
             if bmp.sum() <= 0.5:
-                continue  # blank glyph (space/kashida spacer) - layout already adds separators
+                chars.append(" ")  # blank glyph: a real space/kashida spacer the font drew
+                continue
             vec = bmp.flatten()
             sims = (matrix @ vec) / (norms * (np.linalg.norm(vec) + 1e-6))
             best = int(np.argmax(sims))
@@ -246,8 +247,13 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                             span_texts.append(decode_glyph_run(font_bytes_cache[xref], legacy_filename, glyph_ids))
                             continue
                     # Non-legacy font on this line: trust PyMuPDF's own unicode value.
-                    span_texts.append("".join(chr(c[0]) for c in chars if c[0] > 0))
-                page_lines.append(" ".join(t for t in span_texts if t.strip()))
+                    span_texts.append("".join(chr(c[0]) if c[0] > 0 else " " for c in chars))
+                # This font draws a word (sometimes even a word fragment) as several
+                # adjacent spans rather than one run, with its own space/kashida
+                # glyphs marking real word breaks - so spans are concatenated
+                # directly; inserting an extra space at every span boundary here
+                # would add a space between letters within the same word.
+                page_lines.append("".join(span_texts))
             pages_text.append("\n".join(page_lines))
 
         return "\n\n".join(pages_text).strip()
