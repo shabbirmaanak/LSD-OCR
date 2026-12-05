@@ -51,82 +51,56 @@ def parse_pdf_via_ocr(file_bytes: bytes) -> str:
         return ""
 
 
-def _is_scanned_pdf(file_bytes: bytes) -> bool:
-    """
-    A page whose content is dominated by one large raster image covering
-    most of its area is a scan: the actual content is the picture, and any
-    text layer it also carries - even a long one - is never the real text.
-    It is typically garbage left behind by whatever scanning app produced
-    the file (a failed OCR pass, a copy-paste artifact), so it must never
-    be trusted over running our own OCR on the image, however many
-    characters it happens to contain.
-    """
-    try:
-        import fitz
-        doc = fitz.open(stream=file_bytes, filetype="pdf")
-        total_pages = len(doc)
-        if total_pages == 0:
-            doc.close()
-            return False
-        scanned_pages = 0
-        for page in doc:
-            page_area = page.rect.width * page.rect.height
-            if page_area <= 0:
-                continue
-            image_area = 0.0
-            for img in page.get_images(full=True):
-                xref = img[0]
-                for rect in page.get_image_rects(xref):
-                    image_area += rect.width * rect.height
-            if image_area / page_area >= 0.6:
-                scanned_pages += 1
-        doc.close()
-        return scanned_pages / total_pages >= 0.5
-    except Exception:
-        return False
-
-
 def parse_pdf(file_bytes: bytes) -> str:
     """
     Extracts text from PDF file bytes using PyMuPDF (fitz).
-    Always returns extracted text for text-based PDFs.
-    Falls back to OCR if the PDF is a scan (see _is_scanned_pdf) or if 0
-    text characters are extracted from its text layer.
+    A real text layer always wins over OCR, however much of the page a
+    background image or decorative border covers - that says nothing
+    about whether the page actually has typed content, and a typed
+    document must never be routed through OCR (local, or the remote
+    ocr-service, which can take minutes to wake from a cold start) just
+    because of its artwork. OCR is only used as a last resort: when
+    there's no text layer at all, or it's so sparse per page that it
+    looks like leftover garbage from an earlier failed OCR pass on a
+    genuine scan, rather than real content.
     """
-    if _is_scanned_pdf(file_bytes):
-        ocr_text = parse_pdf_via_ocr(file_bytes)
-        if ocr_text:
-            return ocr_text
-        # OCR produced nothing (e.g. no OCR engine available): fall through
-        # to the text-layer attempts below rather than return empty-handed.
-
+    legacy_text = ""
     try:
         from backend.legacy_font_decoder import decode_pdf_with_legacy_fonts
-        legacy_text = decode_pdf_with_legacy_fonts(file_bytes)
-        if legacy_text:
-            return legacy_text
+        legacy_text = decode_pdf_with_legacy_fonts(file_bytes) or ""
     except Exception as e:
         print(f"Legacy-font glyph decode error (falling back to plain extraction): {e}")
 
+    plain_text = ""
+    page_count = 0
     try:
         import fitz
         doc = fitz.open(stream=file_bytes, filetype="pdf")
+        page_count = len(doc)
         lines = []
         for page in doc:
             t = page.get_text("text")
             if t and t.strip():
                 lines.append(t.strip())
         doc.close()
-        extracted_text = "\n".join(lines).strip()
-        
-        if extracted_text:
-            return extracted_text
-            
-        # If 0 text extracted, try OCR fallback
-        return parse_pdf_via_ocr(file_bytes)
+        plain_text = "\n".join(lines).strip()
     except Exception as e:
         print(f"PyMuPDF text extraction error: {e}")
-        return parse_pdf_via_ocr(file_bytes)
+
+    best_text = legacy_text or plain_text
+
+    # A real typed page in this script normally runs to hundreds of
+    # characters; a handful of characters per page is the signature of a
+    # scan whose embedded text layer is leftover OCR garbage, not content.
+    chars_per_page = (len(best_text) / page_count) if page_count else len(best_text)
+    if best_text and chars_per_page >= 20:
+        return best_text
+
+    ocr_text = parse_pdf_via_ocr(file_bytes)
+    if ocr_text:
+        return ocr_text
+
+    return best_text
 
 
 def extract_structured_pdf(file_bytes: bytes) -> list:
