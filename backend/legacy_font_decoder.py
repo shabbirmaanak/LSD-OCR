@@ -57,10 +57,15 @@ _UNI_NAME_RE = re.compile(r"^uni([0-9A-Fa-f]{4,6})$")
 # diagonal stroke shape as fatha and sits in the same alternate-diacritic
 # group as uniE821/uniE822, so it is decoded as a fatha alternate too.
 _CUSTOM_PUA_LIGATURES = {
+    "uniE811": "لمج",  # lam + meem + jeem ("لمج", e.g. in "المجد")
     "uniE812": "به",  # beh + heh ("به")
+    "uniE813": "په",  # peh + heh ("په")
     "uniE814": "ته",  # teh + heh ("ته")
+    "uniE815": "نه",  # noon + heh ("نه", e.g. in "نهيں")
     "uniE821": "ُ",  # damma (alternate form)
     "uniE822": "ْ",  # sukun (alternate form)
+    "uniE824": "",  # repositioned dammatan mark (GSUB 'mset'); not a letter - drop rather than leak as a raw PUA codepoint
+    "uniE825": "",  # repositioned shadda mark (GSUB 'mset'); not a letter - drop rather than leak as a raw PUA codepoint
     "uniE826": "َ",  # fatha (alternate form)
 }
 
@@ -380,6 +385,27 @@ def decode_glyph_run(embedded_font_bytes: bytes, font_filename: str, glyph_ids: 
                 pass
 
 
+_MISDECODE_FIXES = [
+    # A noon-ghunna (ں) glyph in some Al-Kanz documents shape-matches, letter
+    # by letter, to "ث" then "م" (score just above the match threshold)
+    # instead. Real text never spells a standalone "ثم" ("then") glued
+    # directly onto the end of the previous word with no space - every
+    # glued occurrence actually seen across real documents (چهوثم, هاثم,
+    # جهاثم, گيهوثم, ...) reads correctly as that word ending in ں instead
+    # (چهوں/ہاں/جہاں/گيهوں). A genuine, separate "ثم" is always preceded by
+    # a space, so this only ever touches the mis-decoded, glued case.
+    (re.compile(r"(?<=\S)ثم"), "ں"),
+]
+
+
+def _fix_known_misdecodes(text: str) -> str:
+    """Narrow, evidence-backed corrections for specific glyphs this module's
+    shape-matching atlas has been observed to consistently mis-resolve."""
+    for pattern, repl in _MISDECODE_FIXES:
+        text = pattern.sub(repl, text)
+    return text
+
+
 def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
     """
     Reconstructs a PDF's text when any page uses a known legacy LSD font,
@@ -553,7 +579,7 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                 merged_parts.append(text)
             _flush_quran_buffer()
 
-            pages_text.append("".join(merged_parts).strip("\n"))
+            pages_text.append(_fix_known_misdecodes("".join(merged_parts).strip("\n")))
 
         return "\n\n".join(pages_text).strip()
     finally:
