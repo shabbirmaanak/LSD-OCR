@@ -63,3 +63,20 @@ the same way, via `tesseract image.ext base --psm 6 lstm.train`) instead of
 synthetic renders. Handwriting is far more visually varied than print, so
 expect to need hundreds of real samples before accuracy is usable, and more
 after that to keep improving it.
+
+## Real scanned printed books (not synthetic)
+
+`printed_corpus/raw_pages/<book_slug>/page_NNN.png` + `page_NNN.gt.txt` are
+real scanned pages from physical books (lithographed/printed Lisan al-Dawat
+and Arabic texts), each manually transcribed, in the same image+`.gt.txt`
+ground-truth layout as the handwriting samples above (`tesseract image.png
+base --psm 6 lstm.train`). Unlike the handwriting flow, these never go
+through the admin-review queue -- that queue is for the live public
+Suggest-Fix feature, not bulk historical-corpus transcription. A page with no
+matching `.gt.txt` was intentionally skipped (photo covers, blank leaves,
+barcode labels -- not useful running-text training material), so the
+training step should only pick up pages that have both files.
+
+Currently contains a pilot batch from `B1_384323_DMH2214_v1.pdf` (4 of its 9
+pages). Many more scanned books are queued; each needs the same manual
+page-by-page transcription before it can be added here.
