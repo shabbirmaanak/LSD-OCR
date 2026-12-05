@@ -24,6 +24,10 @@
       "dest": "/frontend/admin.html"
     },
     {
+      "src": "/converter",
+      "dest": "/frontend/converter.html"
+    },
+    {
       "src": "/(.*)",
       "dest": "/frontend/index.html"
     }

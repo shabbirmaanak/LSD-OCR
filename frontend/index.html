@@ -3,13 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lisan al-Dawat Converter - Alkanz Unicode Converter</title>
+    <title>Lisan al-Dawat Tools</title>
+    <meta name="description" content="Free, offline, community-corrected tools for the Dawoodi Bohra community: document conversion, scanned/handwritten OCR and phonetic typing — no login, no AI, no data leaving the community.">
     <!-- Favicon -->
     <link rel="icon" type="image/png" href="/static/img/logo.png">
-    <!-- Google Fonts: Amiri, Scheherazade New, Inter -->
+    <!-- Google Fonts: Amiri, Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Scheherazade+New:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- FontAwesome Icons -->
@@ -19,409 +20,87 @@
 </head>
 <body class="bg-[#f7f4ee] text-slate-800 min-h-screen flex flex-col antialiased selection:bg-blue-600 selection:text-white">
 
-    <!-- Toast Notifications -->
-    <div id="toast-container" class="fixed bottom-4 inset-x-0 z-[60] flex flex-col items-center gap-2 pointer-events-none px-4"></div>
-
-    <!-- Navigation Header -->
+    <!-- Header -->
     <header class="bg-white/90 backdrop-blur-md border-b border-[#e6dfd5] sticky top-0 z-40 px-4 py-3 shadow-sm">
-        <div class="max-w-[1600px] mx-auto flex items-center justify-between gap-2">
+        <div class="max-w-[1200px] mx-auto flex items-center justify-between gap-2">
             <div class="flex items-center gap-3">
-                <img src="/static/img/logo.png" alt="Lisan Al Dawat Logo" class="w-10 h-10 rounded-xl border border-amber-600/30 object-contain bg-amber-50/20 p-0.5 shadow-sm hover:scale-105 transition">
+                <img src="/static/img/logo.png" alt="Lisan Al Dawat Logo" class="w-10 h-10 rounded-xl border border-amber-600/30 object-contain bg-amber-50/20 p-0.5 shadow-sm">
                 <div class="flex flex-col leading-tight">
-                    <h1 class="text-base sm:text-lg font-bold text-[#0f4c81] tracking-wide">
-                        Lisan al-Dawat Converter
-                    </h1>
-                    <p class="hidden sm:block text-[11px] text-slate-500">Convert old documents to Word, or type phonetically — free, no login, corrected by the community.</p>
+                    <h1 class="text-base sm:text-lg font-bold text-[#0f4c81] tracking-wide">Lisan al-Dawat Tools</h1>
+                    <p class="hidden sm:block text-[11px] text-slate-500">Free &middot; Offline &middot; No login &middot; Built with and for the community</p>
                 </div>
             </div>
-
-            <div class="flex items-center gap-2">
-                <button id="btn-load-sample" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-[#854d0e] border border-[#d6cbba] px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
-                    <i class="fa-solid fa-file-lines text-amber-700"></i>
-                    <span>Load Sample Text</span>
-                </button>
-            </div>
+            <a href="/admin" class="text-[11px] text-slate-400 hover:text-slate-600 transition">Admin</a>
         </div>
     </header>
 
-    <!-- Main Workspace Container -->
-    <main class="flex-1 flex flex-col max-w-[1600px] w-full mx-auto p-3 sm:p-5 gap-4">
-
-        <!-- Mode Tab Switcher -->
-        <div class="bg-white border border-[#e4ded5] rounded-2xl p-1 shadow-sm inline-flex items-center gap-1 self-start">
-            <button id="tab-btn-document" class="bg-[#0f4c81] text-white font-semibold px-4 py-2 rounded-xl text-xs transition flex items-center gap-1.5">
-                <i class="fa-solid fa-file-word"></i>
-                <span>Document Converter</span>
-            </button>
-            <button id="tab-btn-phonetic" class="text-slate-500 hover:text-slate-800 hover:bg-[#f3ede3] font-semibold px-4 py-2 rounded-xl text-xs transition flex items-center gap-1.5">
-                <i class="fa-solid fa-keyboard"></i>
-                <span>Type Phonetically</span>
-            </button>
+    <!-- Hero -->
+    <section class="px-4 pt-10 sm:pt-14 pb-8 text-center">
+        <div class="max-w-2xl mx-auto flex flex-col items-center gap-4">
+            <span class="inline-flex items-center gap-1.5 bg-[#0f4c81]/10 text-[#0f4c81] text-[11px] font-bold px-3 py-1 rounded-full">
+                <i class="fa-solid fa-hands-praying text-[10px]"></i>
+                <span>Made for khidmat guzars</span>
+            </span>
+            <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900 leading-tight">
+                A growing toolkit for<br class="hidden sm:block"> Lisan al-Dawat work
+            </h2>
+            <p class="text-sm sm:text-base text-slate-600 max-w-xl">
+                Pick a tool below. Everything here runs offline, is free for anyone to use, and gets more accurate over time thanks to corrections from the community — no AI company, no account, no data leaving the community.
+            </p>
         </div>
+    </section>
 
-        <!-- ===================== DOCUMENT CONVERTER PANEL ===================== -->
-        <div id="panel-document" class="flex flex-col gap-4">
+    <!-- Tool Grid -->
+    <main class="flex-1 px-4 pb-16">
+        <div class="max-w-[1200px] mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
 
-        <!-- Preset & Rule Configuration Bar -->
-        <section id="section-settings" class="bg-white border border-[#e4ded5] rounded-2xl p-3.5 sm:p-4 shadow-sm">
-            <div class="flex flex-col lg:flex-row items-center justify-between gap-3">
-                
-                <!-- Preset Selector -->
-                <div class="flex items-center gap-2.5 w-full lg:w-auto">
-                    <label class="text-xs font-bold text-[#854d0e] flex items-center gap-1.5 whitespace-nowrap">
-                        <i class="fa-solid fa-keyboard"></i>
-                        <span>Keyboard Preset:</span>
-                    </label>
-                    <select id="preset-select" class="bg-[#f7f4ee] border border-[#d8d0c2] text-slate-800 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-[#0f4c81] w-full lg:w-72 shadow-sm">
-                        <option value="alkanz_normal" selected>Alkanz Normal Layout</option>
-                        <option value="alkanz_urdu">Alkanz Urdu Layout</option>
-                        <option value="kanzmarjan">Kanzmarjan Layout</option>
-                        <option value="amiri_urdu">Amiri Urdu Layout</option>
-                        <option value="custom">Custom Rules</option>
-                    </select>
+            <!-- Tool: Document & OCR Converter -->
+            <a href="/converter" class="group bg-white border border-[#e4ded5] rounded-3xl p-6 shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-[#0f4c81]/40 transition flex flex-col gap-4">
+                <div class="w-12 h-12 rounded-2xl bg-[#0f4c81]/10 flex items-center justify-center text-[#0f4c81] text-xl group-hover:bg-[#0f4c81] group-hover:text-white transition">
+                    <i class="fa-solid fa-file-word"></i>
                 </div>
-
-                <!-- Rule Table Toggle & File Upload -->
-                <div class="flex items-center gap-2 w-full lg:w-auto justify-end flex-wrap sm:flex-nowrap">
-                    <button id="btn-toggle-rules" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-slate-800 border border-[#d6cbba] px-3 py-2 rounded-xl text-xs font-medium transition flex items-center gap-1.5 shadow-sm">
-                        <i class="fa-solid fa-sliders text-[#854d0e]"></i>
-                        <span>View / Edit Rules</span>
-                    </button>
-
-                    <button id="btn-upload-top" class="bg-[#0f4c81] hover:bg-[#0c3c66] text-white font-semibold px-3.5 py-2 rounded-xl text-xs shadow-sm transition cursor-pointer flex items-center gap-1.5">
-                        <i class="fa-solid fa-file-arrow-up"></i>
-                        <span>Upload Document</span>
-                    </button>
-                    <input type="file" id="file-input" accept=".docx,.txt,.pdf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff" class="hidden">
+                <div class="flex flex-col gap-1.5">
+                    <h3 class="font-bold text-slate-900 text-base">Document &amp; OCR Converter</h3>
+                    <p class="text-xs text-slate-500 leading-relaxed">Upload a typed PDF/Word document, or a scanned or handwritten page, and get back clean Lisan al-Dawat Unicode text — ready to edit and export to Word.</p>
                 </div>
-            </div>
+                <span class="mt-auto text-xs font-semibold text-[#0f4c81] flex items-center gap-1.5">
+                    <span>Open tool</span>
+                    <i class="fa-solid fa-arrow-right text-[10px] group-hover:translate-x-1 transition-transform"></i>
+                </span>
+            </a>
 
-            <!-- Expandable Rules Editor Table -->
-            <div id="rules-editor-panel" class="hidden mt-4 pt-4 border-t border-[#e6dfd5]">
-                <div class="flex items-center justify-between mb-2 text-xs">
-                    <h3 class="font-bold text-[#854d0e]">Direct Character Replacement Rules:</h3>
-                    <button id="btn-add-rule" class="text-xs bg-[#f3ede3] hover:bg-[#eae3d7] text-emerald-800 border border-emerald-300 px-2.5 py-1 rounded transition flex items-center gap-1">
-                        <i class="fa-solid fa-plus"></i>
-                        <span>Add New Rule Pair</span>
-                    </button>
+            <!-- Tool: Phonetic Typing -->
+            <a href="/converter?tab=phonetic" class="group bg-white border border-[#e4ded5] rounded-3xl p-6 shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-emerald-700/40 transition flex flex-col gap-4">
+                <div class="w-12 h-12 rounded-2xl bg-emerald-700/10 flex items-center justify-center text-emerald-800 text-xl group-hover:bg-emerald-700 group-hover:text-white transition">
+                    <i class="fa-solid fa-keyboard"></i>
                 </div>
+                <div class="flex flex-col gap-1.5">
+                    <h3 class="font-bold text-slate-900 text-base">Phonetic Typing</h3>
+                    <p class="text-xs text-slate-500 leading-relaxed">Type English phonetically — like a WhatsApp message — and see it turned into Lisanul Dawat script live, in either direction.</p>
+                </div>
+                <span class="mt-auto text-xs font-semibold text-emerald-800 flex items-center gap-1.5">
+                    <span>Open tool</span>
+                    <i class="fa-solid fa-arrow-right text-[10px] group-hover:translate-x-1 transition-transform"></i>
+                </span>
+            </a>
 
-                <div class="max-h-48 overflow-y-auto bg-[#fbf9f5] rounded-xl p-3 border border-[#e4ded5]">
-                    <div id="rules-grid" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2 text-xs">
-                        <!-- Rule items generated via JS -->
-                    </div>
+            <!-- More tools coming soon -->
+            <div class="border-2 border-dashed border-[#d6cbba] rounded-3xl p-6 flex flex-col gap-4 text-slate-400">
+                <div class="w-12 h-12 rounded-2xl bg-[#f3ede3] flex items-center justify-center text-base">
+                    <i class="fa-solid fa-plus"></i>
+                </div>
+                <div class="flex flex-col gap-1.5">
+                    <h3 class="font-bold text-slate-500 text-base">More tools, coming soon</h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">This toolkit will keep growing — more tools to help khidmat guzars with day-to-day Lisan al-Dawat work are on the way.</p>
                 </div>
             </div>
-        </section>
-
-        <!-- Status & Stats Bar -->
-        <div id="status-bar" class="bg-white border border-[#e4ded5] px-4 py-2.5 rounded-xl flex items-center justify-between text-xs text-slate-700 shadow-sm">
-            <div class="flex items-center gap-2">
-                <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 animate-pulse"></span>
-                <span id="status-text" class="font-medium">Ready for instant conversion</span>
-            </div>
-            <div id="replacement-stats" class="text-[#854d0e] font-bold">
-                <span>0 Replacements Made</span>
-            </div>
-        </div>
-
-        <!-- Single Main Workspace Card: Converted Lisan al-Dawat Unicode Output Editor -->
-        <section class="flex-1 flex flex-col min-h-[600px]">
-            
-            <div id="pane-output" class="bg-white border border-[#e4ded5] rounded-2xl flex-1 flex flex-col shadow-sm min-h-[600px]">
-                <!-- Editor Header Toolbar -->
-                <div class="bg-[#faf7f2] p-3 border-b border-[#e6dfd5] flex flex-col gap-2.5 text-xs text-slate-800">
-                    
-                    <!-- Top Row: Title + Font Selector + Upload Font -->
-                    <div class="flex items-center justify-between gap-2 flex-wrap">
-                        <div class="flex items-center gap-2">
-                            <i class="fa-solid fa-wand-magic-sparkles text-emerald-700 text-sm"></i>
-                            <span class="font-bold text-emerald-900 text-sm">Converted Text Output</span>
-                        </div>
-
-                        <div class="flex items-center gap-2">
-                            <select id="font-select" dir="ltr" class="bg-white border border-[#d8d0c2] rounded-xl text-slate-800 text-xs px-3 py-1.5 focus:outline-none focus:border-[#0f4c81] font-sans font-semibold shadow-sm">
-                                <option value="Amiri">Amiri (Standard Unicode)</option>
-                                <option value="Scheherazade New">Scheherazade New</option>
-                                <option value="Al Kanz">Al Kanz</option>
-                                <option value="Al Fatemi" selected>Al Fatemi</option>
-                                <option value="Kanz al Marjaan">Kanz al Marjaan</option>
-                                <option value="Kanz al Yaqoot">Kanz al Yaqoot</option>
-                                <option value="Kanz al Lulu">Kanz al Lulu</option>
-                                <optgroup id="optgroup-custom-fonts" label="Custom Preset Fonts">
-                                    <!-- Extra font options -->
-                                </optgroup>
-                            </select>
-
-                            <button id="btn-upload-font" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-[#854d0e] border border-[#d6cbba] px-2.5 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1 shadow-sm" title="Upload Custom Font (TTF, OTF, WOFF)">
-                                <i class="fa-solid fa-font text-xs"></i>
-                                <span>+ Font</span>
-                            </button>
-                            <input type="file" id="font-file-input" accept=".ttf,.otf,.woff,.woff2" class="hidden">
-                        </div>
-                    </div>
-
-                    <!-- Primary Actions Row -->
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-[#d6cbba]/40">
-                        <button id="btn-upload-pane" class="bg-[#0f4c81] hover:bg-[#0c3c66] text-white font-semibold py-2 px-2 rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-1.5">
-                            <i class="fa-solid fa-file-arrow-up"></i>
-                            <span>Upload File</span>
-                        </button>
-                        <input type="file" id="file-input-pane" accept=".docx,.txt,.pdf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff" class="hidden">
-
-                        <button id="btn-export-docx" class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-2 px-2 rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-1.5">
-                            <i class="fa-solid fa-file-word text-sm"></i>
-                            <span>Export Word</span>
-                        </button>
-
-                        <button id="btn-export-docx-layout" class="hidden bg-white border-2 border-emerald-700 text-emerald-800 hover:bg-emerald-50 font-semibold py-2 px-2 rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-1.5" title="Exports using the original PDF's font sizes, headings, centering and spacing. Manual edits made in the text box afterward are not included in this export.">
-                            <i class="fa-solid fa-table-cells text-sm"></i>
-                            <span>Keep Original Layout</span>
-                        </button>
-
-                        <button id="btn-clear-input" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold py-2 px-2 rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-1.5">
-                            <i class="fa-solid fa-trash-can text-xs"></i>
-                            <span>Clear</span>
-                        </button>
-                    </div>
-
-                    <!-- More Tools Toggle + Collapsible Secondary Actions -->
-                    <div class="pt-1 border-t border-[#d6cbba]/40">
-                        <button id="btn-toggle-more-tools" class="w-full text-left text-[11px] font-semibold text-slate-500 hover:text-slate-700 flex items-center gap-1.5 py-1 transition">
-                            <i class="fa-solid fa-chevron-down text-[10px] transition-transform" id="more-tools-chevron"></i>
-                            <span>More tools (paste, fix spacing, reverse, copy)</span>
-                        </button>
-                        <div id="more-tools-panel" class="hidden grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2">
-                            <button id="btn-paste-input" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-slate-700 font-semibold py-2 px-2 rounded-xl text-xs border border-[#d6cbba] shadow-sm transition flex items-center justify-center gap-1.5">
-                                <i class="fa-solid fa-paste"></i>
-                                <span>Paste</span>
-                            </button>
-
-                            <button id="btn-fix-spaced" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-slate-700 font-semibold py-2 px-2 rounded-xl text-xs border border-[#d6cbba] shadow-sm transition flex items-center justify-center gap-1.5" title="Rejoin isolated letters separated by spaces (e.g. ت س ل س ل -> تسلسل)">
-                                <i class="fa-solid fa-link"></i>
-                                <span>Fix Spaced</span>
-                            </button>
-
-                            <button id="btn-reverse-flow" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-slate-700 font-semibold py-2 px-2 rounded-xl text-xs border border-[#d6cbba] shadow-sm transition flex items-center justify-center gap-1.5" title="Flip/reverse word order per line">
-                                <i class="fa-solid fa-right-left"></i>
-                                <span>Reverse Words</span>
-                            </button>
-
-                            <button id="btn-reverse-lines" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-slate-700 font-semibold py-2 px-2 rounded-xl text-xs border border-[#d6cbba] shadow-sm transition flex items-center justify-center gap-1.5" title="Flip line order top-to-bottom">
-                                <i class="fa-solid fa-arrows-up-down"></i>
-                                <span>Reverse Lines</span>
-                            </button>
-
-                            <button id="btn-copy-text" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-slate-700 font-semibold py-2 px-2 rounded-xl text-xs border border-[#d6cbba] shadow-sm transition flex items-center justify-center gap-1.5">
-                                <i class="fa-solid fa-copy"></i>
-                                <span>Copy</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Community Correction Row -->
-                    <div class="flex items-center justify-between gap-2 pt-2 border-t border-[#d6cbba]/40">
-                        <p class="text-[11px] text-slate-500 flex items-center gap-1.5">
-                            <i class="fa-solid fa-circle-info text-slate-400"></i>
-                            <span>Spot a mistake? Select the wrong text below, fix it, then suggest the fix for everyone.</span>
-                        </p>
-                        <button id="btn-suggest-fix" class="bg-[#854d0e]/10 hover:bg-[#854d0e]/20 text-[#854d0e] font-semibold py-2 px-3 rounded-xl text-xs border border-[#854d0e]/30 shadow-sm transition flex items-center justify-center gap-1.5 whitespace-nowrap">
-                            <i class="fa-solid fa-lightbulb"></i>
-                            <span>Suggest Fix</span>
-                        </button>
-                    </div>
-
-                    <!-- Handwriting Training Banner (shown only after an image upload) -->
-                    <div id="handwriting-banner" class="hidden flex items-center justify-between gap-2 pt-2 border-t border-[#d6cbba]/40">
-                        <p class="text-[11px] text-slate-500 flex items-center gap-1.5">
-                            <i class="fa-solid fa-pen-nib text-slate-400"></i>
-                            <span>Is this a handwritten page? Help us train a dedicated handwriting reader.</span>
-                        </p>
-                        <button id="btn-handwriting-help" class="bg-[#0f4c81]/10 hover:bg-[#0f4c81]/20 text-[#0f4c81] font-semibold py-2 px-3 rounded-xl text-xs border border-[#0f4c81]/30 shadow-sm transition flex items-center justify-center gap-1.5 whitespace-nowrap">
-                            <i class="fa-solid fa-pen-nib"></i>
-                            <span>This is Handwritten</span>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Single Main Editor Textarea Container -->
-                <div id="input-drop-zone" class="flex-1 p-4 bg-[#fbf9f5] flex flex-col relative min-h-[500px]">
-                    
-                    <!-- Drag and Drop Overlay Indicator -->
-                    <div id="drop-overlay" class="hidden absolute inset-0 bg-blue-600/10 backdrop-blur-sm border-2 border-dashed border-blue-600 z-30 flex flex-col items-center justify-center gap-3 text-blue-900 pointer-events-none">
-                        <i class="fa-solid fa-cloud-arrow-up text-5xl animate-bounce text-blue-700"></i>
-                        <p class="font-bold text-sm">Drop document here for instant conversion (.docx, .pdf, .txt)</p>
-                    </div>
-
-                    <textarea id="output-editor" dir="rtl" class="w-full min-h-[500px] sm:min-h-[600px] flex-1 bg-transparent border-0 text-slate-800 font-al-fatemi text-lg sm:text-xl leading-relaxed focus:outline-none resize-y p-2" placeholder="Paste your text or upload a document (.pdf, .docx, .txt) to convert..."></textarea>
-                    <textarea id="input-editor" class="hidden"></textarea>
-                </div>
-            </div>
-
-        </section>
 
         </div>
-        <!-- =================== END DOCUMENT CONVERTER PANEL =================== -->
-
-        <!-- ===================== PHONETIC TYPING PANEL ===================== -->
-        <div id="panel-phonetic" class="hidden flex-1 flex flex-col gap-4">
-            <section class="bg-white border border-[#e4ded5] rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                <p id="phonetic-info-text" class="text-xs text-slate-600 flex items-center gap-2">
-                    <i class="fa-solid fa-circle-info text-[#854d0e]"></i>
-                    <span>Type English phonetically (e.g. "mane kehjo") - works for WhatsApp-style messages too - and see it transliterated into Lisanul Dawat live. Words shown with a dotted underline are unverified best-guesses — click one to correct it and help grow the shared dictionary.</span>
-                </p>
-                <button id="btn-swap-direction" class="bg-[#0f4c81] hover:bg-[#0c3c66] text-white font-semibold px-3 py-2 rounded-xl text-xs shadow-sm transition flex items-center gap-1.5 whitespace-nowrap">
-                    <i class="fa-solid fa-right-left"></i>
-                    <span>Swap Direction</span>
-                </button>
-            </section>
-
-            <section class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-4 min-h-[500px]">
-                <div class="bg-white border border-[#e4ded5] rounded-2xl flex flex-col shadow-sm">
-                    <div class="bg-[#faf7f2] p-3 border-b border-[#e6dfd5] flex items-center justify-between">
-                        <span id="phonetic-input-label" class="font-bold text-sm text-slate-700 flex items-center gap-2"><i class="fa-solid fa-font text-slate-500"></i> English (Phonetic)</span>
-                        <button id="btn-phonetic-clear" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold py-1.5 px-2.5 rounded-xl text-xs shadow-sm transition">
-                            <i class="fa-solid fa-trash-can text-xs"></i> Clear
-                        </button>
-                    </div>
-                    <textarea id="phonetic-input" dir="ltr" class="flex-1 p-4 bg-[#fbf9f5] border-0 text-slate-800 text-lg leading-relaxed focus:outline-none resize-y min-h-[400px]" placeholder="Type phonetically, e.g. mane kehjo"></textarea>
-                </div>
-
-                <div class="bg-white border border-[#e4ded5] rounded-2xl flex flex-col shadow-sm">
-                    <div class="bg-[#faf7f2] p-3 border-b border-[#e6dfd5] flex items-center justify-between">
-                        <span id="phonetic-output-label" class="font-bold text-sm text-emerald-900 flex items-center gap-2"><i class="fa-solid fa-wand-magic-sparkles text-emerald-700"></i> Lisanul Dawat Output</span>
-                        <div class="flex items-center gap-2">
-                            <button onclick="window.openAddPhoneticWord()" class="bg-[#854d0e]/10 hover:bg-[#854d0e]/20 text-[#854d0e] font-semibold py-1.5 px-2.5 rounded-xl text-xs border border-[#854d0e]/30 shadow-sm transition">
-                                <i class="fa-solid fa-plus"></i> Add Word
-                            </button>
-                            <button id="btn-phonetic-copy" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-slate-800 font-semibold py-1.5 px-2.5 rounded-xl text-xs border border-[#d6cbba] shadow-sm transition">
-                                <i class="fa-solid fa-copy"></i> Copy
-                            </button>
-                        </div>
-                    </div>
-                    <div id="phonetic-output" dir="rtl" data-placeholder="Your transliteration will appear here..." class="flex-1 p-4 bg-[#fbf9f5] font-al-fatemi text-xl leading-relaxed min-h-[400px] whitespace-pre-wrap"></div>
-                </div>
-            </section>
-        </div>
-        <!-- =================== END PHONETIC TYPING PANEL =================== -->
-
     </main>
 
-    <!-- Aesthetic Uploading Preloader Overlay Modal -->
-    <div id="upload-preloader" class="hidden fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white border border-stone-200/80 rounded-3xl p-6 sm:p-8 max-w-xs sm:max-w-sm w-full shadow-2xl flex flex-col items-center text-center gap-4 animate-in fade-in zoom-in duration-200">
-            <!-- Circular Animated Progress Fill Ring -->
-            <div class="relative w-20 h-20 flex items-center justify-center">
-                <svg class="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
-                    <path class="text-stone-100" stroke-width="3" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
-                    <path id="preloader-progress-circle" class="text-emerald-600 transition-all duration-300 ease-out" stroke-dasharray="0, 100" stroke-width="3.2" stroke-linecap="round" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
-                </svg>
-                <div class="absolute inset-0 flex items-center justify-center flex-col">
-                    <span id="preloader-percent-text" class="text-lg font-bold text-stone-800 font-sans">0%</span>
-                </div>
-            </div>
+    <footer class="px-4 py-6 text-center text-[11px] text-slate-400 border-t border-[#e6dfd5]">
+        <p>Built for the Dawoodi Bohra community &middot; 100% offline, no AI, no data leaves the community</p>
+    </footer>
 
-            <div>
-                <h3 id="preloader-title" class="font-bold text-stone-800 text-sm sm:text-base mb-1">Extracting & Converting Document...</h3>
-                <p id="preloader-subtext" class="text-xs text-stone-500">Applying Lisan al-Dawat rules and extracting layout</p>
-            </div>
-        </div>
-    </div>
-
-    <!-- Suggest Fix Modal -->
-    <div id="suggest-fix-modal" class="hidden fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white border border-stone-200/80 rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl flex flex-col gap-3">
-            <div class="flex items-center justify-between">
-                <h3 class="font-bold text-[#854d0e] text-sm flex items-center gap-2">
-                    <i class="fa-solid fa-lightbulb"></i>
-                    <span>Suggest a Correction</span>
-                </h3>
-                <button id="btn-close-suggest-modal" class="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 hover:bg-stone-100 transition">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-            <p class="text-xs text-slate-500">Submitted fixes are reviewed before they're applied for everyone — they don't change your text automatically.</p>
-
-            <label class="text-xs font-bold text-slate-700">Wrong text</label>
-            <textarea id="suggest-original" dir="rtl" class="w-full border border-stone-200 rounded-xl p-2 text-sm font-amiri bg-stone-50 focus:outline-none focus:border-[#0f4c81]" rows="2" placeholder="Paste the incorrect snippet exactly as shown..."></textarea>
-
-            <label class="text-xs font-bold text-slate-700">Corrected text</label>
-            <textarea id="suggest-corrected" dir="rtl" class="w-full border border-stone-200 rounded-xl p-2 text-sm font-amiri bg-stone-50 focus:outline-none focus:border-[#0f4c81]" rows="2" placeholder="What should it be?"></textarea>
-
-            <label class="text-xs font-bold text-slate-700">Context (optional)</label>
-            <input id="suggest-context" type="text" class="w-full border border-stone-200 rounded-xl p-2 text-xs bg-stone-50 focus:outline-none focus:border-[#0f4c81]" placeholder="e.g. appears after a specific word, only at line start, etc.">
-
-            <div class="flex items-center justify-end gap-2 pt-1">
-                <button id="btn-cancel-suggest" class="text-xs font-semibold text-slate-500 px-3 py-2 rounded-xl hover:bg-stone-100">Cancel</button>
-                <button id="btn-submit-suggest" class="text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 px-4 py-2 rounded-xl shadow-sm">Submit Suggestion</button>
-            </div>
-            <p id="suggest-status-msg" class="text-xs hidden"></p>
-        </div>
-    </div>
-
-    <!-- Add / Correct Phonetic Word Modal -->
-    <div id="phonetic-word-modal" class="hidden fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white border border-stone-200/80 rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl flex flex-col gap-3">
-            <div class="flex items-center justify-between">
-                <h3 class="font-bold text-[#854d0e] text-sm flex items-center gap-2">
-                    <i class="fa-solid fa-plus"></i>
-                    <span>Add / Correct Word</span>
-                </h3>
-                <button id="btn-close-phonetic-modal" class="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 hover:bg-stone-100 transition">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-            <p class="text-xs text-slate-500">Submitted entries are reviewed before they're added to the shared dictionary.</p>
-
-            <label class="text-xs font-bold text-slate-700">English word (phonetic)</label>
-            <input id="phonetic-word-english" dir="ltr" type="text" class="w-full border border-stone-200 rounded-xl p-2 text-sm bg-stone-50 focus:outline-none focus:border-[#0f4c81]" placeholder="e.g. kehjo">
-
-            <label class="text-xs font-bold text-slate-700">Lisanul Dawat spelling</label>
-            <input id="phonetic-word-lsd" dir="rtl" type="text" class="w-full border border-stone-200 rounded-xl p-2 text-lg font-amiri bg-stone-50 focus:outline-none focus:border-[#0f4c81]" placeholder="کھجو">
-
-            <div class="flex items-center justify-end gap-2 pt-1">
-                <button id="btn-cancel-phonetic-word" class="text-xs font-semibold text-slate-500 px-3 py-2 rounded-xl hover:bg-stone-100">Cancel</button>
-                <button id="btn-submit-phonetic-word" class="text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 px-4 py-2 rounded-xl shadow-sm">Submit</button>
-            </div>
-            <p id="phonetic-word-status-msg" class="text-xs hidden"></p>
-        </div>
-    </div>
-
-    <!-- Handwriting Training Sample Modal -->
-    <div id="handwriting-modal" class="hidden fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white border border-stone-200/80 rounded-3xl p-5 sm:p-6 max-w-lg w-full shadow-2xl flex flex-col gap-3 max-h-[90vh] overflow-y-auto">
-            <div class="flex items-center justify-between">
-                <h3 class="font-bold text-[#0f4c81] text-sm flex items-center gap-2">
-                    <i class="fa-solid fa-pen-nib"></i>
-                    <span>Help Train the Handwriting Reader</span>
-                </h3>
-                <button id="btn-close-handwriting-modal" class="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 hover:bg-stone-100 transition">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-            <p class="text-xs text-slate-500">There's no handwriting reader yet — it has to be trained on real handwritten pages like this one. Your photo and the correct text below are reviewed before they're used for training; they're never shown to other users.</p>
-
-            <img id="handwriting-modal-preview" class="w-full max-h-56 object-contain rounded-xl border border-stone-200 bg-stone-50" alt="Uploaded handwriting preview">
-
-            <label class="text-xs font-bold text-slate-700">Correct transcription (type exactly what the handwriting says)</label>
-            <textarea id="handwriting-transcription" dir="rtl" class="w-full border border-stone-200 rounded-xl p-2 text-base font-amiri bg-stone-50 focus:outline-none focus:border-[#0f4c81]" rows="6" placeholder="Type the full, correct Lisanul Dawat text here..."></textarea>
-
-            <label class="text-xs font-bold text-slate-700">Context (optional)</label>
-            <input id="handwriting-context" type="text" class="w-full border border-stone-200 rounded-xl p-2 text-xs bg-stone-50 focus:outline-none focus:border-[#0f4c81]" placeholder="e.g. personal letter, old notebook page, whiteboard photo...">
-
-            <div class="flex items-center justify-end gap-2 pt-1">
-                <button id="btn-cancel-handwriting" class="text-xs font-semibold text-slate-500 px-3 py-2 rounded-xl hover:bg-stone-100">Cancel</button>
-                <button id="btn-submit-handwriting" class="text-xs font-semibold text-white bg-[#0f4c81] hover:bg-[#0c3c66] px-4 py-2 rounded-xl shadow-sm">Submit Sample</button>
-            </div>
-            <p id="handwriting-status-msg" class="text-xs hidden"></p>
-        </div>
-    </div>
-
-    <!-- Scripts -->
-    <script src="/static/js/ruleManager.js"></script>
-    <script src="/static/js/editor.js"></script>
-    <script src="/static/js/transliterate.js"></script>
-    <script src="/static/js/phonetic.js"></script>
-    <script src="/static/js/app.js"></script>
 </body>
 </html>

@@ -82,6 +82,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (tabBtnDocument) tabBtnDocument.addEventListener('click', () => activateTab('document'));
     if (tabBtnPhonetic) tabBtnPhonetic.addEventListener('click', () => activateTab('phonetic'));
 
+    // Lets the landing page's tool cards link straight into a specific tab,
+    // e.g. /converter?tab=phonetic
+    const requestedTab = new URLSearchParams(window.location.search).get('tab');
+    if (requestedTab === 'phonetic') activateTab('phonetic');
+
     async function loadCommunityPhoneticDictionary() {
         try {
             const res = await fetch(`/api/rules/community?preset=${encodeURIComponent(PHONETIC_PRESET)}`);
