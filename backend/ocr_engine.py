@@ -7,7 +7,6 @@ Supports local image preprocessing, fast binarization, and offline neural OCR.
 import io
 import os
 import re
-import time
 from typing import Dict, Any, Optional
 from PIL import Image, ImageEnhance, ImageFilter
 
@@ -48,31 +47,25 @@ _OCR_SERVICE_URL = os.environ.get("OCR_SERVICE_URL", "").rstrip("/")
 _OCR_SHARED_SECRET = os.environ.get("OCR_SHARED_SECRET", "")
 
 # A Render free-tier instance that has spun down from inactivity can take
-# well over its advertised ~50s to wake (Docker images in particular), so a
-# single page's OCR timeout isn't long enough to both wait for the wake-up
-# and get a result back. Waking it is a one-time cost per document (or per
-# warm Lambda instance), not a per-page one: probe /health once with a long
-# timeout and remember it's awake for a while, so a multi-page scan doesn't
-# re-pay that wait on every page.
+# well over its advertised ~50s to wake (confirmed in practice: a cold
+# instance took 65s to answer even a trivial, no-OCR request). Render spins
+# it back down on its own schedule, independent of this app, so a
+# "remember it was warm a few minutes ago" cache is unsafe - it can go stale
+# mid-request and leave too little time for the real call. Checking /health
+# first is cheap when the instance actually is warm (well under a second),
+# so it's always worth doing instead of trusting a cache.
 _WAKE_TIMEOUT = 110
-_PAGE_TIMEOUT = 45
-_WARM_FOR_SECONDS = 600
-_service_warm_until = 0.0
+_PAGE_TIMEOUT = 120
 
 
 def _ensure_remote_service_awake() -> bool:
-    global _service_warm_until
-    if time.time() < _service_warm_until:
-        return True
     try:
         import requests
         resp = requests.get(f"{_OCR_SERVICE_URL}/health", timeout=_WAKE_TIMEOUT)
-        if resp.ok:
-            _service_warm_until = time.time() + _WARM_FOR_SECONDS
-            return True
+        return resp.ok
     except Exception as e:
         print(f"Warning: OCR service didn't wake up in time: {e}")
-    return False
+        return False
 
 
 def _extract_via_remote_service(image_bytes: bytes, w: int, h: int) -> Optional[Dict[str, Any]]:
