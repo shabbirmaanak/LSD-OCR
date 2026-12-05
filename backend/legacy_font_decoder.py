@@ -11,9 +11,17 @@ This module recovers the real text deterministically (no AI/LLM): for each
 distinct glyph a PDF actually draws, it renders that glyph's shape from the
 PDF's own embedded (sub-setted) copy of the font, and compares it against a
 reference atlas of glyph shapes rendered from the *same font family's*
-bundled, correctly-mapped copy in frontend/fonts/. The best pixel-shape
-match gives the real Unicode codepoint. Presentation-form / ligature matches
-are then collapsed to plain base letters via NFKC normalization.
+bundled, correctly-mapped copy in frontend/fonts/.
+
+Arabic letters change shape by position in a word (isolated/initial/medial/
+final). Many fonts only draw those shapes through contextual substitution
+(OpenType GSUB) and never map most of them to a direct Unicode codepoint, so
+looking up reference shapes by presentation-form codepoint (as earlier
+versions of this module did) leaves many position-variants entirely missing
+from the comparison set, forcing wrong matches. Instead, each base letter's
+real shapes are obtained by actually shaping short test words through the
+reference font with HarfBuzz (uharfbuzz) - the same substitution a real text
+renderer performs - and rendering whatever glyph results.
 """
 
 import os
@@ -25,6 +33,7 @@ from typing import Dict, List, Optional, Tuple
 
 import freetype
 import numpy as np
+import uharfbuzz as hb
 from PIL import Image
 
 FONTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend", "fonts")
@@ -39,8 +48,22 @@ LEGACY_FONTS = {
 }
 
 CANVAS = 64
-_MIN_MATCH_SCORE = 0.35
+_MIN_MATCH_SCORE = 0.30
 _RENDER_PX = 80
+
+# Letters that connect only to a PRECEDING letter (never to the one after):
+# they have just an isolated form and a final form, never initial/medial.
+NON_JOINING_LETTERS = set("اآأؤإدذرزژڈڑوےۓة")
+# A lone hamza never joins on either side.
+ISOLATED_ONLY_LETTERS = set("ء")
+# Everything else plausible is a dual-joining consonant with 4 position forms.
+JOINING_LETTERS = set("بتثجحخسشصضطظعغفقكلمنهيئپٹچکگھہۂی")
+
+# Harakat / diacritics and punctuation/symbols are not positional in the same
+# way; they are looked up directly by codepoint (including presentation-form
+# codepoints where a font maps them), as in the earlier version of this file.
+_HARAKAT = "ًٌٍَُِّْٰ"
+_PUNCT_AND_TATWEEL = "ـ،؛؟" + "".join(chr(c) for c in range(0x0020, 0x007F))
 
 # Only base letters that actually occur in Arabic/Urdu/Lisan-al-Dawat text.
 # Deliberately excludes other Arabic-script languages' extra letters (Sindhi,
@@ -55,6 +78,8 @@ _PLAUSIBLE_BASE_LETTERS = set(
     "پٹچڈڑژکگںھہۂیےۓ"  # Urdu extensions: peh,tteh,tcheh,ddal,rreh,jeh,keheh,gaf,noon ghunna,heh goal/doachashmee,farsi yeh,yeh barree
     "،؛؟"  # Arabic comma/semicolon/question mark
 )
+CONSONANT_LETTERS = sorted(_PLAUSIBLE_BASE_LETTERS - set(_HARAKAT) - set(_PUNCT_AND_TATWEEL))
+
 _PLAUSIBLE_CODEPOINTS = set(ord(c) for c in _PLAUSIBLE_BASE_LETTERS) | set(range(0x0020, 0x007F))
 
 
@@ -63,18 +88,18 @@ def _is_plausible(cp: int) -> bool:
         return True
     if cp < 0xFB00:
         return False
-    # Presentation-form / ligature: plausible only if every base letter it
-    # decomposes to (via NFKC) is itself one we actually expect to see.
     decomposed = unicodedata.normalize("NFKC", chr(cp))
     return all(ord(ch) in _PLAUSIBLE_CODEPOINTS for ch in decomposed)
 
 
-REF_CODEPOINTS = [
+# Codepoint-lookup reference set, used only for harakat/punctuation/tatweel
+# (and as a fallback), same approach as the earlier version of this module.
+_SYMBOL_REF_CODEPOINTS = [
     cp for cp in (
-        list(range(0x0600, 0x0700))
+        [ord(c) for c in _HARAKAT]
+        + [ord(c) for c in _PUNCT_AND_TATWEEL]
         + list(range(0xFB50, 0xFE00))
         + list(range(0xFE70, 0xFF00))
-        + list(range(0x0020, 0x007F))
     )
     if _is_plausible(cp)
 ]
@@ -90,6 +115,15 @@ def match_font_key(font_name: str) -> Optional[str]:
 
 
 def _render_glyph_bitmap(face: "freetype.Face", gid: int) -> np.ndarray:
+    """
+    Renders glyph `gid`, uniformly scaled (up or down, aspect preserved) so
+    its own bounding box fills most of the canvas, and centered on its own
+    center of mass rather than its bounding-box center. Two independently
+    rendered copies of "the same" glyph shape - from different font files,
+    at different native sizes, with slightly different ink spread - land at
+    comparable scale and position this way, which a bounding-box-only fit
+    does not guarantee.
+    """
     canvas = np.zeros((CANVAS, CANVAS), dtype=np.float32)
     try:
         face.load_glyph(gid, freetype.FT_LOAD_RENDER)
@@ -100,35 +134,109 @@ def _render_glyph_bitmap(face: "freetype.Face", gid: int) -> np.ndarray:
     if w == 0 or h == 0:
         return canvas
     arr = np.frombuffer(bytes(bm.buffer), dtype=np.uint8).reshape(h, w).astype(np.float32) / 255.0
-    scale = min((CANVAS - 4) / w, (CANVAS - 4) / h, 1.0)
-    nw, nh = max(1, int(w * scale)), max(1, int(h * scale))
-    if scale < 1.0:
-        img = Image.fromarray((arr * 255).astype(np.uint8)).resize((nw, nh))
-        arr = np.asarray(img).astype(np.float32) / 255.0
-    oy, ox = (CANVAS - nh) // 2, (CANVAS - nw) // 2
-    canvas[oy:oy + nh, ox:ox + nw] = arr[:nh, :nw]
+    pad = 8
+    scale = min((CANVAS - pad) / w, (CANVAS - pad) / h)
+    nw, nh = max(1, int(round(w * scale))), max(1, int(round(h * scale)))
+    img = Image.fromarray((arr * 255).astype(np.uint8)).resize((nw, nh), Image.LANCZOS)
+    arr = np.clip(np.asarray(img).astype(np.float32) / 255.0, 0.0, 1.0)
+
+    total = arr.sum()
+    if total <= 0.5:
+        return canvas
+    ys, xs = np.mgrid[0:nh, 0:nw]
+    cy = float((ys * arr).sum() / total)
+    cx = float((xs * arr).sum() / total)
+    oy = int(round(CANVAS / 2 - cy))
+    ox = int(round(CANVAS / 2 - cx))
+
+    y0s, y0d = max(0, -oy), max(0, oy)
+    x0s, x0d = max(0, -ox), max(0, ox)
+    hh = min(nh - y0s, CANVAS - y0d)
+    ww = min(nw - x0s, CANVAS - x0d)
+    if hh > 0 and ww > 0:
+        canvas[y0d:y0d + hh, x0d:x0d + ww] = arr[y0s:y0s + hh, x0s:x0s + ww]
     return canvas
 
 
+def _shape(font: "hb.Font", word: str) -> List[Tuple[int, int]]:
+    """Shapes `word` through HarfBuzz, returns [(glyph_id, source_char_index), ...]."""
+    buf = hb.Buffer()
+    buf.add_str(word)
+    buf.guess_segment_properties()
+    hb.shape(font, buf)
+    return [(info.codepoint, info.cluster) for info in buf.glyph_infos]
+
+
+def _position_variants(letter: str, neighbor_a: str, neighbor_b: str) -> Dict[str, str]:
+    """Returns {form_name: word} test words that place `letter` in each of its
+    real position forms, flanked by generic joining neighbor letters."""
+    left = neighbor_b if letter == neighbor_a else neighbor_a
+    right = neighbor_a if letter == neighbor_b else neighbor_b
+    if letter in ISOLATED_ONLY_LETTERS:
+        return {"isolated": letter}
+    if letter in NON_JOINING_LETTERS:
+        return {"isolated": letter, "final": left + letter}
+    return {
+        "isolated": letter,
+        "initial": letter + right,
+        "final": left + letter,
+        "medial": left + letter + right,
+    }
+
+
 @lru_cache(maxsize=8)
-def _reference_atlas(font_filename: str) -> Tuple[Tuple[int, ...], np.ndarray, np.ndarray]:
+def _reference_atlas(font_filename: str) -> Tuple[Tuple[str, ...], np.ndarray, np.ndarray]:
     font_path = os.path.join(FONTS_DIR, font_filename)
+    with open(font_path, "rb") as f:
+        font_bytes = f.read()
+
     face = freetype.Face(font_path)
     face.set_pixel_sizes(0, _RENDER_PX)
-    codepoints: List[int] = []
+
+    hb_face = hb.Face(font_bytes)
+    hb_font = hb.Font(hb_face)
+
+    labels: List[str] = []
     vectors: List[np.ndarray] = []
-    for cp in REF_CODEPOINTS:
+    seen_gids = set()
+
+    neighbor_a, neighbor_b = "ل", "م"
+    for letter in CONSONANT_LETTERS:
+        variants = _position_variants(letter, neighbor_a, neighbor_b)
+        for form, word in variants.items():
+            target_index = word.index(letter)
+            try:
+                shaped = _shape(hb_font, word)
+            except Exception:
+                continue
+            match = next((gid for gid, cluster in shaped if cluster == target_index), None)
+            if match is None or match == 0:
+                continue
+            key = (letter, match)
+            if key in seen_gids:
+                continue
+            seen_gids.add(key)
+            bmp = _render_glyph_bitmap(face, match)
+            if bmp.sum() <= 0.5:
+                continue
+            labels.append(letter)
+            vectors.append(bmp.flatten())
+
+    # Harakat, punctuation and tatweel: looked up directly by codepoint, as
+    # these are not meaningfully positional the way consonants are.
+    for cp in _SYMBOL_REF_CODEPOINTS:
         idx = face.get_char_index(cp)
         if idx == 0:
             continue
         bmp = _render_glyph_bitmap(face, idx)
         if bmp.sum() <= 0.5:
             continue
-        codepoints.append(cp)
+        labels.append(unicodedata.normalize("NFKC", chr(cp)))
         vectors.append(bmp.flatten())
+
     matrix = np.stack(vectors)
     norms = np.linalg.norm(matrix, axis=1) + 1e-6
-    return tuple(codepoints), matrix, norms
+    return tuple(labels), matrix, norms
 
 
 def decode_glyph_run(embedded_font_bytes: bytes, font_filename: str, glyph_ids: List[int]) -> str:
@@ -136,7 +244,7 @@ def decode_glyph_run(embedded_font_bytes: bytes, font_filename: str, glyph_ids: 
     glyph_ids: glyph indices as drawn, in reading order, for text sharing one
     embedded (sub-setted) font. Returns decoded, NFKC-normalized text.
     """
-    codepoints, matrix, norms = _reference_atlas(font_filename)
+    labels, matrix, norms = _reference_atlas(font_filename)
 
     tmp_path = None
     try:
@@ -160,7 +268,7 @@ def decode_glyph_run(embedded_font_bytes: bytes, font_filename: str, glyph_ids: 
             best = int(np.argmax(sims))
             if sims[best] < _MIN_MATCH_SCORE:
                 continue
-            chars.append(chr(codepoints[best]))
+            chars.append(labels[best])
         text = "".join(chars)
         return unicodedata.normalize("NFKC", text)
     finally:
