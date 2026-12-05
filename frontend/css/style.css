@@ -56,11 +56,19 @@
 }
 
 html, body {
-    direction: rtl;
-    text-align: right;
     background-color: var(--paper);
     color: #1e293b;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+/* Elements follow their own dir attribute instead of a page-wide default.
+   This is what lets JS toggle #phonetic-input between en/lsd modes, and
+   keeps English-only chrome (selects, inputs, buttons) left-to-right. */
+[dir="rtl"] {
+    text-align: right;
+}
+[dir="ltr"] {
+    text-align: left;
 }
 
 /* Thin gold-to-sapphire rule used at the top of every page, tying the
@@ -70,8 +78,14 @@ html, body {
     background: linear-gradient(90deg, var(--sapphire) 0%, var(--gilt) 50%, var(--sapphire) 100%);
 }
 
-/* Force strict Right-to-Left alignment & cursive letter joining for text areas, input fields, and editors */
-textarea, input, select, #output-editor {
+/* Strict Right-to-Left alignment & cursive letter joining, scoped to the
+   elements that actually hold Lisan al Dawat / Arabic script. English-only
+   controls (selects, search inputs, modal text fields) are left alone, and
+   #phonetic-input is left alone too since JS toggles its dir attribute
+   live between en/lsd modes. */
+#output-editor, #input-editor, #phonetic-output,
+#suggest-original, #suggest-corrected,
+#phonetic-word-lsd, #handwriting-transcription {
     direction: rtl !important;
     text-align: right !important;
     unicode-bidi: isolate !important;
@@ -80,7 +94,10 @@ textarea, input, select, #output-editor {
 }
 
 /* Clean Standard Ligatures for Arabic / Lisan al Dawat Fonts */
-textarea, input, select, .font-amiri, .font-scheherazade, .font-al-fatemi, #output-editor {
+.font-amiri, .font-scheherazade, .font-al-fatemi,
+#output-editor, #input-editor, #phonetic-output,
+#suggest-original, #suggest-corrected,
+#phonetic-word-lsd, #handwriting-transcription {
     font-feature-settings: "liga" 1, "calt" 1 !important;
     font-variant-ligatures: common-ligatures contextual !important;
     text-rendering: optimizeLegibility !important;
