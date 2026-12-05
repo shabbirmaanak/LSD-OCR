@@ -24,6 +24,7 @@ reference font with HarfBuzz (uharfbuzz) - the same substitution a real text
 renderer performs - and rendering whatever glyph results.
 """
 
+import io
 import os
 import re
 import tempfile
@@ -34,7 +35,37 @@ from typing import Dict, List, Optional, Tuple
 import freetype
 import numpy as np
 import uharfbuzz as hb
+from fontTools import agl
+from fontTools.ttLib import TTFont
 from PIL import Image
+
+_UNI_NAME_RE = re.compile(r"^uni([0-9A-Fa-f]{4,6})$")
+
+
+@lru_cache(maxsize=16)
+def _embedded_glyph_order(embedded_font_bytes: bytes) -> Tuple[str, ...]:
+    """
+    The exact, ground-truth identity of each glyph in a *subsetted* embedded
+    font: subsetting tools generally carry a glyph's original PostScript name
+    forward untouched even when they renumber its glyph ID and even when the
+    PDF's own ToUnicode table (and the font's cmap) is wrong. A name like
+    "uniFE91" (or a standard name such as "space") names the letter exactly -
+    no comparison or guessing needed, unlike shape-matching. Not every glyph
+    in a subset carries such a name (some only ever had an auto-generated
+    "glyphNNNNN" placeholder); those fall back to shape-matching instead.
+    """
+    tt = TTFont(io.BytesIO(embedded_font_bytes), lazy=True)
+    return tuple(tt.getGlyphOrder())
+
+
+def _char_from_glyph_name(name: str) -> Optional[str]:
+    m = _UNI_NAME_RE.match(name)
+    if m:
+        return chr(int(m.group(1), 16))
+    cp = agl.AGL2UV.get(name)
+    if cp is not None:
+        return chr(cp)
+    return None
 
 FONTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend", "fonts")
 
@@ -243,22 +274,40 @@ def decode_glyph_run(embedded_font_bytes: bytes, font_filename: str, glyph_ids: 
     """
     glyph_ids: glyph indices as drawn, in reading order, for text sharing one
     embedded (sub-setted) font. Returns decoded, NFKC-normalized text.
-    """
-    labels, matrix, norms = _reference_atlas(font_filename)
 
+    Each glyph is decoded by its own embedded PostScript name first (exact,
+    not a guess); shape-matching against the reference atlas only covers the
+    minority of glyphs whose name was never meaningfully set.
+    """
+    try:
+        glyph_order = _embedded_glyph_order(embedded_font_bytes)
+    except Exception:
+        glyph_order = ()
+
+    labels = matrix = norms = None  # built lazily: most documents need no fallback at all
+    face = None
     tmp_path = None
     try:
-        with tempfile.NamedTemporaryFile(suffix=".ttf", delete=False) as tmp:
-            tmp.write(embedded_font_bytes)
-            tmp_path = tmp.name
-        face = freetype.Face(tmp_path)
-        face.set_pixel_sizes(0, _RENDER_PX)
-
         chars: List[str] = []
         for gid in glyph_ids:
             if gid is None or gid < 0:
                 chars.append(" ")
                 continue
+
+            if 0 <= gid < len(glyph_order):
+                ch = _char_from_glyph_name(glyph_order[gid])
+                if ch is not None:
+                    chars.append(ch)
+                    continue
+
+            if labels is None:
+                labels, matrix, norms = _reference_atlas(font_filename)
+                with tempfile.NamedTemporaryFile(suffix=".ttf", delete=False) as tmp:
+                    tmp.write(embedded_font_bytes)
+                    tmp_path = tmp.name
+                face = freetype.Face(tmp_path)
+                face.set_pixel_sizes(0, _RENDER_PX)
+
             bmp = _render_glyph_bitmap(face, gid)
             if bmp.sum() <= 0.5:
                 chars.append(" ")  # blank glyph: a real space/kashida spacer the font drew
