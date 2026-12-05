@@ -291,7 +291,12 @@ def decode_glyph_run(embedded_font_bytes: bytes, font_filename: str, glyph_ids: 
         chars: List[str] = []
         for gid in glyph_ids:
             if gid is None or gid < 0:
-                chars.append(" ")
+                # No separate glyph was drawn for this character slot: the
+                # preceding glyph was a pre-composed ligature (e.g. "meem+hah"
+                # drawn as one shape) and this is its second half, carried only
+                # for the text layer. It is never a real space - every such
+                # slot in this font has a genuine letter's codepoint, never 0x20 -
+                # so skip it rather than splitting the word with a space.
                 continue
 
             if 0 <= gid < len(glyph_order):
