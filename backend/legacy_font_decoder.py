@@ -39,6 +39,8 @@ from fontTools import agl
 from fontTools.ttLib import TTFont
 from PIL import Image
 
+from backend.quran_matcher import match_quran_citation
+
 _UNI_NAME_RE = re.compile(r"^uni([0-9A-Fa-f]{4,6})$")
 
 
@@ -410,9 +412,13 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                 cluster_max_height = max(cluster_max_height, height)
 
             harakat_set = set(_HARAKAT)
-            page_lines = []
+            # Flat, page-wide sequence of (text_fragment, is_quran_font) in
+            # reading order, with a ("\n", False) marker between clusters -
+            # tracked per *span* rather than per cluster/line, since a single
+            # printed line can mix ordinary prose with an inline Quranic
+            # citation (e.g. an introductory phrase followed by the ayah).
+            flat_fragments: List[Tuple[str, bool]] = []
             for cluster in clusters:
-                span_texts = []
                 # Tracks the left edge of the most recent span that drew a real
                 # letter (not a bare diacritic), to size-up the horizontal gap
                 # before the next one. Some fonts (e.g. Quranic typesetting
@@ -433,6 +439,7 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                     has_letter = any(
                         c[0] and c[0] != 32 and chr(c[0]) not in harakat_set for c in chars
                     )
+                    is_quran_span = "quran" in (font_name or "").lower()
                     legacy_filename = match_font_key(font_name)
                     if legacy_filename:
                         xref = _resolve_xref(font_name)
@@ -441,7 +448,8 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                                 extracted = doc.extract_font(xref)
                                 font_bytes_cache[xref] = extracted[3]
                             glyph_ids = [c[1] for c in chars]
-                            span_texts.append(decode_glyph_run(font_bytes_cache[xref], legacy_filename, glyph_ids))
+                            decoded = decode_glyph_run(font_bytes_cache[xref], legacy_filename, glyph_ids)
+                            flat_fragments.append((decoded, is_quran_span))
                             if has_letter and bbox:
                                 prev_letter_x0 = bbox[0]
                             continue
@@ -455,16 +463,52 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                         threshold = max(0.6, 0.05 * height)
                         if prev_letter_x0 - bbox[2] > threshold:
                             prefix = " "
-                    span_texts.append(prefix + text)
+                    # This font draws a word (sometimes even a word fragment) as
+                    # several adjacent spans rather than one run, with its own
+                    # space/kashida glyphs marking real word breaks - so spans
+                    # are concatenated directly; a leading space is added only
+                    # when the geometric gap check above found a real one.
+                    flat_fragments.append((prefix + text, is_quran_span))
                     if has_letter and bbox:
                         prev_letter_x0 = bbox[0]
-                # This font draws a word (sometimes even a word fragment) as several
-                # adjacent spans rather than one run, with its own space/kashida
-                # glyphs marking real word breaks - so spans are concatenated
-                # directly; inserting an extra space at every span boundary here
-                # would add a space between letters within the same word.
-                page_lines.append("".join(span_texts))
-            pages_text.append("\n".join(page_lines))
+                flat_fragments.append(("\n", False))
+
+            # Quranic citations are set in their own dedicated typesetting font
+            # (e.g. me_quran) that draws nearly every letter as its own span;
+            # letter identity reconstructed that way is usually right, but
+            # word spacing/line-wrapping rebuilt from span geometry alone is
+            # inherently approximate. The real Quran text is completely fixed,
+            # so a run of consecutive Quranic-font fragments (which may span
+            # several printed lines, or sit inline after ordinary prose) is
+            # instead snapped to its authentic ayah(s) whenever that match is
+            # confident; when it isn't, the best-effort glyph decode above is
+            # kept unchanged rather than risk ever printing the wrong verse.
+            merged_parts: List[str] = []
+            quran_buffer: List[str] = []
+
+            def _flush_quran_buffer():
+                if not quran_buffer:
+                    return
+                combined = "".join(quran_buffer)
+                matched = match_quran_citation(combined)
+                merged_parts.append(matched if matched else combined)
+                quran_buffer.clear()
+
+            for text, is_quran in flat_fragments:
+                if is_quran:
+                    quran_buffer.append(text)
+                    continue
+                if text == "\n":
+                    if quran_buffer:
+                        quran_buffer.append(" ")
+                    else:
+                        merged_parts.append("\n")
+                    continue
+                _flush_quran_buffer()
+                merged_parts.append(text)
+            _flush_quran_buffer()
+
+            pages_text.append("".join(merged_parts).strip("\n"))
 
         return "\n\n".join(pages_text).strip()
     finally:
