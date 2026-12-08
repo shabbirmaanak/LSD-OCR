@@ -7,6 +7,7 @@ import io
 import json
 import base64
 import asyncio
+import requests
 from typing import List, Optional, Dict, Any
 from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Response, Header
 from fastapi.middleware.cors import CORSMiddleware
@@ -458,26 +459,50 @@ async def get_sample():
     })
 
 
+class AwraqConvertRequest(BaseModel):
+    blob_url: str
+    filename: str = "document.pdf"
+    final_size: str = "A5"
+    pages_per_set: int = 16
+    margin_mm: float = 6.0
+    gutter_mm: float = 8.0
+    split_sides: bool = False
+
+
+def _download_blob(blob_url: str) -> bytes:
+    resp = requests.get(blob_url, timeout=120)
+    resp.raise_for_status()
+    return resp.content
+
+
 @app.post("/api/awraq/convert")
-async def awraq_convert(
-    file: UploadFile = File(...),
-    final_size: str = Form("A5"),
-    pages_per_set: int = Form(16),
-    margin_mm: float = Form(6.0),
-    gutter_mm: float = Form(8.0),
-    split_sides: bool = Form(False),
-):
+async def awraq_convert(payload: AwraqConvertRequest):
     """
-    Converts an uploaded PDF (e.g. a long sermon) into RTL saddle-stitch
-    booklet "sets" ready to print front-and-back, fold, and staple.
+    Converts a PDF (e.g. a long sermon) already uploaded to Vercel Blob
+    storage into RTL saddle-stitch booklet "sets" ready to print
+    front-and-back, fold, and staple. The browser uploads the PDF directly
+    to Blob storage first (bypassing the serverless function's request
+    size limit) and only sends us the resulting blob URL.
     """
     try:
-        if not file.filename or not file.filename.lower().endswith(".pdf"):
+        if not payload.blob_url:
+            raise HTTPException(status_code=400, detail="Missing uploaded file reference.")
+        if not payload.filename.lower().endswith(".pdf"):
             raise HTTPException(status_code=400, detail="Please upload a PDF file.")
 
-        content = await file.read()
+        try:
+            content = await asyncio.to_thread(_download_blob, payload.blob_url)
+        except requests.RequestException as e:
+            raise HTTPException(status_code=400, detail=f"Could not retrieve the uploaded file: {e}")
+
         if not content:
             raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
+        final_size = payload.final_size
+        pages_per_set = payload.pages_per_set
+        margin_mm = payload.margin_mm
+        gutter_mm = payload.gutter_mm
+        split_sides = payload.split_sides
 
         if pages_per_set % 4 != 0 or not (MIN_PAGES_PER_SET <= pages_per_set <= MAX_PAGES_PER_SET):
             raise HTTPException(
@@ -514,7 +539,7 @@ async def awraq_convert(
 
         return JSONResponse(content={
             "success": True,
-            "filename": file.filename,
+            "filename": payload.filename,
             "total_source_pages": result["total_source_pages"],
             "final_size": result["final_size"],
             "sheet_size": result["sheet_size"],

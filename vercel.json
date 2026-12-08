@@ -6,6 +6,10 @@
       "use": "@vercel/python"
     },
     {
+      "src": "api/awraq-blob-auth.js",
+      "use": "@vercel/node"
+    },
+    {
       "src": "frontend/**",
       "use": "@vercel/static"
     }
@@ -14,6 +18,10 @@
     {
       "src": "/static/(.*)",
       "dest": "/frontend/$1"
+    },
+    {
+      "src": "/api/awraq/blob-auth",
+      "dest": "/api/awraq-blob-auth.js"
     },
     {
       "src": "/api/(.*)",

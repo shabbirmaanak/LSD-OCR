@@ -1,0 +1,8 @@
+{
+  "name": "lsd-ocr",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@vercel/blob": "latest"
+  }
+}

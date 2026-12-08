@@ -161,19 +161,46 @@
 
         convertBtn.disabled = true;
         const originalLabel = convertBtn.innerHTML;
-        convertBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Converting&hellip;</span>';
 
         try {
-            const formData = new FormData();
-            formData.append('file', selectedFile);
-            formData.append('final_size', document.getElementById('opt-final-size').value);
-            formData.append('pages_per_set', document.getElementById('opt-pages-per-set').value);
-            formData.append('margin_mm', document.getElementById('opt-margin').value);
-            formData.append('gutter_mm', document.getElementById('opt-gutter').value);
-            formData.append('split_sides', document.getElementById('opt-split-sides').checked ? 'true' : 'false');
+            if (typeof window.__awraqBlobUpload !== 'function') {
+                throw new Error('Upload module failed to load. Please refresh the page and try again.');
+            }
 
-            const resp = await fetch('/api/awraq/convert', { method: 'POST', body: formData });
-            const data = await resp.json();
+            convertBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Uploading&hellip;</span>';
+
+            const blob = await window.__awraqBlobUpload(selectedFile.name, selectedFile, {
+                access: 'public',
+                handleUploadUrl: '/api/awraq/blob-auth',
+                onUploadProgress: ({ percentage }) => {
+                    convertBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>Uploading&hellip; ${Math.round(percentage)}%</span>`;
+                },
+            });
+
+            convertBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Converting&hellip;</span>';
+
+            const resp = await fetch('/api/awraq/convert', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    blob_url: blob.url,
+                    filename: selectedFile.name,
+                    final_size: document.getElementById('opt-final-size').value,
+                    pages_per_set: Number(document.getElementById('opt-pages-per-set').value),
+                    margin_mm: Number(document.getElementById('opt-margin').value),
+                    gutter_mm: Number(document.getElementById('opt-gutter').value),
+                    split_sides: document.getElementById('opt-split-sides').checked,
+                }),
+            });
+
+            const contentType = resp.headers.get('content-type') || '';
+            let data;
+            if (contentType.includes('application/json')) {
+                data = await resp.json();
+            } else {
+                await resp.text();
+                throw new Error(`Conversion failed: the server returned an unexpected response (${resp.status}).`);
+            }
 
             if (!resp.ok || !data.success) {
                 throw new Error(data.detail || 'Conversion failed.');
