@@ -16,14 +16,9 @@
     const selectAllEl = document.getElementById('awraq-select-all');
     const selectedCountEl = document.getElementById('awraq-selected-count');
     const downloadSelectedBtn = document.getElementById('awraq-download-selected');
-    const previewModal = document.getElementById('awraq-preview-modal');
-    const previewTitle = document.getElementById('awraq-preview-title');
-    const previewFrame = document.getElementById('awraq-preview-frame');
-    const previewClose = document.getElementById('awraq-preview-close');
 
     let selectedFile = null;
     let lastResultData = null;
-    let previewObjectUrl = null;
 
     function showError(msg) {
         errorEl.textContent = msg;
@@ -95,37 +90,27 @@
         downloadBlob(b64ToBlob(b64, 'application/pdf'), filename);
     }
 
-    function openPreview(b64, title) {
-        if (previewObjectUrl) {
-            URL.revokeObjectURL(previewObjectUrl);
-            previewObjectUrl = null;
+    function openPreview(b64, previewUrl) {
+        if (previewUrl) {
+            // A real HTTPS URL — opens reliably in a new tab everywhere,
+            // including mobile browsers' native inline PDF viewer.
+            window.open(previewUrl, '_blank', 'noopener');
+            return;
         }
+        // Fallback when no server-hosted preview URL is available: blob:
+        // URLs only reliably load in the document that created them, so
+        // navigate the current tab instead of opening a new one. The
+        // back button returns here.
         const blob = b64ToBlob(b64, 'application/pdf');
-        previewObjectUrl = URL.createObjectURL(blob);
-        previewTitle.textContent = title;
-        previewFrame.src = previewObjectUrl;
-        previewModal.classList.remove('hidden');
+        const url = URL.createObjectURL(blob);
+        window.location.href = url;
     }
-
-    function closePreview() {
-        previewModal.classList.add('hidden');
-        previewFrame.src = 'about:blank';
-        if (previewObjectUrl) {
-            URL.revokeObjectURL(previewObjectUrl);
-            previewObjectUrl = null;
-        }
-    }
-
-    previewClose.addEventListener('click', closePreview);
-    previewModal.addEventListener('click', (e) => {
-        if (e.target === previewModal) closePreview();
-    });
 
     function baseName(filename) {
         return (filename || 'document').replace(/\.pdf$/i, '').replace(/[^a-zA-Z0-9_-]+/g, '_');
     }
 
-    function fileButtonGroup(label, b64, filename, extraClass) {
+    function fileButtonGroup(label, b64, filename, previewUrl, extraClass) {
         const wrap = document.createElement('span');
         wrap.className = `inline-flex items-center rounded-lg overflow-hidden border ${extraClass || 'border-[#d6cbba] bg-white'}`;
 
@@ -134,7 +119,7 @@
         eyeBtn.title = `Preview ${label}`;
         eyeBtn.className = 'px-2 py-1.5 hover:bg-black/5 text-slate-600';
         eyeBtn.innerHTML = '<i class="fa-solid fa-eye text-[11px]"></i>';
-        eyeBtn.addEventListener('click', () => openPreview(b64, filename));
+        eyeBtn.addEventListener('click', () => openPreview(b64, previewUrl));
         wrap.appendChild(eyeBtn);
 
         const dlBtn = document.createElement('button');
@@ -259,17 +244,20 @@
             filesWrap.appendChild(fileButtonGroup(
                 'Combined', s.combined_pdf_base64,
                 `Awraq_${base}_Set_${padNum}_of_${padTotal}.pdf`,
+                s.combined_pdf_url,
                 'border-emerald-700 bg-emerald-50 text-emerald-800'
             ));
 
             if (s.fronts_pdf_base64) {
                 filesWrap.appendChild(fileButtonGroup(
                     'Fronts', s.fronts_pdf_base64,
-                    `Awraq_${base}_Set_${padNum}_of_${padTotal}_FRONTS.pdf`
+                    `Awraq_${base}_Set_${padNum}_of_${padTotal}_FRONTS.pdf`,
+                    s.fronts_pdf_url
                 ));
                 filesWrap.appendChild(fileButtonGroup(
                     'Backs', s.backs_pdf_base64,
-                    `Awraq_${base}_Set_${padNum}_of_${padTotal}_BACKS.pdf`
+                    `Awraq_${base}_Set_${padNum}_of_${padTotal}_BACKS.pdf`,
+                    s.backs_pdf_url
                 ));
             }
             filesTd.appendChild(filesWrap);

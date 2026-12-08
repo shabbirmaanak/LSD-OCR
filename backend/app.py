@@ -7,6 +7,7 @@ import io
 import json
 import base64
 import asyncio
+import uuid
 import requests
 from typing import List, Optional, Dict, Any
 from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Response, Header
@@ -475,6 +476,39 @@ def _download_blob(blob_url: str) -> bytes:
     return resp.content
 
 
+BLOB_READ_WRITE_TOKEN = os.environ.get("BLOB_READ_WRITE_TOKEN", "")
+
+
+def _upload_preview_to_blob(content: bytes, pathname: str) -> Optional[str]:
+    """
+    Best-effort upload of a generated set PDF to Vercel Blob storage, so the
+    frontend can preview it via a real HTTPS URL. Client-side blob:/data:
+    URLs do not reliably render an inline PDF across browsers (notably
+    mobile Chrome aborts the navigation). Returns the public URL, or None
+    if unavailable for any reason -- callers must fall back to the
+    (always-present) base64 copy, so a failure here never blocks the
+    conversion itself from succeeding.
+    """
+    if not BLOB_READ_WRITE_TOKEN:
+        return None
+    try:
+        resp = requests.put(
+            f"https://blob.vercel-storage.com/{pathname}",
+            data=content,
+            headers={
+                "authorization": f"Bearer {BLOB_READ_WRITE_TOKEN}",
+                "x-content-type": "application/pdf",
+                "x-api-version": "7",
+            },
+            timeout=60,
+        )
+        resp.raise_for_status()
+        return resp.json().get("url")
+    except Exception as e:
+        print(f"Awraq: preview upload to Blob failed (falling back to inline PDF): {e}")
+        return None
+
+
 @app.post("/api/awraq/convert")
 async def awraq_convert(payload: AwraqConvertRequest):
     """
@@ -520,6 +554,24 @@ async def awraq_convert(payload: AwraqConvertRequest):
             split_sides=split_sides,
         )
 
+        run_id = uuid.uuid4().hex
+        upload_jobs = []  # list of (kind, set_index, coroutine)
+        for s in result["sets"]:
+            padded = f"{s['set_index']:02d}"
+            upload_jobs.append(("combined", s["set_index"], asyncio.to_thread(
+                _upload_preview_to_blob, s["combined_pdf"], f"awraq-previews/{run_id}/Set_{padded}.pdf"
+            )))
+            if s.get("fronts_pdf") is not None:
+                upload_jobs.append(("fronts", s["set_index"], asyncio.to_thread(
+                    _upload_preview_to_blob, s["fronts_pdf"], f"awraq-previews/{run_id}/Set_{padded}_FRONTS.pdf"
+                )))
+                upload_jobs.append(("backs", s["set_index"], asyncio.to_thread(
+                    _upload_preview_to_blob, s["backs_pdf"], f"awraq-previews/{run_id}/Set_{padded}_BACKS.pdf"
+                )))
+
+        upload_results = await asyncio.gather(*(job[2] for job in upload_jobs))
+        preview_urls = {(kind, idx): url for (kind, idx, _), url in zip(upload_jobs, upload_results) if url}
+
         sets_json = []
         for s in result["sets"]:
             entry = {
@@ -532,9 +584,15 @@ async def awraq_convert(payload: AwraqConvertRequest):
                 "total_set_pages": s["total_set_pages"],
                 "combined_pdf_base64": base64.b64encode(s["combined_pdf"]).decode("ascii"),
             }
+            if url := preview_urls.get(("combined", s["set_index"])):
+                entry["combined_pdf_url"] = url
             if s.get("fronts_pdf") is not None:
                 entry["fronts_pdf_base64"] = base64.b64encode(s["fronts_pdf"]).decode("ascii")
                 entry["backs_pdf_base64"] = base64.b64encode(s["backs_pdf"]).decode("ascii")
+                if url := preview_urls.get(("fronts", s["set_index"])):
+                    entry["fronts_pdf_url"] = url
+                if url := preview_urls.get(("backs", s["set_index"])):
+                    entry["backs_pdf_url"] = url
             sets_json.append(entry)
 
         return JSONResponse(content={
