@@ -196,6 +196,11 @@
 
                     <textarea id="output-editor" dir="rtl" class="w-full min-h-[500px] sm:min-h-[600px] flex-1 bg-transparent border-0 text-slate-800 font-amiri text-lg sm:text-xl leading-relaxed focus:outline-none resize-y p-2" placeholder="Paste your text or upload a document (.pdf, .docx, .txt) to convert..."></textarea>
                     <textarea id="input-editor" class="hidden"></textarea>
+
+                    <!-- Dictation Mic Button: Browser-Native Speech-to-Text, No AI/Backend Involved -->
+                    <button id="btn-dictate" type="button" title="Dictate text (uses your browser's built-in speech recognition)">
+                        <i id="btn-dictate-icon" class="fa-solid fa-microphone"></i>
+                    </button>
                 </div>
             </div>
 
@@ -227,6 +232,7 @@
     <!-- Scripts -->
     <script src="/static/js/ruleManager.js"></script>
     <script src="/static/js/editor.js"></script>
+    <script src="/static/js/speechToText.js"></script>
     <script src="/static/js/app.js"></script>
 </body>
 </html>

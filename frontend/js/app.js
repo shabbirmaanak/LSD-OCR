@@ -17,6 +17,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setupInputEvents();
     setupFontUpload();
     setupActions();
+    setupDictation();
 
     function setupFontUpload() {
         const btnUploadFont = document.getElementById('btn-upload-font');
@@ -484,5 +485,19 @@ document.addEventListener('DOMContentLoaded', () => {
     function updateStatus(msg, isBusy) {
         const statusText = document.getElementById('status-text');
         if (statusText) statusText.textContent = msg;
+    }
+
+    function setupDictation() {
+        if (!window.SpeechToText) return;
+
+        new SpeechToText('btn-dictate', 'btn-dictate-icon', {
+            onFinalResult: (text) => {
+                const existing = editor.getOutputText();
+                const separator = existing && !/\s$/.test(existing) ? ' ' : '';
+                editor.setOutputText(existing + separator + text);
+                performLiveConversion();
+            },
+            onStatus: (msg, isBusy) => updateStatus(msg, isBusy)
+        });
     }
 });

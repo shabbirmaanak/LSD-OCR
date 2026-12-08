@@ -95,3 +95,46 @@ textarea, input, select, .font-amiri, .font-scheherazade, #output-editor {
 ::-webkit-scrollbar-thumb:hover {
     background: #a39785;
 }
+
+/* Dictation Mic Button (Browser-Native Speech Recognition, No AI/Backend Involved) */
+#btn-dictate {
+    position: absolute;
+    bottom: 1.1rem;
+    left: 1.1rem;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 9999px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #0f4c81;
+    color: #fff;
+    border: none;
+    box-shadow: 0 4px 14px rgba(15, 76, 129, 0.35);
+    cursor: pointer;
+    transition: background 0.2s, transform 0.15s;
+    z-index: 20;
+}
+
+#btn-dictate:hover {
+    background: #0c3c66;
+    transform: scale(1.05);
+}
+
+#btn-dictate.recording {
+    background: #dc2626;
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.6);
+    animation: mic-pulse 1.4s infinite;
+}
+
+#btn-dictate.unsupported {
+    background: #9ca3af;
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
+@keyframes mic-pulse {
+    0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55); }
+    70% { box-shadow: 0 0 0 14px rgba(220, 38, 38, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+}
