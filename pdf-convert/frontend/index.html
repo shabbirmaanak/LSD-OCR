@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Universal File Converter</title>
+<link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Universal File Converter</h1>
+      <p class="subtitle">Switch between PDF and Word, Excel, PowerPoint, JPG, HTML, PDF/A or Markdown.</p>
+    </header>
+
+    <main>
+      <div id="dropzone" class="dropzone">
+        <input type="file" id="fileInput" accept=".pdf,.docx,.xlsx,.pptx" hidden>
+        <div class="dz-content">
+          <div class="dz-icon">&#128196;</div>
+          <p>Drag & drop a file here, or <span class="link">browse</span></p>
+          <p class="dz-hint">Accepts PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx)</p>
+        </div>
+      </div>
+
+      <div id="fileInfo" class="file-info hidden">
+        <span id="fileName"></span>
+        <button id="removeFile" class="btn-text">Remove</button>
+      </div>
+
+      <div id="targetSection" class="target-section hidden">
+        <label for="targetFormat">Convert to:</label>
+        <select id="targetFormat"></select>
+        <button id="convertBtn" class="btn-primary">Convert</button>
+      </div>
+
+      <div id="statusBox" class="status-box hidden"></div>
+
+      <div id="resultBox" class="result-box hidden">
+        <p>Conversion complete.</p>
+        <a id="downloadLink" class="btn-primary" download>Download file</a>
+      </div>
+    </main>
+
+    <footer>
+      <p>Standalone tool &mdash; runs independently from the LSD OCR app.</p>
+    </footer>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
