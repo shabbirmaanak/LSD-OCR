@@ -169,13 +169,34 @@
 
             convertBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Uploading&hellip;</span>';
 
-            const blob = await window.__awraqBlobUpload(selectedFile.name, selectedFile, {
-                access: 'public',
-                handleUploadUrl: '/api/awraq/blob-auth',
-                onUploadProgress: ({ percentage }) => {
-                    convertBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>Uploading&hellip; ${Math.round(percentage)}%</span>`;
-                },
-            });
+            const uploadController = new AbortController();
+            const STALL_TIMEOUT_MS = 45000;
+            let stallTimer = setTimeout(() => uploadController.abort(), STALL_TIMEOUT_MS);
+            const resetStallTimer = () => {
+                clearTimeout(stallTimer);
+                stallTimer = setTimeout(() => uploadController.abort(), STALL_TIMEOUT_MS);
+            };
+
+            let blob;
+            try {
+                blob = await window.__awraqBlobUpload(selectedFile.name, selectedFile, {
+                    access: 'public',
+                    handleUploadUrl: '/api/awraq/blob-auth',
+                    multipart: false,
+                    abortSignal: uploadController.signal,
+                    onUploadProgress: ({ percentage }) => {
+                        resetStallTimer();
+                        convertBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>Uploading&hellip; ${Math.round(percentage)}%</span>`;
+                    },
+                });
+            } catch (uploadErr) {
+                if (uploadController.signal.aborted) {
+                    throw new Error('Upload stalled (no progress for 45 seconds). This can happen on a weak or carrier-restricted mobile connection — please try again, ideally on Wi-Fi.');
+                }
+                throw uploadErr;
+            } finally {
+                clearTimeout(stallTimer);
+            }
 
             convertBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Converting&hellip;</span>';
 
