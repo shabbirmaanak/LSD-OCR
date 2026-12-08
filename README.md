@@ -9,6 +9,7 @@ An AI-powered OCR application for digitizing Lisan al Dawat (LSD) documents, man
 - **Native `.docx` Exporter**: Generates Microsoft Word documents configured with OpenXML `w:bidi` and `w:rtl` parameters, proper Arabic fonts (Amiri, Scheherazade New), and optional page image attachments.
 - **Multi-Format Ingestion**: Supports single/multi-page images (PNG, JPG, WEBP) and PDF files.
 - **Demo Mode**: Built-in sample Lisan al Dawat document for quick testing without requiring an API key.
+- **Awraq Booklet Converter** (`/awraq`): Splits a long PDF (e.g. a 100+ page sermon) into print-ready RTL saddle-stitch booklet "sets". Each set is 2-up imposed, front-and-back, in the correct right-to-left page order — download each set and print/fold/staple directly. See [`backend/awraq_engine.py`](backend/awraq_engine.py).
 
 ## Project Structure
 
