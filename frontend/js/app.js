@@ -7,6 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const ruleManager = new RuleManager('rules-grid', 'preset-select');
     const editor = new TextEditor('input-editor', 'output-editor', 'font-select', 'replacement-stats');
     const PUNCTUATION_SET = new Set(['،', '؛', '.', ':', '!', '؟', '"', '(', ')', '[', ']', '•']);
+    let lastUploadedPdfFile = null;
 
     // Register rule change callback
     window.onRuleChanged = () => {
@@ -156,6 +157,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (clipboardText) {
                         editor.setOutputText(clipboardText);
                         performLiveConversion();
+                        setSearchablePdfButtonVisible(null);
                         updateStatus("Text pasted from clipboard successfully!", false);
                     } else {
                         alert("Clipboard is empty! No text found.");
@@ -189,6 +191,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 editor.setOutputText(flipped.join('\n'));
                 updateStatus("Word flow flipped per line successfully!", false);
             });
+        }
+
+        const btnClearInput = document.getElementById('btn-clear-input');
+        if (btnClearInput) {
+            btnClearInput.addEventListener('click', () => setSearchablePdfButtonVisible(null));
         }
 
         const btnReverseLines = document.getElementById('btn-reverse-lines');
@@ -359,9 +366,18 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 250);
     }
 
+    function setSearchablePdfButtonVisible(file) {
+        const btn = document.getElementById('btn-export-searchable-pdf');
+        if (!btn) return;
+        const isPdf = !!file && file.name.toLowerCase().endsWith('.pdf');
+        lastUploadedPdfFile = isPdf ? file : null;
+        btn.classList.toggle('hidden', !isPdf);
+    }
+
     async function uploadAndConvertFile(file) {
         updateStatus(`Uploading & extracting ${file.name}...`, true);
         showPreloader("Extracting & Converting Document...", "Applying Lisan al-Dawat rules and preserving original layout");
+        setSearchablePdfButtonVisible(file);
 
         try {
             const presetSelect = document.getElementById('preset-select');
@@ -406,6 +422,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function setupActions() {
         const btnLoadSample = document.getElementById('btn-load-sample');
         const btnExportDocx = document.getElementById('btn-export-docx');
+        const btnExportSearchablePdf = document.getElementById('btn-export-searchable-pdf');
 
         if (btnLoadSample) {
             btnLoadSample.addEventListener('click', () => loadSampleText());
@@ -413,6 +430,62 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (btnExportDocx) {
             btnExportDocx.addEventListener('click', () => exportToDocx());
+        }
+
+        if (btnExportSearchablePdf) {
+            btnExportSearchablePdf.addEventListener('click', () => exportSearchablePdf());
+        }
+    }
+
+    async function exportSearchablePdf() {
+        if (!lastUploadedPdfFile) {
+            alert("Upload the original scanned PDF first, then export it as a searchable PDF.");
+            return;
+        }
+
+        const presetSelect = document.getElementById('preset-select');
+        const preset = presetSelect ? presetSelect.value : 'alkanz_normal';
+        const customRules = JSON.stringify(ruleManager.getRules());
+
+        updateStatus("Burning searchable text layer into the original PDF...", true);
+        showPreloader("Building Searchable PDF...", "OCR-ing scanned pages and embedding the converted text layer");
+
+        try {
+            const formData = new FormData();
+            formData.append('file', lastUploadedPdfFile);
+            formData.append('preset', preset);
+            formData.append('custom_rules_json', customRules);
+
+            const response = await fetch('/api/export-searchable-pdf', {
+                method: 'POST',
+                body: formData
+            });
+
+            if (!response.ok) {
+                let detail = "Failed to create searchable PDF";
+                try {
+                    const errData = await response.json();
+                    detail = errData.detail || detail;
+                } catch (e) { /* ignore parse error */ }
+                throw new Error(detail);
+            }
+
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `LSD_Searchable_${Date.now()}.pdf`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+            updateStatus("Searchable PDF generated successfully!", false);
+        } catch (err) {
+            console.error("Searchable PDF export error:", err);
+            alert("Error exporting searchable PDF: " + err.message);
+        } finally {
+            hidePreloader();
+            updateStatus("Ready for instant conversion", false);
         }
     }
 
@@ -424,6 +497,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (data.success) {
                 editor.setOutputText(data.converted_text || data.original_text);
                 editor.setStats(data.replacements_count || 0);
+                setSearchablePdfButtonVisible(null);
             }
         } catch (e) {
             console.error("Sample load error:", e);

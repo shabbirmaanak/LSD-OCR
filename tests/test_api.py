@@ -5,6 +5,8 @@ Integration tests for LSD Non-AI Alkanz Converter FastAPI endpoints.
 import sys
 import os
 import io
+from unittest.mock import patch
+import fitz
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -67,6 +69,31 @@ def test_export_docx_endpoint():
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     assert len(response.content) > 1000
+
+
+def test_export_searchable_pdf_endpoint():
+    doc = fitz.open()
+    doc.new_page()
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    response = client.post(
+        "/api/export-searchable-pdf",
+        files={"file": ("scan.pdf", io.BytesIO(pdf_bytes), "application/pdf")},
+        data={"preset": "alkanz_normal"}
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert len(response.content) > 100
+
+
+def test_export_searchable_pdf_rejects_non_pdf():
+    response = client.post(
+        "/api/export-searchable-pdf",
+        files={"file": ("notes.txt", io.BytesIO(b"hello"), "text/plain")},
+        data={"preset": "alkanz_normal"}
+    )
+    assert response.status_code == 400
 
 
 def test_fonts_endpoints():

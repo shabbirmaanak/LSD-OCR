@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from backend.converter_engine import convert_text, PRESETS, ALKANZ_NORMAL_RULES
 from backend.docx_generator import generate_lsd_docx
 from backend.doc_parser import extract_text_from_file
+from backend.searchable_pdf import generate_searchable_pdf
 
 app = FastAPI(
     title="Lisan al Dawat Alkanz Unicode Document Converter",
@@ -151,6 +152,55 @@ async def export_docx(req: ExportDocxRequest):
     except Exception as e:
         print(f"Error in /api/export-docx: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to generate docx: {str(e)}")
+
+
+@app.post("/api/export-searchable-pdf")
+async def export_searchable_pdf(
+    file: UploadFile = File(...),
+    preset: str = Form("alkanz_normal"),
+    custom_rules_json: Optional[str] = Form(None)
+):
+    """
+    Burns a converted, invisible LSD text layer into the original scanned
+    PDF so it becomes full-text searchable, without altering the page images.
+    """
+    try:
+        filename = file.filename or "document.pdf"
+        if not filename.lower().endswith('.pdf'):
+            raise HTTPException(status_code=400, detail="Searchable PDF export requires a .pdf file.")
+
+        content = await file.read()
+        if not content:
+            raise HTTPException(status_code=400, detail="Uploaded PDF file is empty.")
+
+        rules_dict = None
+        if custom_rules_json:
+            try:
+                rules_dict = json.loads(custom_rules_json)
+            except Exception:
+                rules_dict = None
+
+        pdf_bytes, words_embedded = await asyncio.to_thread(
+            generate_searchable_pdf, content, preset, rules_dict
+        )
+
+        base_name = os.path.splitext(filename)[0]
+        ascii_filename = "LSD_Searchable_Document.pdf"
+        encoded_filename = quote(f"{base_name}_searchable.pdf")
+
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f"attachment; filename=\"{ascii_filename}\"; filename*=UTF-8''{encoded_filename}",
+                "X-Words-Embedded": str(words_embedded)
+            }
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Error in /api/export-searchable-pdf: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to generate searchable PDF: {str(e)}")
 
 
 @app.get("/api/fonts")
