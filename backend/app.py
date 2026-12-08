@@ -478,8 +478,13 @@ def _download_blob(blob_url: str) -> bytes:
 
 BLOB_READ_WRITE_TOKEN = os.environ.get("BLOB_READ_WRITE_TOKEN", "")
 
+try:
+    from vercel import blob as vercel_blob
+except ImportError:  # pragma: no cover - not installed in local/dev environments
+    vercel_blob = None
 
-def _upload_preview_to_blob(content: bytes, pathname: str) -> Optional[str]:
+
+async def _upload_preview_to_blob(content: bytes, pathname: str) -> Optional[str]:
     """
     Best-effort upload of a generated set PDF to Vercel Blob storage, so the
     frontend can preview it via a real HTTPS URL. Client-side blob:/data:
@@ -487,26 +492,62 @@ def _upload_preview_to_blob(content: bytes, pathname: str) -> Optional[str]:
     mobile Chrome aborts the navigation). Returns the public URL, or None
     if unavailable for any reason -- callers must fall back to the
     (always-present) base64 copy, so a failure here never blocks the
-    conversion itself from succeeding.
+    conversion itself from succeeding. These previews are temporary: see
+    _cleanup_old_previews.
     """
-    if not BLOB_READ_WRITE_TOKEN:
+    if not vercel_blob or not BLOB_READ_WRITE_TOKEN:
         return None
     try:
-        resp = requests.put(
-            f"https://blob.vercel-storage.com/{pathname}",
-            data=content,
-            headers={
-                "authorization": f"Bearer {BLOB_READ_WRITE_TOKEN}",
-                "x-content-type": "application/pdf",
-                "x-api-version": "7",
-            },
-            timeout=60,
+        result = await vercel_blob.put_blob(
+            pathname, content, access="public", add_random_suffix=True, content_type="application/pdf",
         )
-        resp.raise_for_status()
-        return resp.json().get("url")
+        return result.url
     except Exception as e:
         print(f"Awraq: preview upload to Blob failed (falling back to inline PDF): {e}")
         return None
+
+
+async def _delete_blob_safe(target) -> None:
+    """Best-effort blob delete; never raises -- a stray blob just gets swept later."""
+    if not vercel_blob or not BLOB_READ_WRITE_TOKEN or not target:
+        return
+    try:
+        await vercel_blob.delete_blob(target)
+    except Exception as e:
+        print(f"Awraq: blob delete failed (will be swept later): {e}")
+
+
+async def _cleanup_old_previews(max_age_hours: float = 1.0) -> int:
+    """
+    Deletes generated set-preview PDFs older than max_age_hours. Run
+    opportunistically on every conversion (so previews stay short-lived
+    during real use) and once a day via a Vercel Cron as a backstop for
+    quiet periods with no traffic. Returns the number deleted.
+    """
+    if not vercel_blob or not BLOB_READ_WRITE_TOKEN:
+        return 0
+    from datetime import datetime, timedelta, timezone
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
+    stale = []
+    try:
+        async for item in vercel_blob.query_blobs(prefix="awraq-previews/"):
+            uploaded_at = item.uploaded_at
+            if uploaded_at.tzinfo is None:
+                uploaded_at = uploaded_at.replace(tzinfo=timezone.utc)
+            if uploaded_at < cutoff:
+                stale.append(item.pathname)
+        if stale:
+            await vercel_blob.delete_blob(stale)
+    except Exception as e:
+        print(f"Awraq: preview cleanup sweep failed: {e}")
+    return len(stale)
+
+
+@app.get("/api/awraq/cleanup")
+async def awraq_cleanup():
+    """Deletes stale set-preview PDFs. Called by a daily Vercel Cron as a backstop."""
+    deleted = await _cleanup_old_previews()
+    return JSONResponse(content={"success": True, "deleted": deleted})
 
 
 @app.post("/api/awraq/convert")
@@ -544,29 +585,39 @@ async def awraq_convert(payload: AwraqConvertRequest):
                 detail=f"pages_per_set must be a multiple of 4 between {MIN_PAGES_PER_SET} and {MAX_PAGES_PER_SET}."
             )
 
-        result = await asyncio.to_thread(
-            generate_awraq_sets,
-            content,
-            final_size=final_size,
-            pages_per_set=pages_per_set,
-            margin_mm=margin_mm,
-            gutter_mm=gutter_mm,
-            split_sides=split_sides,
+        # The original upload has been read into memory now and is never
+        # needed again -- delete it from Blob storage right away so nothing
+        # a user uploads is left sitting in storage. Runs alongside the
+        # (potentially slow) PDF processing, and alongside an opportunistic
+        # sweep of this run's own old leftover previews, so neither adds
+        # extra latency to the request.
+        result, _, _ = await asyncio.gather(
+            asyncio.to_thread(
+                generate_awraq_sets,
+                content,
+                final_size=final_size,
+                pages_per_set=pages_per_set,
+                margin_mm=margin_mm,
+                gutter_mm=gutter_mm,
+                split_sides=split_sides,
+            ),
+            _delete_blob_safe(payload.blob_url),
+            _cleanup_old_previews(),
         )
 
         run_id = uuid.uuid4().hex
         upload_jobs = []  # list of (kind, set_index, coroutine)
         for s in result["sets"]:
             padded = f"{s['set_index']:02d}"
-            upload_jobs.append(("combined", s["set_index"], asyncio.to_thread(
-                _upload_preview_to_blob, s["combined_pdf"], f"awraq-previews/{run_id}/Set_{padded}.pdf"
+            upload_jobs.append(("combined", s["set_index"], _upload_preview_to_blob(
+                s["combined_pdf"], f"awraq-previews/{run_id}/Set_{padded}.pdf"
             )))
             if s.get("fronts_pdf") is not None:
-                upload_jobs.append(("fronts", s["set_index"], asyncio.to_thread(
-                    _upload_preview_to_blob, s["fronts_pdf"], f"awraq-previews/{run_id}/Set_{padded}_FRONTS.pdf"
+                upload_jobs.append(("fronts", s["set_index"], _upload_preview_to_blob(
+                    s["fronts_pdf"], f"awraq-previews/{run_id}/Set_{padded}_FRONTS.pdf"
                 )))
-                upload_jobs.append(("backs", s["set_index"], asyncio.to_thread(
-                    _upload_preview_to_blob, s["backs_pdf"], f"awraq-previews/{run_id}/Set_{padded}_BACKS.pdf"
+                upload_jobs.append(("backs", s["set_index"], _upload_preview_to_blob(
+                    s["backs_pdf"], f"awraq-previews/{run_id}/Set_{padded}_BACKS.pdf"
                 )))
 
         upload_results = await asyncio.gather(*(job[2] for job in upload_jobs))

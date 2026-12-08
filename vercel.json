@@ -47,5 +47,11 @@
       "src": "/(.*)",
       "dest": "/frontend/index.html"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/awraq/cleanup",
+      "schedule": "0 3 * * *"
+    }
   ]
 }
