@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from backend.converter_engine import convert_text, PRESETS, ALKANZ_NORMAL_RULES
 from backend.docx_generator import generate_lsd_docx, generate_lsd_docx_structured
 from backend.doc_parser import extract_text_from_file, extract_structured_pdf
+from backend.awraq_engine import generate_awraq_sets, MIN_PAGES_PER_SET, MAX_PAGES_PER_SET
 from backend import db
 
 app = FastAPI(
@@ -457,6 +458,79 @@ async def get_sample():
     })
 
 
+@app.post("/api/awraq/convert")
+async def awraq_convert(
+    file: UploadFile = File(...),
+    final_size: str = Form("A5"),
+    pages_per_set: int = Form(16),
+    margin_mm: float = Form(6.0),
+    gutter_mm: float = Form(8.0),
+    split_sides: bool = Form(False),
+):
+    """
+    Converts an uploaded PDF (e.g. a long sermon) into RTL saddle-stitch
+    booklet "sets" ready to print front-and-back, fold, and staple.
+    """
+    try:
+        if not file.filename or not file.filename.lower().endswith(".pdf"):
+            raise HTTPException(status_code=400, detail="Please upload a PDF file.")
+
+        content = await file.read()
+        if not content:
+            raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
+        if pages_per_set % 4 != 0 or not (MIN_PAGES_PER_SET <= pages_per_set <= MAX_PAGES_PER_SET):
+            raise HTTPException(
+                status_code=400,
+                detail=f"pages_per_set must be a multiple of 4 between {MIN_PAGES_PER_SET} and {MAX_PAGES_PER_SET}."
+            )
+
+        result = await asyncio.to_thread(
+            generate_awraq_sets,
+            content,
+            final_size=final_size,
+            pages_per_set=pages_per_set,
+            margin_mm=margin_mm,
+            gutter_mm=gutter_mm,
+            split_sides=split_sides,
+        )
+
+        sets_json = []
+        for s in result["sets"]:
+            entry = {
+                "set_index": s["set_index"],
+                "page_start": s["page_start"],
+                "page_end": s["page_end"],
+                "real_page_count": s["real_page_count"],
+                "blank_pages_added": s["blank_pages_added"],
+                "sheet_count": s["sheet_count"],
+                "total_set_pages": s["total_set_pages"],
+                "combined_pdf_base64": base64.b64encode(s["combined_pdf"]).decode("ascii"),
+            }
+            if s.get("fronts_pdf") is not None:
+                entry["fronts_pdf_base64"] = base64.b64encode(s["fronts_pdf"]).decode("ascii")
+                entry["backs_pdf_base64"] = base64.b64encode(s["backs_pdf"]).decode("ascii")
+            sets_json.append(entry)
+
+        return JSONResponse(content={
+            "success": True,
+            "filename": file.filename,
+            "total_source_pages": result["total_source_pages"],
+            "final_size": result["final_size"],
+            "sheet_size": result["sheet_size"],
+            "pages_per_set": result["pages_per_set"],
+            "num_sets": result["num_sets"],
+            "sets": sets_json,
+        })
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        print(f"Error in /api/awraq/convert: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to generate Awraq sets: {str(e)}")
+
+
 # Serve static frontend files
 frontend_dir = os.path.join(os.path.dirname(__file__), "..", "frontend")
 if os.path.exists(frontend_dir):
@@ -485,3 +559,11 @@ async def read_converter():
     if os.path.exists(converter_file):
         return FileResponse(converter_file)
     return {"message": "Converter page not found."}
+
+
+@app.get("/awraq")
+async def read_awraq():
+    awraq_file = os.path.join(frontend_dir, "awraq.html")
+    if os.path.exists(awraq_file):
+        return FileResponse(awraq_file)
+    return {"message": "Awraq converter page not found."}
