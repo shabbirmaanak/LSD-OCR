@@ -587,11 +587,13 @@ async def awraq_convert(payload: AwraqConvertRequest):
 
         # The original upload has been read into memory now and is never
         # needed again -- delete it from Blob storage right away so nothing
-        # a user uploads is left sitting in storage. Runs alongside the
-        # (potentially slow) PDF processing, and alongside an opportunistic
-        # sweep of this run's own old leftover previews, so neither adds
-        # extra latency to the request.
-        result, _, _ = await asyncio.gather(
+        # a user uploads is left sitting in storage. This runs alongside the
+        # (potentially slow) PDF processing so it adds no extra latency.
+        # (The preview sweep is NOT run here: listing a whole prefix can be
+        # slow as the store grows, and this request's response shouldn't
+        # wait on it -- the frontend kicks off /api/awraq/cleanup separately
+        # once results are shown, and the daily Cron is the backstop.)
+        result, _ = await asyncio.gather(
             asyncio.to_thread(
                 generate_awraq_sets,
                 content,
@@ -602,7 +604,6 @@ async def awraq_convert(payload: AwraqConvertRequest):
                 split_sides=split_sides,
             ),
             _delete_blob_safe(payload.blob_url),
-            _cleanup_old_previews(),
         )
 
         run_id = uuid.uuid4().hex

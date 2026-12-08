@@ -344,6 +344,11 @@
             }
 
             renderResults(data);
+
+            // Opportunistically sweep old preview files out of Blob storage.
+            // Fired off after results are already shown, not awaited, so a
+            // slow or failed sweep never affects this conversion.
+            fetch('/api/awraq/cleanup', { keepalive: true }).catch(() => {});
         } catch (err) {
             showError(err.message || String(err));
         } finally {
