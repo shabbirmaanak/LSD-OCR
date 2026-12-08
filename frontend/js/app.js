@@ -9,6 +9,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const PUNCTUATION_SET = new Set(['،', '؛', '.', ':', '!', '؟', '"', '(', ')', '[', ']', '•']);
     let lastUploadedPdfFile = null;
 
+    // Exposed so other modules loaded on this page (e.g. batchMode.js) can
+    // reuse the same preset/custom-rule state instead of duplicating it.
+    window.appRuleManager = ruleManager;
+
     // Register rule change callback
     window.onRuleChanged = () => {
         performLiveConversion();

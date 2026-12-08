@@ -30,9 +30,17 @@
             </div>
 
             <div class="flex items-center gap-2">
+                <a href="/static/mobile.html" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-[#0f4c81] border border-[#d6cbba] px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
+                    <i class="fa-solid fa-camera text-[#0f4c81]"></i>
+                    <span class="hidden sm:inline">Mobile Capture</span>
+                </a>
+                <button id="btn-open-batch" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-[#854d0e] border border-[#d6cbba] px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
+                    <i class="fa-solid fa-folder-open text-amber-700"></i>
+                    <span class="hidden sm:inline">Batch / Folder Mode</span>
+                </button>
                 <button id="btn-load-sample" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-[#854d0e] border border-[#d6cbba] px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
                     <i class="fa-solid fa-file-lines text-amber-700"></i>
-                    <span>Load Sample Text</span>
+                    <span class="hidden sm:inline">Load Sample Text</span>
                 </button>
             </div>
         </div>
@@ -229,9 +237,68 @@
         </div>
     </div>
 
+    <!-- Batch / Folder Mode Modal -->
+    <div id="batch-modal" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white border border-stone-200/80 rounded-3xl p-5 sm:p-6 max-w-2xl w-full max-h-[90vh] shadow-2xl flex flex-col gap-4">
+            <div class="flex items-center justify-between">
+                <h2 class="font-bold text-[#0f4c81] text-base flex items-center gap-2">
+                    <i class="fa-solid fa-folder-open text-amber-700"></i>
+                    <span>Batch / Folder Mode</span>
+                </h2>
+                <button id="btn-close-batch" class="text-slate-400 hover:text-slate-700 transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-500 -mt-2">Drop a stack of scans or multi-page PDFs (or pick a whole folder) to convert and download as one archive.</p>
+
+            <div id="batch-drop-zone" class="border-2 border-dashed border-[#d6cbba] rounded-2xl p-6 flex flex-col items-center justify-center gap-2 text-center bg-[#fbf9f5] cursor-pointer transition hover:border-[#0f4c81]">
+                <i class="fa-solid fa-cloud-arrow-up text-3xl text-[#0f4c81]"></i>
+                <p class="text-sm font-semibold text-slate-700">Drag & drop files here, or choose below</p>
+                <div class="flex items-center gap-2 mt-1 flex-wrap justify-center">
+                    <button id="btn-batch-choose-files" type="button" class="bg-[#0f4c81] hover:bg-[#0c3c66] text-white font-semibold px-3 py-1.5 rounded-xl text-xs shadow-sm transition">
+                        <i class="fa-solid fa-file-arrow-up"></i> Choose Files
+                    </button>
+                    <button id="btn-batch-choose-folder" type="button" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-[#854d0e] border border-[#d6cbba] font-semibold px-3 py-1.5 rounded-xl text-xs shadow-sm transition">
+                        <i class="fa-solid fa-folder"></i> Choose Folder
+                    </button>
+                </div>
+                <input type="file" id="batch-file-input" multiple accept=".docx,.txt,.pdf,.png,.jpg,.jpeg,.webp,.bmp,.tiff" class="hidden">
+                <input type="file" id="batch-folder-input" multiple webkitdirectory class="hidden">
+            </div>
+
+            <div class="flex items-center justify-between gap-3 flex-wrap text-xs">
+                <label class="flex items-center gap-1.5 font-semibold text-slate-700">
+                    <input type="checkbox" id="batch-export-docx" checked class="accent-emerald-700">
+                    <span>Export Word (.docx)</span>
+                </label>
+                <label class="flex items-center gap-1.5 font-semibold text-slate-700">
+                    <input type="checkbox" id="batch-export-searchable-pdf" checked class="accent-rose-800">
+                    <span>Export Searchable PDF (for .pdf inputs)</span>
+                </label>
+            </div>
+
+            <div id="batch-file-list" class="flex-1 min-h-[120px] max-h-64 overflow-y-auto bg-[#fbf9f5] rounded-xl border border-[#e4ded5] p-2 text-xs divide-y divide-[#e6dfd5]">
+                <p class="text-slate-400 text-center py-6">No files queued yet.</p>
+            </div>
+
+            <div class="flex items-center justify-between gap-2">
+                <span id="batch-status-text" class="text-xs text-slate-500 font-medium">0 files queued</span>
+                <div class="flex items-center gap-2">
+                    <button id="btn-batch-clear" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold py-2 px-3 rounded-xl text-xs shadow-sm transition">Clear</button>
+                    <button id="btn-batch-process" class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-2 px-4 rounded-xl text-xs shadow-sm transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-gears"></i>
+                        <span>Process & Download ZIP</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Scripts -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="/static/js/ruleManager.js"></script>
     <script src="/static/js/editor.js"></script>
     <script src="/static/js/app.js"></script>
+    <script src="/static/js/batchMode.js"></script>
 </body>
 </html>
