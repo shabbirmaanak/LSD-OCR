@@ -20,6 +20,49 @@
     let selectedFile = null;
     let lastResultData = null;
 
+    // Results only ever lived in memory, so tapping "back" after opening a
+    // preview (which reloads this page) used to wipe everything -- the
+    // converted sets looked gone even though they were still sitting safely
+    // in storage. We keep a lightweight snapshot (metadata + preview URLs,
+    // never the heavy base64 PDFs -- that could be tens of MB and blow the
+    // storage quota) so a reload can restore the same results instead of
+    // resetting to a blank upload form.
+    const SNAPSHOT_KEY = 'awraq_last_result_v1';
+    const SNAPSHOT_MAX_AGE_MS = 55 * 60 * 1000; // keep in step with the ~1h preview retention
+
+    function saveSnapshot(data) {
+        try {
+            const slim = {
+                filename: data.filename,
+                total_source_pages: data.total_source_pages,
+                final_size: data.final_size,
+                sheet_size: data.sheet_size,
+                pages_per_set: data.pages_per_set,
+                num_sets: data.num_sets,
+                saved_at: Date.now(),
+                sets: data.sets.map((s) => ({
+                    set_index: s.set_index,
+                    page_start: s.page_start,
+                    page_end: s.page_end,
+                    blank_pages_added: s.blank_pages_added,
+                    sheet_count: s.sheet_count,
+                    total_set_pages: s.total_set_pages,
+                    combined_pdf_url: s.combined_pdf_url || null,
+                    fronts_pdf_url: s.fronts_pdf_url || null,
+                    backs_pdf_url: s.backs_pdf_url || null,
+                    has_split: !!(s.fronts_pdf_url || s.fronts_pdf_base64),
+                })),
+            };
+            sessionStorage.setItem(SNAPSHOT_KEY, JSON.stringify(slim));
+        } catch (e) {
+            // sessionStorage unavailable/full -- restoring is a nicety, not required
+        }
+    }
+
+    function clearSnapshot() {
+        try { sessionStorage.removeItem(SNAPSHOT_KEY); } catch (e) { /* ignore */ }
+    }
+
     function showError(msg) {
         errorEl.textContent = msg;
         errorEl.classList.remove('hidden');
@@ -86,8 +129,28 @@
         setTimeout(() => URL.revokeObjectURL(url), 5000);
     }
 
-    function downloadBase64Pdf(b64, filename) {
-        downloadBlob(b64ToBlob(b64, 'application/pdf'), filename);
+    function downloadFile(b64, previewUrl, filename) {
+        if (b64) {
+            downloadBlob(b64ToBlob(b64, 'application/pdf'), filename);
+            return;
+        }
+        if (!previewUrl) {
+            showError('This file is no longer available in this view. Please upload and convert again.');
+            return;
+        }
+        // Restored view: no base64 in memory. Navigate to the Blob URL's
+        // "force download" variant and let the browser handle it directly --
+        // a fetch() read here would be cross-origin (Blob storage is a
+        // different domain) and could be blocked by CORS, where a plain
+        // navigation (same mechanism the preview button already relies on)
+        // is not.
+        const sep = previewUrl.includes('?') ? '&' : '?';
+        const a = document.createElement('a');
+        a.href = previewUrl + sep + 'download=1';
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
     }
 
     function openPreview(b64, previewUrl) {
@@ -127,7 +190,7 @@
         dlBtn.title = `Download ${label}`;
         dlBtn.className = 'px-2 py-1.5 hover:bg-black/5 text-slate-600 border-l border-[#d6cbba] flex items-center gap-1 text-[11px] font-semibold';
         dlBtn.innerHTML = `<i class="fa-solid fa-download"></i><span>${label}</span>`;
-        dlBtn.addEventListener('click', () => downloadBase64Pdf(b64, filename));
+        dlBtn.addEventListener('click', () => downloadFile(b64, previewUrl, filename));
         wrap.appendChild(dlBtn);
 
         return wrap;
@@ -165,15 +228,32 @@
             const padTotal = String(totalSets).padStart(2, '0');
             const zip = new JSZip();
 
-            checked.forEach((cb) => {
+            // Restored (reload-recovered) results have no base64 in memory --
+            // fetch those bytes from their still-live Blob preview URL instead.
+            async function addToZip(name, b64, url) {
+                if (b64) {
+                    zip.file(name, b64, { base64: true });
+                    return;
+                }
+                if (!url) return; // expired / never had a server copy -- skip silently, zip still has the rest
+                const resp = await fetch(url);
+                if (!resp.ok) return;
+                zip.file(name, await resp.arrayBuffer());
+            }
+
+            await Promise.all(checked.map(async (cb) => {
                 const s = lastResultData.sets[Number(cb.dataset.setArrayIndex)];
                 const padNum = String(s.set_index).padStart(2, '0');
-                zip.file(`Awraq_${base}_Set_${padNum}_of_${padTotal}.pdf`, s.combined_pdf_base64, { base64: true });
-                if (s.fronts_pdf_base64) {
-                    zip.file(`Awraq_${base}_Set_${padNum}_of_${padTotal}_FRONTS.pdf`, s.fronts_pdf_base64, { base64: true });
-                    zip.file(`Awraq_${base}_Set_${padNum}_of_${padTotal}_BACKS.pdf`, s.backs_pdf_base64, { base64: true });
+                await addToZip(`Awraq_${base}_Set_${padNum}_of_${padTotal}.pdf`, s.combined_pdf_base64, s.combined_pdf_url);
+                if (s.fronts_pdf_base64 || s.has_split) {
+                    await addToZip(`Awraq_${base}_Set_${padNum}_of_${padTotal}_FRONTS.pdf`, s.fronts_pdf_base64, s.fronts_pdf_url);
+                    await addToZip(`Awraq_${base}_Set_${padNum}_of_${padTotal}_BACKS.pdf`, s.backs_pdf_base64, s.backs_pdf_url);
                 }
-            });
+            }));
+
+            if (Object.keys(zip.files).length === 0) {
+                throw new Error('Could not fetch any of the selected files for this view. Try downloading them individually instead, or convert again.');
+            }
 
             const zipBlob = await zip.generateAsync({ type: 'blob' });
             downloadBlob(zipBlob, `Awraq_${base}_sets.zip`);
@@ -185,18 +265,37 @@
         }
     });
 
-    function renderResults(data) {
+    function renderResults(data, opts) {
+        const restored = !!(opts && opts.restored);
         lastResultData = data;
         const base = baseName(data.filename);
         const totalSets = data.num_sets;
 
+        const restoredNotice = restored ? `
+            <div class="flex items-center justify-between gap-3 flex-wrap mb-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl px-3 py-2 text-xs">
+                <span><i class="fa-solid fa-clock-rotate-left mr-1"></i>Showing your last converted sets (links like these stay usable for about an hour).</span>
+                <button type="button" id="awraq-start-new" class="shrink-0 bg-white hover:bg-amber-100 border border-amber-300 text-amber-800 font-semibold px-2.5 py-1 rounded-lg">Start a new conversion</button>
+            </div>` : '';
+
         summaryEl.innerHTML = `
+            ${restoredNotice}
             <div class="flex flex-wrap gap-4 text-xs sm:text-sm">
                 <span><b>${data.total_source_pages}</b> source pages</span>
                 <span><b>${totalSets}</b> sets generated</span>
                 <span>Final page: <b>${data.final_size}</b> &middot; Printed on <b>${data.sheet_size}</b> sheets</span>
                 <span><b>${data.pages_per_set}</b> pages per set (nominal)</span>
             </div>`;
+
+        if (restored) {
+            document.getElementById('awraq-start-new').addEventListener('click', () => {
+                clearSnapshot();
+                lastResultData = null;
+                resultsSection.classList.add('hidden');
+                summaryEl.innerHTML = '';
+                setsTbody.innerHTML = '';
+                clearError();
+            });
+        }
 
         setsTbody.innerHTML = '';
 
@@ -248,7 +347,7 @@
                 'border-emerald-700 bg-emerald-50 text-emerald-800'
             ));
 
-            if (s.fronts_pdf_base64) {
+            if (s.fronts_pdf_base64 || s.has_split) {
                 filesWrap.appendChild(fileButtonGroup(
                     'Fronts', s.fronts_pdf_base64,
                     `Awraq_${base}_Set_${padNum}_of_${padTotal}_FRONTS.pdf`,
@@ -344,6 +443,7 @@
             }
 
             renderResults(data);
+            saveSnapshot(data);
 
             // Opportunistically sweep old preview files out of Blob storage.
             // Fired off after results are already shown, not awaited, so a
@@ -356,4 +456,29 @@
             convertBtn.innerHTML = originalLabel;
         }
     });
+
+    // Restore the previous results on load, e.g. after the browser "back"
+    // button brings the user back here from a preview tab/page.
+    (function restoreSnapshotOnLoad() {
+        let raw;
+        try {
+            raw = sessionStorage.getItem(SNAPSHOT_KEY);
+        } catch (e) {
+            return;
+        }
+        if (!raw) return;
+        let slim;
+        try {
+            slim = JSON.parse(raw);
+        } catch (e) {
+            clearSnapshot();
+            return;
+        }
+        if (!slim || !Array.isArray(slim.sets) || slim.sets.length === 0 ||
+            Date.now() - (slim.saved_at || 0) > SNAPSHOT_MAX_AGE_MS) {
+            clearSnapshot();
+            return;
+        }
+        renderResults(slim, { restored: true });
+    })();
 })();
