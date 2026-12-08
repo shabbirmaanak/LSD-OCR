@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <title>Mobile Capture - Lisan al-Dawat Converter</title>
+    <link rel="icon" type="image/png" href="/static/img/logo.png">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        /* This page is an English capture utility, not an LSD text editor, so it opts out of the app-wide RTL default. */
+        html, body { direction: ltr; text-align: left; }
+        #crop-stage { touch-action: none; }
+        .crop-handle {
+            width: 26px; height: 26px; border-radius: 9999px;
+            background: #0f4c81; border: 3px solid white;
+            box-shadow: 0 1px 4px rgba(0,0,0,.4);
+            position: absolute; transform: translate(-50%, -50%);
+            touch-action: none; cursor: grab;
+        }
+        .crop-rect-box {
+            position: absolute; border: 2px dashed #10b981;
+            background: rgba(16, 185, 129, 0.12);
+        }
+    </style>
+</head>
+<body class="bg-[#f7f4ee] text-slate-800 min-h-screen flex flex-col antialiased">
+
+    <header class="bg-white/90 backdrop-blur-md border-b border-[#e6dfd5] sticky top-0 z-40 px-3 py-2.5 shadow-sm">
+        <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
+            <a href="/" class="text-slate-500 hover:text-[#0f4c81] transition flex items-center gap-1.5 text-xs font-semibold">
+                <i class="fa-solid fa-arrow-left"></i>
+                <span>Converter</span>
+            </a>
+            <h1 class="text-sm font-bold text-[#0f4c81] flex items-center gap-1.5">
+                <i class="fa-solid fa-camera"></i>
+                <span>Mobile Capture</span>
+            </h1>
+            <span id="queue-count-badge" class="bg-[#f3ede3] text-[#854d0e] text-xs font-bold px-2 py-1 rounded-full border border-[#d6cbba]">0 pages</span>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-lg w-full mx-auto p-3 flex flex-col gap-3">
+
+        <!-- Capture Screen -->
+        <section id="screen-capture" class="flex flex-col gap-3">
+            <div class="bg-white border border-[#e4ded5] rounded-2xl p-5 flex flex-col items-center gap-3 shadow-sm text-center">
+                <i class="fa-solid fa-book-open text-4xl text-[#0f4c81]"></i>
+                <p class="text-sm text-slate-600">Snap a photo of the manuscript page. It's auto-cropped &amp; straightened, then queued for OCR &mdash; no scanner needed.</p>
+                <button id="btn-capture" class="w-full bg-[#0f4c81] hover:bg-[#0c3c66] text-white font-bold py-3.5 rounded-2xl text-sm shadow-sm transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-camera text-lg"></i>
+                    <span>Capture Page</span>
+                </button>
+                <input type="file" id="camera-input" accept="image/*" capture="environment" class="hidden">
+            </div>
+
+            <div id="queue-strip-wrap" class="hidden bg-white border border-[#e4ded5] rounded-2xl p-3 shadow-sm">
+                <h3 class="text-xs font-bold text-[#854d0e] mb-2">Queued Pages</h3>
+                <div id="queue-strip" class="flex gap-2 overflow-x-auto pb-1"></div>
+            </div>
+
+            <div id="compile-panel" class="hidden bg-white border border-[#e4ded5] rounded-2xl p-4 shadow-sm flex flex-col gap-3">
+                <div>
+                    <label class="text-xs font-bold text-[#854d0e] block mb-1">Document Title</label>
+                    <input id="compile-title" type="text" value="Lisan al-Dawat Captured Document" class="w-full bg-[#f7f4ee] border border-[#d8d0c2] rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#0f4c81]">
+                </div>
+                <div>
+                    <label class="text-xs font-bold text-[#854d0e] block mb-1">Keyboard Preset</label>
+                    <select id="compile-preset" class="w-full bg-[#f7f4ee] border border-[#d8d0c2] rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#0f4c81]">
+                        <option value="alkanz_normal" selected>Alkanz Normal Layout</option>
+                        <option value="alkanz_urdu">Alkanz Urdu Layout</option>
+                        <option value="kanzmarjan">Kanzmarjan Layout</option>
+                        <option value="amiri_urdu">Amiri Urdu Layout</option>
+                    </select>
+                </div>
+                <div class="flex items-center gap-4 text-xs font-semibold text-slate-700">
+                    <label class="flex items-center gap-1.5">
+                        <input type="radio" name="compile-format" value="docx" checked class="accent-emerald-700">
+                        <span>Word (.docx)</span>
+                    </label>
+                    <label class="flex items-center gap-1.5">
+                        <input type="radio" name="compile-format" value="searchable_pdf" class="accent-rose-800">
+                        <span>Searchable PDF</span>
+                    </label>
+                </div>
+                <button id="btn-compile" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3 rounded-2xl text-sm shadow-sm transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    <span>Compile Document</span>
+                </button>
+                <p id="compile-status" class="text-xs text-slate-500 text-center"></p>
+            </div>
+        </section>
+
+        <!-- Crop / Deskew Review Screen -->
+        <section id="screen-crop" class="hidden flex flex-col gap-3">
+            <div class="bg-white border border-[#e4ded5] rounded-2xl p-3 shadow-sm">
+                <p id="crop-processing-text" class="text-xs text-slate-500 text-center mb-2">
+                    <i class="fa-solid fa-spinner fa-spin"></i> Auto-straightening &amp; detecting page edges...
+                </p>
+                <div id="crop-stage" class="relative mx-auto select-none" style="touch-action:none;">
+                    <img id="crop-image" class="w-full h-auto rounded-xl block pointer-events-none" draggable="false">
+                    <div id="crop-rect-box" class="crop-rect-box hidden"></div>
+                    <div id="crop-handle-tl" class="crop-handle hidden" data-corner="tl"></div>
+                    <div id="crop-handle-tr" class="crop-handle hidden" data-corner="tr"></div>
+                    <div id="crop-handle-bl" class="crop-handle hidden" data-corner="bl"></div>
+                    <div id="crop-handle-br" class="crop-handle hidden" data-corner="br"></div>
+                </div>
+                <p class="text-[11px] text-slate-400 text-center mt-2">Drag the green box corners to adjust the crop, then confirm.</p>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <button id="btn-retake" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold py-3 rounded-2xl text-xs shadow-sm transition">
+                    <i class="fa-solid fa-rotate-left"></i> Retake
+                </button>
+                <button id="btn-confirm-crop" class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-3 rounded-2xl text-xs shadow-sm transition">
+                    <i class="fa-solid fa-check"></i> Use This Crop
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Hidden working canvases (never displayed) -->
+    <canvas id="work-canvas-full" class="hidden"></canvas>
+    <canvas id="work-canvas-deskewed" class="hidden"></canvas>
+    <canvas id="work-canvas-output" class="hidden"></canvas>
+
+    <script src="/static/js/mobileCapture.js"></script>
+</body>
+</html>

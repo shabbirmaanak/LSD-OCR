@@ -17,6 +17,7 @@ from backend.converter_engine import convert_text, PRESETS, ALKANZ_NORMAL_RULES
 from backend.docx_generator import generate_lsd_docx
 from backend.doc_parser import extract_text_from_file
 from backend.searchable_pdf import generate_searchable_pdf
+from backend.mobile_capture import compile_captured_pages_to_docx, compile_captured_pages_to_searchable_pdf
 
 app = FastAPI(
     title="Lisan al Dawat Alkanz Unicode Document Converter",
@@ -201,6 +202,70 @@ async def export_searchable_pdf(
     except Exception as e:
         print(f"Error in /api/export-searchable-pdf: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to generate searchable PDF: {str(e)}")
+
+
+@app.post("/api/compile-captured-pages")
+async def compile_captured_pages(
+    files: List[UploadFile] = File(...),
+    preset: str = Form("alkanz_normal"),
+    custom_rules_json: Optional[str] = Form(None),
+    export_format: str = Form("docx"),
+    title: str = Form("Lisan al-Dawat Captured Document")
+):
+    """
+    Compiles a queue of phone-camera-captured page images (already
+    auto-cropped/deskewed client-side) into a single multi-page document.
+    """
+    try:
+        if not files:
+            raise HTTPException(status_code=400, detail="No captured pages were provided.")
+
+        rules_dict = None
+        if custom_rules_json:
+            try:
+                rules_dict = json.loads(custom_rules_json)
+            except Exception:
+                rules_dict = None
+
+        images = []
+        for f in files:
+            content = await f.read()
+            if content:
+                images.append((content, f.filename or "page.jpg"))
+
+        if not images:
+            raise HTTPException(status_code=400, detail="All uploaded captured pages were empty.")
+
+        if export_format == "searchable_pdf":
+            pdf_bytes, words_embedded = await asyncio.to_thread(
+                compile_captured_pages_to_searchable_pdf, images, preset, rules_dict
+            )
+            encoded_filename = quote(f"{title}_searchable.pdf")
+            return Response(
+                content=pdf_bytes,
+                media_type="application/pdf",
+                headers={
+                    "Content-Disposition": f"attachment; filename=\"LSD_Captured_Searchable.pdf\"; filename*=UTF-8''{encoded_filename}",
+                    "X-Words-Embedded": str(words_embedded)
+                }
+            )
+
+        docx_bytes = await asyncio.to_thread(
+            compile_captured_pages_to_docx, images, preset, rules_dict, title
+        )
+        encoded_filename = quote(f"{title}.docx")
+        return Response(
+            content=docx_bytes,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={
+                "Content-Disposition": f"attachment; filename=\"LSD_Captured_Document.docx\"; filename*=UTF-8''{encoded_filename}"
+            }
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Error in /api/compile-captured-pages: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to compile captured pages: {str(e)}")
 
 
 @app.get("/api/fonts")
