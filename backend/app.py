@@ -21,6 +21,14 @@ from backend.docx_generator import generate_lsd_docx, generate_lsd_docx_structur
 from backend.doc_parser import extract_text_from_file, extract_structured_pdf
 from backend.awraq_engine import generate_awraq_sets, MIN_PAGES_PER_SET, MAX_PAGES_PER_SET
 from backend import db
+from backend.office_convert import (
+    pdf_to_docx as office_pdf_to_docx,
+    pdf_to_xlsx as office_pdf_to_xlsx,
+    pdf_to_pptx as office_pdf_to_pptx,
+    pdf_to_image as office_pdf_to_image,
+    pdf_to_html as office_pdf_to_html,
+    pdf_to_markdown as office_pdf_to_markdown,
+)
 
 app = FastAPI(
     title="Lisan al Dawat Alkanz Unicode Document Converter",
@@ -666,6 +674,137 @@ async def awraq_convert(payload: AwraqConvertRequest):
         raise HTTPException(status_code=500, detail=f"Failed to generate Awraq sets: {str(e)}")
 
 
+# ---------------------------------------------------------------------------
+# Office Converter: PDF <-> Word / Excel / PowerPoint / JPG / HTML / Markdown
+# ---------------------------------------------------------------------------
+
+OFFICE_CONVERT_TARGETS = {
+    "pdf": ["docx", "xlsx", "pptx", "jpg", "html", "markdown"],
+    "docx": ["pdf"],
+    "xlsx": ["pdf"],
+    "pptx": ["pdf"],
+}
+
+OFFICE_CONVERT_MIME = {
+    "docx": ("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    "xlsx": ("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    "pptx": ("pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+    "jpg": ("jpg", "image/jpeg"),
+    "html": ("html", "text/html"),
+    "markdown": ("md", "text/markdown"),
+    "pdf": ("pdf", "application/pdf"),
+}
+
+# Office -> PDF needs LibreOffice, which can't run in a Vercel serverless
+# function. That one direction is relayed to a small dedicated Render
+# service that has LibreOffice installed; every other conversion below runs
+# right here, same as every other tool on this site.
+OFFICE_CONVERT_RELAY_URL = os.environ.get(
+    "OFFICE_CONVERT_RELAY_URL", "https://pdf-file-converter-lcdocr.onrender.com"
+)
+OFFICE_CONVERT_RELAY_SECRET = os.environ.get("OFFICE_CONVERT_RELAY_SECRET", "")
+
+
+@app.get("/api/office/formats")
+async def office_convert_formats():
+    """Lists which target formats each source file extension can convert to."""
+    return JSONResponse(content={"success": True, "supported": OFFICE_CONVERT_TARGETS})
+
+
+def _office_get_ext(filename: str) -> str:
+    return filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+
+
+def _relay_office_to_pdf(content: bytes, filename: str) -> bytes:
+    """Sends a Word/Excel/PowerPoint file to the Render microservice (which
+    has LibreOffice installed) and returns the resulting PDF bytes."""
+    headers = {}
+    if OFFICE_CONVERT_RELAY_SECRET:
+        headers["X-Convert-Secret"] = OFFICE_CONVERT_RELAY_SECRET
+    resp = requests.post(
+        f"{OFFICE_CONVERT_RELAY_URL}/api/convert",
+        files={"file": (filename, content)},
+        data={"target_format": "pdf"},
+        headers=headers,
+        timeout=90,
+    )
+    resp.raise_for_status()
+    return resp.content
+
+
+@app.post("/api/office/convert")
+async def office_convert(
+    file: UploadFile = File(...),
+    target_format: str = Form(...),
+):
+    """Converts an uploaded file (PDF, or Word/Excel/PowerPoint) to the
+    requested target format and returns it as a downloadable attachment."""
+    filename = file.filename or "upload"
+    source_ext = _office_get_ext(filename)
+    target_format = target_format.lower().strip()
+
+    allowed_targets = OFFICE_CONVERT_TARGETS.get(source_ext, [])
+    if target_format not in allowed_targets:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot convert .{source_ext} to {target_format}. "
+                   f"Supported targets for .{source_ext}: {allowed_targets}",
+        )
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
+    is_zip = False
+    try:
+        if source_ext == "pdf":
+            if target_format == "docx":
+                result_bytes = await asyncio.to_thread(office_pdf_to_docx.convert, content)
+            elif target_format == "xlsx":
+                result_bytes = await asyncio.to_thread(office_pdf_to_xlsx.convert, content)
+            elif target_format == "pptx":
+                result_bytes = await asyncio.to_thread(office_pdf_to_pptx.convert, content)
+            elif target_format == "jpg":
+                result_bytes, is_zip = await asyncio.to_thread(office_pdf_to_image.convert, content)
+            elif target_format == "html":
+                result_bytes = await asyncio.to_thread(office_pdf_to_html.convert, content)
+            elif target_format == "markdown":
+                result_bytes = await asyncio.to_thread(office_pdf_to_markdown.convert, content)
+            else:
+                raise HTTPException(status_code=400, detail="Unsupported PDF target format.")
+        elif source_ext in ("docx", "xlsx", "pptx") and target_format == "pdf":
+            result_bytes = await asyncio.to_thread(_relay_office_to_pdf, content, filename)
+        else:
+            raise HTTPException(status_code=400, detail="Unsupported conversion pair.")
+    except HTTPException:
+        raise
+    except requests.RequestException as e:
+        print(f"Office convert relay error: {e}")
+        raise HTTPException(
+            status_code=502,
+            detail="The PDF conversion helper service is unavailable right now. Please try again shortly.",
+        )
+    except Exception as e:
+        print(f"Office convert error ({source_ext} -> {target_format}): {e}")
+        raise HTTPException(status_code=500, detail=f"Conversion failed: {str(e)}")
+
+    base_name = filename.rsplit(".", 1)[0] if "." in filename else filename
+    out_ext, mime_type = OFFICE_CONVERT_MIME[target_format]
+    if is_zip:
+        out_ext, mime_type = "zip", "application/zip"
+
+    ascii_name = f"converted.{out_ext}"
+    encoded_name = quote(f"{base_name}.{out_ext}")
+
+    return Response(
+        content=result_bytes,
+        media_type=mime_type,
+        headers={
+            "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{encoded_name}"
+        },
+    )
+
+
 # Serve static frontend files
 frontend_dir = os.path.join(os.path.dirname(__file__), "..", "frontend")
 if os.path.exists(frontend_dir):
@@ -710,3 +849,11 @@ async def read_awraq():
     if os.path.exists(awraq_file):
         return FileResponse(awraq_file)
     return {"message": "Awraq converter page not found."}
+
+
+@app.get("/office")
+async def read_office():
+    office_file = os.path.join(frontend_dir, "office.html")
+    if os.path.exists(office_file):
+        return FileResponse(office_file)
+    return {"message": "Office converter page not found."}

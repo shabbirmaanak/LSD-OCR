@@ -12,4 +12,7 @@ freetype-py>=2.4.0
 numpy>=1.24.0
 uharfbuzz>=0.57.0
 fonttools>=4.40.0
+pdf2docx>=0.5.8
+openpyxl>=3.1.0
+python-pptx>=1.0.0
 vercel>=0.1.0

@@ -44,6 +44,10 @@
       "dest": "/frontend/awraq.html"
     },
     {
+      "src": "/office",
+      "dest": "/frontend/office.html"
+    },
+    {
       "src": "/(.*)",
       "dest": "/frontend/index.html"
     }
