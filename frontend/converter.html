@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document Tools - Lisan al-Dawat Converter</title>
+    <title>Document Converter - Lisan al-Dawat Tools</title>
     <!-- Favicon -->
     <link rel="icon" type="image/png" href="/static/img/logo.png">
     <!-- Google Fonts: Amiri, Scheherazade New, Inter -->
@@ -33,9 +33,9 @@
                 </a>
                 <div class="flex flex-col leading-tight">
                     <a href="/" class="text-base sm:text-lg font-bold text-[#1d4d90] tracking-wide hover:underline w-fit">
-                        Lisan al-Dawat Converter
+                        Document Converter
                     </a>
-                    <p class="hidden sm:block text-[11px] text-slate-500">Convert old documents to Word, or type phonetically — free, no login, corrected by the community.</p>
+                    <p class="hidden sm:block text-[11px] text-slate-500">Convert old typed, scanned or handwritten documents to Lisan al-Dawat Word files — free, no login, corrected by the community.</p>
                 </div>
             </div>
 
@@ -54,18 +54,6 @@
 
     <!-- Main Workspace Container -->
     <main class="flex-1 flex flex-col max-w-[1600px] w-full mx-auto p-3 sm:p-5 gap-4">
-
-        <!-- Mode Tab Switcher -->
-        <div class="bg-white border border-[#e7e2d6] rounded-2xl p-1 shadow-sm grid grid-cols-2 sm:inline-flex sm:self-start items-center gap-1 w-full sm:w-auto">
-            <button id="tab-btn-document" class="bg-[#1d4d90] text-white font-semibold px-4 py-2 rounded-xl text-xs transition flex items-center justify-center gap-1.5">
-                <i class="fa-solid fa-file-word"></i>
-                <span>Document Converter</span>
-            </button>
-            <button id="tab-btn-phonetic" class="text-slate-500 hover:text-slate-800 hover:bg-[#f3e4c1]/40 font-semibold px-4 py-2 rounded-xl text-xs transition flex items-center justify-center gap-1.5">
-                <i class="fa-solid fa-keyboard"></i>
-                <span>Type Phonetically</span>
-            </button>
-        </div>
 
         <!-- ===================== DOCUMENT CONVERTER PANEL ===================== -->
         <div id="panel-document" class="flex flex-col gap-4">
@@ -252,50 +240,6 @@
 
         </div>
         <!-- =================== END DOCUMENT CONVERTER PANEL =================== -->
-
-        <!-- ===================== PHONETIC TYPING PANEL ===================== -->
-        <div id="panel-phonetic" class="hidden flex-1 flex flex-col gap-4">
-            <section class="bg-white border border-[#e7e2d6] rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 relative overflow-hidden">
-                <div class="absolute top-0 left-0 right-0 h-[3px]" style="background:linear-gradient(90deg,#d4a53a,#8a6a1e)"></div>
-                <p id="phonetic-info-text" class="text-xs text-slate-600 flex items-center gap-2">
-                    <i class="fa-solid fa-keyboard text-[#8a6a1e]"></i>
-                    <span>Type English phonetically (e.g. "mane kehjo") - works for WhatsApp-style messages too - and see it transliterated into Lisanul Dawat live. Words shown with a dotted underline are unverified best-guesses — click one to correct it and help grow the shared dictionary.</span>
-                </p>
-                <button id="btn-swap-direction" class="bg-[#8a6a1e] hover:bg-[#6e5417] text-white font-semibold px-3 py-2 rounded-xl text-xs shadow-sm transition flex items-center gap-1.5 whitespace-nowrap shrink-0">
-                    <i class="fa-solid fa-right-left"></i>
-                    <span>Swap Direction</span>
-                </button>
-            </section>
-
-            <section class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-4 min-h-[500px]">
-                <div class="bg-white border border-[#e7e2d6] rounded-2xl flex flex-col shadow-sm">
-                    <div class="bg-[#faf7f2] p-3 border-b border-[#e7e2d6] flex items-center justify-between">
-                        <span id="phonetic-input-label" class="font-bold text-sm text-slate-700 flex items-center gap-2"><i class="fa-solid fa-font text-slate-500"></i> English (Phonetic)</span>
-                        <button id="btn-phonetic-clear" class="text-rose-600 hover:bg-rose-100 font-semibold py-1.5 px-2.5 rounded-lg text-xs transition">
-                            <i class="fa-solid fa-trash-can text-xs"></i> Clear
-                        </button>
-                    </div>
-                    <textarea id="phonetic-input" dir="ltr" class="flex-1 p-4 bg-[#fbf9f5] border-0 text-slate-800 text-lg leading-relaxed focus:outline-none resize-y min-h-[400px]" placeholder="Type phonetically, e.g. mane kehjo"></textarea>
-                </div>
-
-                <div class="bg-white border border-[#e7e2d6] rounded-2xl flex flex-col shadow-sm">
-                    <div class="bg-[#faf7f2] p-3 border-b border-[#e7e2d6] flex items-center justify-between">
-                        <span id="phonetic-output-label" class="font-bold text-sm text-[#8a6a1e] flex items-center gap-2"><i class="fa-solid fa-wand-magic-sparkles text-[#8a6a1e]"></i> Lisanul Dawat Output</span>
-                        <div class="flex items-center gap-1">
-                            <button onclick="window.openAddPhoneticWord()" class="text-[#8a6a1e] hover:bg-[#8a6a1e]/10 font-semibold py-1.5 px-2.5 rounded-lg text-xs transition">
-                                <i class="fa-solid fa-plus"></i> Add Word
-                            </button>
-                            <button id="btn-phonetic-copy" class="text-slate-600 hover:bg-[#f3ede3] font-semibold py-1.5 px-2.5 rounded-lg text-xs transition">
-                                <i class="fa-solid fa-copy"></i> Copy
-                            </button>
-                        </div>
-                    </div>
-                    <div id="phonetic-output" dir="rtl" data-placeholder="Your transliteration will appear here..." class="flex-1 p-4 bg-[#fbf9f5] font-al-fatemi text-xl leading-relaxed min-h-[400px] whitespace-pre-wrap"></div>
-                </div>
-            </section>
-        </div>
-        <!-- =================== END PHONETIC TYPING PANEL =================== -->
-
     </main>
 
     <!-- Aesthetic Uploading Preloader Overlay Modal -->
@@ -350,34 +294,6 @@
         </div>
     </div>
 
-    <!-- Add / Correct Phonetic Word Modal -->
-    <div id="phonetic-word-modal" class="hidden fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white border border-stone-200/80 rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl flex flex-col gap-3">
-            <div class="flex items-center justify-between">
-                <h3 class="font-bold text-[#8a6a1e] text-sm flex items-center gap-2">
-                    <i class="fa-solid fa-plus"></i>
-                    <span>Add / Correct Word</span>
-                </h3>
-                <button id="btn-close-phonetic-modal" class="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 hover:bg-stone-100 transition">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-            <p class="text-xs text-slate-500">Submitted entries are reviewed before they're added to the shared dictionary.</p>
-
-            <label class="text-xs font-bold text-slate-700">English word (phonetic)</label>
-            <input id="phonetic-word-english" dir="ltr" type="text" class="w-full border border-stone-200 rounded-xl p-2 text-sm bg-stone-50 focus:outline-none focus:border-[#1d4d90]" placeholder="e.g. kehjo">
-
-            <label class="text-xs font-bold text-slate-700">Lisanul Dawat spelling</label>
-            <input id="phonetic-word-lsd" dir="rtl" type="text" class="w-full border border-stone-200 rounded-xl p-2 text-lg font-amiri bg-stone-50 focus:outline-none focus:border-[#1d4d90]" placeholder="کھجو">
-
-            <div class="flex items-center justify-end gap-2 pt-1">
-                <button id="btn-cancel-phonetic-word" class="text-xs font-semibold text-slate-500 px-3 py-2 rounded-xl hover:bg-stone-100">Cancel</button>
-                <button id="btn-submit-phonetic-word" class="text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 px-4 py-2 rounded-xl shadow-sm">Submit</button>
-            </div>
-            <p id="phonetic-word-status-msg" class="text-xs hidden"></p>
-        </div>
-    </div>
-
     <!-- Handwriting Training Sample Modal -->
     <div id="handwriting-modal" class="hidden fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="bg-white border border-stone-200/80 rounded-3xl p-5 sm:p-6 max-w-lg w-full shadow-2xl flex flex-col gap-3 max-h-[90vh] overflow-y-auto">
@@ -411,8 +327,6 @@
     <!-- Scripts -->
     <script src="/static/js/ruleManager.js"></script>
     <script src="/static/js/editor.js"></script>
-    <script src="/static/js/transliterate.js"></script>
-    <script src="/static/js/phonetic.js"></script>
     <script src="/static/js/app.js"></script>
 </body>
 </html>

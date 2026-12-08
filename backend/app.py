@@ -561,6 +561,14 @@ async def read_converter():
     return {"message": "Converter page not found."}
 
 
+@app.get("/phonetic")
+async def read_phonetic():
+    phonetic_file = os.path.join(frontend_dir, "phonetic.html")
+    if os.path.exists(phonetic_file):
+        return FileResponse(phonetic_file)
+    return {"message": "Phonetic typing page not found."}
+
+
 @app.get("/awraq")
 async def read_awraq():
     awraq_file = os.path.join(frontend_dir, "awraq.html")

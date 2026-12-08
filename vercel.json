@@ -28,6 +28,14 @@
       "dest": "/frontend/converter.html"
     },
     {
+      "src": "/phonetic",
+      "dest": "/frontend/phonetic.html"
+    },
+    {
+      "src": "/awraq",
+      "dest": "/frontend/awraq.html"
+    },
+    {
       "src": "/(.*)",
       "dest": "/frontend/index.html"
     }
