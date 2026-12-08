@@ -12,9 +12,18 @@
     const errorEl = document.getElementById('awraq-error');
     const resultsSection = document.getElementById('awraq-results');
     const summaryEl = document.getElementById('awraq-summary');
-    const setsListEl = document.getElementById('awraq-sets-list');
+    const setsTbody = document.getElementById('awraq-sets-tbody');
+    const selectAllEl = document.getElementById('awraq-select-all');
+    const selectedCountEl = document.getElementById('awraq-selected-count');
+    const downloadSelectedBtn = document.getElementById('awraq-download-selected');
+    const previewModal = document.getElementById('awraq-preview-modal');
+    const previewTitle = document.getElementById('awraq-preview-title');
+    const previewFrame = document.getElementById('awraq-preview-frame');
+    const previewClose = document.getElementById('awraq-preview-close');
 
     let selectedFile = null;
+    let lastResultData = null;
+    let previewObjectUrl = null;
 
     function showError(msg) {
         errorEl.textContent = msg;
@@ -71,8 +80,7 @@
         return new Blob(byteArrays, { type: mime });
     }
 
-    function downloadBase64Pdf(b64, filename) {
-        const blob = b64ToBlob(b64, 'application/pdf');
+    function downloadBlob(blob, filename) {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -83,11 +91,117 @@
         setTimeout(() => URL.revokeObjectURL(url), 5000);
     }
 
+    function downloadBase64Pdf(b64, filename) {
+        downloadBlob(b64ToBlob(b64, 'application/pdf'), filename);
+    }
+
+    function openPreview(b64, title) {
+        if (previewObjectUrl) {
+            URL.revokeObjectURL(previewObjectUrl);
+            previewObjectUrl = null;
+        }
+        const blob = b64ToBlob(b64, 'application/pdf');
+        previewObjectUrl = URL.createObjectURL(blob);
+        previewTitle.textContent = title;
+        previewFrame.src = previewObjectUrl;
+        previewModal.classList.remove('hidden');
+    }
+
+    function closePreview() {
+        previewModal.classList.add('hidden');
+        previewFrame.src = 'about:blank';
+        if (previewObjectUrl) {
+            URL.revokeObjectURL(previewObjectUrl);
+            previewObjectUrl = null;
+        }
+    }
+
+    previewClose.addEventListener('click', closePreview);
+    previewModal.addEventListener('click', (e) => {
+        if (e.target === previewModal) closePreview();
+    });
+
     function baseName(filename) {
         return (filename || 'document').replace(/\.pdf$/i, '').replace(/[^a-zA-Z0-9_-]+/g, '_');
     }
 
+    function fileButtonGroup(label, b64, filename, extraClass) {
+        const wrap = document.createElement('span');
+        wrap.className = `inline-flex items-center rounded-lg overflow-hidden border ${extraClass || 'border-[#d6cbba] bg-white'}`;
+
+        const eyeBtn = document.createElement('button');
+        eyeBtn.type = 'button';
+        eyeBtn.title = `Preview ${label}`;
+        eyeBtn.className = 'px-2 py-1.5 hover:bg-black/5 text-slate-600';
+        eyeBtn.innerHTML = '<i class="fa-solid fa-eye text-[11px]"></i>';
+        eyeBtn.addEventListener('click', () => openPreview(b64, filename));
+        wrap.appendChild(eyeBtn);
+
+        const dlBtn = document.createElement('button');
+        dlBtn.type = 'button';
+        dlBtn.title = `Download ${label}`;
+        dlBtn.className = 'px-2 py-1.5 hover:bg-black/5 text-slate-600 border-l border-[#d6cbba] flex items-center gap-1 text-[11px] font-semibold';
+        dlBtn.innerHTML = `<i class="fa-solid fa-download"></i><span>${label}</span>`;
+        dlBtn.addEventListener('click', () => downloadBase64Pdf(b64, filename));
+        wrap.appendChild(dlBtn);
+
+        return wrap;
+    }
+
+    function updateSelectionUI() {
+        const checkboxes = Array.from(setsTbody.querySelectorAll('.awraq-set-check'));
+        const checked = checkboxes.filter((c) => c.checked);
+        selectedCountEl.textContent = `${checked.length} selected`;
+        downloadSelectedBtn.disabled = checked.length === 0;
+        selectAllEl.checked = checkboxes.length > 0 && checked.length === checkboxes.length;
+        selectAllEl.indeterminate = checked.length > 0 && checked.length < checkboxes.length;
+    }
+
+    selectAllEl.addEventListener('change', () => {
+        setsTbody.querySelectorAll('.awraq-set-check').forEach((c) => { c.checked = selectAllEl.checked; });
+        updateSelectionUI();
+    });
+
+    downloadSelectedBtn.addEventListener('click', async () => {
+        if (!lastResultData || typeof JSZip === 'undefined') {
+            showError('ZIP support failed to load. Please refresh the page and try again.');
+            return;
+        }
+        const checked = Array.from(setsTbody.querySelectorAll('.awraq-set-check')).filter((c) => c.checked);
+        if (checked.length === 0) return;
+
+        const originalLabel = downloadSelectedBtn.innerHTML;
+        downloadSelectedBtn.disabled = true;
+        downloadSelectedBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Zipping&hellip;</span>';
+
+        try {
+            const base = baseName(lastResultData.filename);
+            const totalSets = lastResultData.num_sets;
+            const padTotal = String(totalSets).padStart(2, '0');
+            const zip = new JSZip();
+
+            checked.forEach((cb) => {
+                const s = lastResultData.sets[Number(cb.dataset.setArrayIndex)];
+                const padNum = String(s.set_index).padStart(2, '0');
+                zip.file(`Awraq_${base}_Set_${padNum}_of_${padTotal}.pdf`, s.combined_pdf_base64, { base64: true });
+                if (s.fronts_pdf_base64) {
+                    zip.file(`Awraq_${base}_Set_${padNum}_of_${padTotal}_FRONTS.pdf`, s.fronts_pdf_base64, { base64: true });
+                    zip.file(`Awraq_${base}_Set_${padNum}_of_${padTotal}_BACKS.pdf`, s.backs_pdf_base64, { base64: true });
+                }
+            });
+
+            const zipBlob = await zip.generateAsync({ type: 'blob' });
+            downloadBlob(zipBlob, `Awraq_${base}_sets.zip`);
+        } catch (err) {
+            showError('Could not build the ZIP file: ' + (err.message || String(err)));
+        } finally {
+            downloadSelectedBtn.innerHTML = originalLabel;
+            updateSelectionUI();
+        }
+    });
+
     function renderResults(data) {
+        lastResultData = data;
         const base = baseName(data.filename);
         const totalSets = data.num_sets;
 
@@ -99,58 +213,72 @@
                 <span><b>${data.pages_per_set}</b> pages per set (nominal)</span>
             </div>`;
 
-        setsListEl.innerHTML = '';
+        setsTbody.innerHTML = '';
 
-        data.sets.forEach((s) => {
-            const row = document.createElement('div');
-            row.className = 'flex flex-wrap items-center justify-between gap-2 bg-[#faf7f2] border border-[#e6dfd5] rounded-xl px-3 py-2.5';
-
+        data.sets.forEach((s, idx) => {
             const padNum = String(s.set_index).padStart(2, '0');
             const padTotal = String(totalSets).padStart(2, '0');
+
+            const row = document.createElement('tr');
+            row.className = idx % 2 === 0 ? 'bg-white' : 'bg-[#faf7f2]/60';
+
+            const checkTd = document.createElement('td');
+            checkTd.className = 'px-3 py-2 align-top';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.className = 'awraq-set-check rounded border-[#d6cbba]';
+            checkbox.dataset.setArrayIndex = String(idx);
+            checkbox.addEventListener('change', updateSelectionUI);
+            checkTd.appendChild(checkbox);
+            row.appendChild(checkTd);
+
+            const setTd = document.createElement('td');
+            setTd.className = 'px-3 py-2 align-top font-bold text-[#1b2430] whitespace-nowrap';
+            setTd.textContent = `Set ${padNum}`;
+            row.appendChild(setTd);
 
             let blankNote = '';
             if (s.blank_pages_added > 0) {
                 blankNote = ` <span class="text-amber-700">(+${s.blank_pages_added} blank)</span>`;
             }
+            const pagesTd = document.createElement('td');
+            pagesTd.className = 'px-3 py-2 align-top text-slate-600 hidden sm:table-cell whitespace-nowrap';
+            pagesTd.innerHTML = `${s.page_start}&ndash;${s.page_end}${blankNote}`;
+            row.appendChild(pagesTd);
 
-            const info = document.createElement('div');
-            info.className = 'text-xs sm:text-sm text-slate-700';
-            info.innerHTML = `<b>Set ${padNum}</b> &middot; Pages ${s.page_start}&ndash;${s.page_end}${blankNote} &middot; ${s.sheet_count} sheet${s.sheet_count > 1 ? 's' : ''} (${s.total_set_pages} pages)`;
+            const sheetsTd = document.createElement('td');
+            sheetsTd.className = 'px-3 py-2 align-top text-slate-600 hidden sm:table-cell whitespace-nowrap';
+            sheetsTd.textContent = `${s.sheet_count} (${s.total_set_pages}p)`;
+            row.appendChild(sheetsTd);
 
-            const btnWrap = document.createElement('div');
-            btnWrap.className = 'flex items-center gap-1.5 flex-wrap';
+            const filesTd = document.createElement('td');
+            filesTd.className = 'px-3 py-2 align-top';
+            const filesWrap = document.createElement('div');
+            filesWrap.className = 'flex items-center gap-1.5 flex-wrap';
 
-            const dlCombined = document.createElement('button');
-            dlCombined.className = 'bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1.5';
-            dlCombined.innerHTML = '<i class="fa-solid fa-download"></i><span>Download</span>';
-            dlCombined.addEventListener('click', () => {
-                downloadBase64Pdf(s.combined_pdf_base64, `Awraq_${base}_Set_${padNum}_of_${padTotal}.pdf`);
-            });
-            btnWrap.appendChild(dlCombined);
+            filesWrap.appendChild(fileButtonGroup(
+                'Combined', s.combined_pdf_base64,
+                `Awraq_${base}_Set_${padNum}_of_${padTotal}.pdf`,
+                'border-emerald-700 bg-emerald-50 text-emerald-800'
+            ));
 
             if (s.fronts_pdf_base64) {
-                const dlFronts = document.createElement('button');
-                dlFronts.className = 'bg-[#f3ede3] hover:bg-[#eae3d7] text-[#854d0e] border border-[#d6cbba] text-xs font-semibold px-3 py-1.5 rounded-lg';
-                dlFronts.textContent = 'Fronts';
-                dlFronts.addEventListener('click', () => {
-                    downloadBase64Pdf(s.fronts_pdf_base64, `Awraq_${base}_Set_${padNum}_of_${padTotal}_FRONTS.pdf`);
-                });
-                btnWrap.appendChild(dlFronts);
-
-                const dlBacks = document.createElement('button');
-                dlBacks.className = 'bg-[#f3ede3] hover:bg-[#eae3d7] text-[#854d0e] border border-[#d6cbba] text-xs font-semibold px-3 py-1.5 rounded-lg';
-                dlBacks.textContent = 'Backs';
-                dlBacks.addEventListener('click', () => {
-                    downloadBase64Pdf(s.backs_pdf_base64, `Awraq_${base}_Set_${padNum}_of_${padTotal}_BACKS.pdf`);
-                });
-                btnWrap.appendChild(dlBacks);
+                filesWrap.appendChild(fileButtonGroup(
+                    'Fronts', s.fronts_pdf_base64,
+                    `Awraq_${base}_Set_${padNum}_of_${padTotal}_FRONTS.pdf`
+                ));
+                filesWrap.appendChild(fileButtonGroup(
+                    'Backs', s.backs_pdf_base64,
+                    `Awraq_${base}_Set_${padNum}_of_${padTotal}_BACKS.pdf`
+                ));
             }
+            filesTd.appendChild(filesWrap);
+            row.appendChild(filesTd);
 
-            row.appendChild(info);
-            row.appendChild(btnWrap);
-            setsListEl.appendChild(row);
+            setsTbody.appendChild(row);
         });
 
+        updateSelectionUI();
         resultsSection.classList.remove('hidden');
     }
 
