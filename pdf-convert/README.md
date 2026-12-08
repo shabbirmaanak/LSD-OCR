@@ -1,5 +1,8 @@
 # Universal File Converter
 
+**Live:** https://pdf-file-converter-lcdocr.onrender.com
+(Render, free tier — separate service from `lsd-ocr-service`, no shared billing or code.)
+
 A standalone document conversion tool. It is fully independent from the main
 LSD OCR application in this repo (`/backend`, `/frontend` at the repo root) —
 separate code, separate server process, separate port. Nothing here is
