@@ -11,6 +11,7 @@ export default async function handler(request, response) {
         return {
           allowedContentTypes: [
             'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'application/pdf',
             'image/png',
             'image/jpeg',
             'image/webp',
