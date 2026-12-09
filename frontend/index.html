@@ -298,6 +298,33 @@
                     </select>
                 </div>
 
+                <!-- Digit Style / Font -->
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="pn-digit-style" class="font-semibold text-slate-600 block mb-1.5">Digit Style</label>
+                        <select id="pn-digit-style" class="w-full bg-[#f7f4ee] border border-[#d8d0c2] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#0f4c81]">
+                            <option value="western" selected>Western (1, 2, 3)</option>
+                            <option value="eastern_arabic">Eastern Arabic-Indic (١, ٢, ٣)</option>
+                            <option value="persian">Persian / Urdu (۱, ۲, ۳)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="pn-font" class="font-semibold text-slate-600 block mb-1.5">Font</label>
+                        <select id="pn-font" class="w-full bg-[#f7f4ee] border border-[#d8d0c2] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#0f4c81]">
+                            <option value="" selected>Default (Latin)</option>
+                            <option value="Amiri">Amiri</option>
+                            <option value="Al Kanz">Al Kanz</option>
+                            <option value="Al Fatemi">Al Fatemi</option>
+                            <option value="Kanz al Marjaan">Kanz al Marjaan</option>
+                            <option value="Kanz al Yaqoot">Kanz al Yaqoot</option>
+                            <option value="Kanz al Lulu">Kanz al Lulu</option>
+                        </select>
+                    </div>
+                </div>
+                <p id="pn-docx-digit-note" class="hidden text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 -mt-2">
+                    Word documents use a live page-count field. Its digit shape follows Word's own "Numeral" display setting, not this file — literal words in your text pattern still use the font/digits you pick here.
+                </p>
+
                 <!-- Placement -->
                 <div class="border border-[#e4ded5] rounded-xl p-3">
                     <h3 class="font-semibold text-slate-600 mb-2">Placement</h3>

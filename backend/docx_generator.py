@@ -210,10 +210,46 @@ def _clear_header_footer_part(part):
     return part.add_paragraph()
 
 
-def _add_field_run(paragraph, field_name: str, font_size_pt: int):
+def _apply_run_font(
+    run,
+    font_name: Optional[str],
+    font_size_pt: int,
+    bidi_lang: Optional[str] = None,
+) -> None:
+    """Sets size on a run and, when given, its ascii/hAnsi/cs typeface (the
+    w:cs face is what makes Arabic script/digit glyphs pick the right font)
+    and complex-script language (what lets Word's own "Numeral" display
+    setting shape digits as Eastern Arabic/Hindi for this run)."""
+    run.font.size = Pt(font_size_pt)
+    if font_name:
+        run.font.name = font_name
+    rPr = run._r.get_or_add_rPr()
+    if font_name:
+        rFonts = rPr.find(qn('w:rFonts'))
+        if rFonts is None:
+            rFonts = create_element('w:rFonts')
+            rPr.append(rFonts)
+        rFonts.set(qn('w:ascii'), font_name)
+        rFonts.set(qn('w:hAnsi'), font_name)
+        rFonts.set(qn('w:cs'), font_name)
+    if bidi_lang:
+        lang_elem = rPr.find(qn('w:lang'))
+        if lang_elem is None:
+            lang_elem = create_element('w:lang')
+            rPr.append(lang_elem)
+        lang_elem.set(qn('w:bidi'), bidi_lang)
+
+
+def _add_field_run(
+    paragraph,
+    field_name: str,
+    font_size_pt: int,
+    font_name: Optional[str] = None,
+    bidi_lang: Optional[str] = None,
+):
     """Appends a live Word field (e.g. PAGE, NUMPAGES) to a paragraph."""
     run = paragraph.add_run()
-    run.font.size = Pt(font_size_pt)
+    _apply_run_font(run, font_name, font_size_pt, bidi_lang)
 
     fld_begin = create_element('w:fldChar')
     fld_begin.set(qn('w:fldCharType'), 'begin')
@@ -226,23 +262,37 @@ def _add_field_run(paragraph, field_name: str, font_size_pt: int):
     run._r.append(instr_text)
 
     sep_run = paragraph.add_run()
-    sep_run.font.size = Pt(font_size_pt)
+    _apply_run_font(sep_run, font_name, font_size_pt, bidi_lang)
     fld_separate = create_element('w:fldChar')
     fld_separate.set(qn('w:fldCharType'), 'separate')
     sep_run._r.append(fld_separate)
 
     cached_run = paragraph.add_run("1")
-    cached_run.font.size = Pt(font_size_pt)
+    _apply_run_font(cached_run, font_name, font_size_pt, bidi_lang)
 
     end_run = paragraph.add_run()
-    end_run.font.size = Pt(font_size_pt)
+    _apply_run_font(end_run, font_name, font_size_pt, bidi_lang)
     fld_end = create_element('w:fldChar')
     fld_end.set(qn('w:fldCharType'), 'end')
     end_run._r.append(fld_end)
 
 
-def _write_page_number_text(paragraph, text_pattern: str, font_size_pt: int, alignment) -> None:
-    """Builds the literal + field runs for a pattern like 'Page *page* of *pages*'."""
+def _write_page_number_text(
+    paragraph,
+    text_pattern: str,
+    font_size_pt: int,
+    alignment,
+    font_name: Optional[str] = None,
+    bidi_lang: Optional[str] = None,
+) -> None:
+    """Builds the literal + field runs for a pattern like 'Page *page* of *pages*'.
+    When `bidi_lang` is set (e.g. 'ar-SA'), every run -- including the live
+    PAGE/NUMPAGES field runs -- is tagged as that complex-script language, so
+    Word's own "Numeral" display setting (Options > Advanced > Show document
+    content > Numeral: Context/Hindi) has a chance to render the field's
+    digits as Eastern Arabic/Urdu. This is a Word *application* setting, not
+    something a file can force outright -- literal text in the pattern is
+    guaranteed to use the selected font/digits regardless."""
     paragraph.alignment = alignment
     parts = _TOKEN_RE.split(text_pattern or "*page*")
     for part in parts:
@@ -250,12 +300,12 @@ def _write_page_number_text(paragraph, text_pattern: str, font_size_pt: int, ali
             continue
         lowered = part.lower()
         if lowered == '*page*':
-            _add_field_run(paragraph, 'PAGE', font_size_pt)
+            _add_field_run(paragraph, 'PAGE', font_size_pt, font_name, bidi_lang)
         elif lowered == '*pages*':
-            _add_field_run(paragraph, 'NUMPAGES', font_size_pt)
+            _add_field_run(paragraph, 'NUMPAGES', font_size_pt, font_name, bidi_lang)
         else:
             run = paragraph.add_run(part)
-            run.font.size = Pt(font_size_pt)
+            _apply_run_font(run, font_name, font_size_pt, bidi_lang)
 
 
 def _set_section_page_numbering(section, start_from: int, number_format: str) -> None:
@@ -285,6 +335,16 @@ def add_page_numbers_to_docx(docx_bytes: bytes, options: Dict[str, Any]) -> byte
         text: str, e.g. "Page *page* of *pages*"
         skip_first_page: bool
         overwrite: bool
+        font_name: str, e.g. "Amiri" (applied to every run, including the
+            field runs, via w:rFonts w:ascii/w:hAnsi/w:cs)
+        digit_style: "western" | "eastern_arabic" | "persian" -- since the
+            page/total count comes from a *live* Word field, the digit shape
+            Word displays for it is Word's own "Numeral" setting
+            (File > Options > Advanced > Show document content), not
+            something this file can force. Choosing a non-Western style here
+            only tags the field's run as that complex-script language, which
+            gives Word's "Context"/"Hindi" Numeral option a chance to shape
+            it; literal words in the text pattern are unaffected either way.
     """
     doc = Document(io.BytesIO(docx_bytes))
 
@@ -305,6 +365,9 @@ def add_page_numbers_to_docx(docx_bytes: bytes, options: Dict[str, Any]) -> byte
     text_pattern = options.get("text") or "*page*"
     skip_first_page = bool(options.get("skip_first_page", False))
     overwrite = bool(options.get("overwrite", True))
+    font_name = (options.get("font_name") or "").strip() or None
+    digit_style = str(options.get("digit_style", "western")).lower()
+    bidi_lang = {"eastern_arabic": "ar-SA", "persian": "ur-PK"}.get(digit_style)
 
     needs_odd_even = odd_placement != even_placement
     if needs_odd_even:
@@ -336,7 +399,9 @@ def add_page_numbers_to_docx(docx_bytes: bytes, options: Dict[str, Any]) -> byte
             else:
                 number_paragraph = number_part.add_paragraph()
 
-            _write_page_number_text(number_paragraph, text_pattern, text_size, alignment)
+            _write_page_number_text(
+                number_paragraph, text_pattern, text_size, alignment, font_name, bidi_lang
+            )
 
     output_stream = io.BytesIO()
     doc.save(output_stream)

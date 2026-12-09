@@ -12,8 +12,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnOk = document.getElementById('pn-btn-ok');
     const fileNameEl = document.getElementById('pn-filename');
     const previewEl = document.getElementById('pn-preview');
+    const docxNoteEl = document.getElementById('pn-docx-digit-note');
+    const digitStyleEl = document.getElementById('pn-digit-style');
 
     const SUPPORTED_EXTENSIONS = ['docx', 'pdf', 'pptx', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'tiff'];
+    const DIGIT_MAPS = {
+        eastern_arabic: '٠١٢٣٤٥٦٧٨٩'.split(''),
+        persian: '۰۱۲۳۴۵۶۷۸۹'.split('')
+    };
     let selectedFile = null;
 
     if (btnOpen && fileInput) {
@@ -35,9 +41,17 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function updateDocxNote() {
+        if (!docxNoteEl || !digitStyleEl) return;
+        const isDocx = selectedFile && selectedFile.name.toLowerCase().endsWith('.docx');
+        const isWesternDigits = digitStyleEl.value === 'western';
+        docxNoteEl.classList.toggle('hidden', !(isDocx && !isWesternDigits));
+    }
+
     function openModal() {
         if (!modal) return;
         modal.classList.remove('hidden');
+        updateDocxNote();
         updatePreview();
     }
 
@@ -53,11 +67,12 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Keep the live preview in sync with every field that affects it
+    // Keep the live preview (and the Word digit-shape note) in sync with
+    // every field that affects them
     if (modal) {
         modal.querySelectorAll('input, select').forEach((el) => {
-            el.addEventListener('input', updatePreview);
-            el.addEventListener('change', updatePreview);
+            el.addEventListener('input', () => { updateDocxNote(); updatePreview(); });
+            el.addEventListener('change', () => { updateDocxNote(); updatePreview(); });
         });
     }
 
@@ -77,20 +92,27 @@ document.addEventListener('DOMContentLoaded', () => {
             even_placement: evenEl ? evenEl.value : 'bottom',
             text: document.getElementById('pn-text').value || '*page*',
             skip_first_page: document.getElementById('pn-skip-first').checked,
-            overwrite: document.getElementById('pn-overwrite').checked
+            overwrite: document.getElementById('pn-overwrite').checked,
+            digit_style: digitStyleEl ? digitStyleEl.value : 'western',
+            font_name: document.getElementById('pn-font').value || ''
         };
     }
 
-    function formatPageNumber(n, fmt) {
+    function formatPageNumber(n, fmt, digitStyle) {
         const safe = Math.max(1, n);
-        return fmt === '01' ? String(safe).padStart(2, '0') : String(safe);
+        let s = fmt === '01' ? String(safe).padStart(2, '0') : String(safe);
+        const map = DIGIT_MAPS[digitStyle];
+        if (map) {
+            s = s.replace(/[0-9]/g, (d) => map[Number(d)]);
+        }
+        return s;
     }
 
     function updatePreview() {
         if (!previewEl) return;
         const opts = getOptions();
-        const pageStr = formatPageNumber(opts.start_from, opts.format);
-        const totalStr = formatPageNumber(opts.start_from, opts.format);
+        const pageStr = formatPageNumber(opts.start_from, opts.format, opts.digit_style);
+        const totalStr = formatPageNumber(opts.start_from, opts.format, opts.digit_style);
         const text = opts.text
             .replace(/\*pages\*/gi, totalStr)
             .replace(/\*page\*/gi, pageStr);

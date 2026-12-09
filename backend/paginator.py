@@ -15,20 +15,59 @@ placement, custom text pattern, skip-first-page, overwrite).
 """
 
 import io
+import os
 import re
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from PIL import Image, ImageDraw, ImageFont
-from pypdf import PdfReader, PdfWriter
 from pptx import Presentation
 from pptx.enum.text import PP_ALIGN
+from pptx.oxml.ns import qn as pptx_qn
 from pptx.util import Pt as PptxPt
+from pypdf import PdfReader, PdfWriter
 from reportlab.lib.units import mm as MM, cm as CM, inch as INCH
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas as rl_canvas
 
 from backend.docx_generator import add_page_numbers_to_docx
 
 _TOKEN_RE = re.compile(r'(\*pages\*|\*page\*)', re.IGNORECASE)
+
+# Bundled Lisan al Dawat / Arabic script fonts (frontend/fonts). These are
+# full Unicode faces, verified to carry both Eastern Arabic-Indic
+# (U+0660-0669) and Persian/Urdu-Indic (U+06F0-06F9) digit glyphs, so a
+# selected font also controls what the digit *style* option actually looks
+# like once stamped.
+FONTS_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend", "fonts")
+FONT_FILES = {
+    "Amiri": "Amiri-Regular.ttf",
+    "Al Kanz": "Al-Kanz.ttf",
+    "Al Fatemi": "Al-Fatemi.ttf",
+    "Kanz al Marjaan": "Kanz-al-Marjaan.ttf",
+    "Kanz al Yaqoot": "Kanz-al-Yaqoot.ttf",
+    "Kanz al Lulu": "Kanz-al-Lulu.ttf",
+}
+
+# Digit scripts: Western (plain ASCII 0-9), Eastern Arabic-Indic (used in most
+# Arabic-speaking countries), and the Persian/Urdu-Indic variant (Iran,
+# Pakistan, Urdu). "1" and "١" are genuinely different glyphs/code points --
+# this table is what actually converts one into the other.
+_DIGIT_TRANSLATIONS = {
+    "eastern_arabic": str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"),
+    "persian": str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"),
+}
+
+
+def resolve_font_path(font_name: Optional[str]) -> Optional[str]:
+    """Maps a dialog font name to a bundled .ttf path, if one exists."""
+    if not font_name:
+        return None
+    filename = FONT_FILES.get(font_name)
+    if not filename:
+        return None
+    path = os.path.join(FONTS_DIR, filename)
+    return path if os.path.exists(path) else None
 
 MEDIA_TYPES = {
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -46,10 +85,13 @@ MEDIA_TYPES = {
 SUPPORTED_EXTENSIONS = set(MEDIA_TYPES.keys())
 
 
-def format_page_number(n: int, fmt: str) -> str:
-    """Renders a page index as '1' or, zero-padded, as '01'."""
+def format_page_number(n: int, fmt: str, digit_style: str = "western") -> str:
+    """Renders a page index as '1'/'01' (Western), then maps the digits to
+    the chosen script, e.g. '12' -> '١٢' for digit_style='eastern_arabic'."""
     n = max(1, int(n))
-    return str(n).zfill(2) if fmt == "01" else str(n)
+    s = str(n).zfill(2) if fmt == "01" else str(n)
+    translation = _DIGIT_TRANSLATIONS.get(digit_style)
+    return s.translate(translation) if translation else s
 
 
 def render_pattern(pattern: str, page_label: str, pages_label: str) -> str:
@@ -87,8 +129,12 @@ def _px_from(value: float, unit: str, dpi: float = 96.0) -> int:
 
 
 def _common_fields(options: Dict[str, Any]) -> Dict[str, Any]:
+    digit_style = str(options.get("digit_style", "western")).lower()
+    if digit_style not in ("western", "eastern_arabic", "persian"):
+        digit_style = "western"
     return {
         "number_format": "01" if str(options.get("format")) == "01" else "1",
+        "digit_style": digit_style,
         "start_from": int(options.get("start_from", 1) or 1),
         "text_size": int(options.get("text_size", 12) or 12),
         "align": str(options.get("align", "center")).lower(),
@@ -99,6 +145,7 @@ def _common_fields(options: Dict[str, Any]) -> Dict[str, Any]:
         "overwrite": bool(options.get("overwrite", True)),
         "margin_value": options.get("margin", 5),
         "margin_unit": options.get("margin_unit", "mm"),
+        "font_name": (options.get("font_name") or "").strip() or None,
     }
 
 
@@ -106,14 +153,31 @@ def _common_fields(options: Dict[str, Any]) -> Dict[str, Any]:
 # PDF
 # ---------------------------------------------------------------------------
 
+_REGISTERED_PDF_FONTS = set()
+
+
+def _register_pdf_font(font_name: Optional[str]) -> str:
+    """Embeds the bundled TTF for `font_name` into the PDF and returns the
+    reportlab font name to draw with. Base-14 fonts (Helvetica) have no
+    Arabic glyphs at all, so a real font must be embedded whenever the
+    stamped text can contain Arabic script or Arabic-Indic/Urdu digits."""
+    path = resolve_font_path(font_name)
+    if not path:
+        return "Helvetica"
+    if font_name not in _REGISTERED_PDF_FONTS:
+        pdfmetrics.registerFont(TTFont(font_name, path))
+        _REGISTERED_PDF_FONTS.add(font_name)
+    return font_name
+
+
 def paginate_pdf(file_bytes: bytes, options: Dict[str, Any]) -> bytes:
     f = _common_fields(options)
     reader = PdfReader(io.BytesIO(file_bytes))
     writer = PdfWriter()
     total_pages = len(reader.pages)
     margin_pt = _points_from(f["margin_value"], f["margin_unit"])
-    pages_label = format_page_number(f["start_from"] + total_pages - 1, f["number_format"])
-    font_name = "Helvetica"
+    pages_label = format_page_number(f["start_from"] + total_pages - 1, f["number_format"], f["digit_style"])
+    font_name = _register_pdf_font(f["font_name"])
 
     for i, page in enumerate(reader.pages):
         is_first = (i == 0)
@@ -121,7 +185,7 @@ def paginate_pdf(file_bytes: bytes, options: Dict[str, Any]) -> bytes:
             writer.add_page(page)
             continue
 
-        page_label = format_page_number(f["start_from"] + i, f["number_format"])
+        page_label = format_page_number(f["start_from"] + i, f["number_format"], f["digit_style"])
         content = render_pattern(f["text_pattern"], page_label, pages_label)
         placement = f["odd_placement"] if (i + 1) % 2 == 1 else f["even_placement"]
 
@@ -169,12 +233,28 @@ def _remove_existing_page_number_boxes(slide) -> None:
             shape._element.getparent().remove(shape._element)
 
 
+def _set_pptx_run_font(run, font_name: Optional[str]) -> None:
+    """Sets the run's Latin typeface and, so Arabic script/digits in this run
+    actually use it, its complex-script (a:cs) and East Asian (a:ea) typeface
+    too -- PowerPoint picks the typeface per Unicode script, not per run."""
+    if not font_name:
+        return
+    run.font.name = font_name
+    rPr = run._r.get_or_add_rPr()
+    for tag in ('a:cs', 'a:ea'):
+        el = rPr.find(pptx_qn(tag))
+        if el is None:
+            el = rPr.makeelement(pptx_qn(tag), {})
+            rPr.append(el)
+        el.set('typeface', font_name)
+
+
 def paginate_pptx(file_bytes: bytes, options: Dict[str, Any]) -> bytes:
     f = _common_fields(options)
     prs = Presentation(io.BytesIO(file_bytes))
     total_slides = len(prs.slides)
     margin_emu = _emu_from(f["margin_value"], f["margin_unit"])
-    pages_label = format_page_number(f["start_from"] + total_slides - 1, f["number_format"])
+    pages_label = format_page_number(f["start_from"] + total_slides - 1, f["number_format"], f["digit_style"])
 
     slide_width = prs.slide_width
     slide_height = prs.slide_height
@@ -191,7 +271,7 @@ def paginate_pptx(file_bytes: bytes, options: Dict[str, Any]) -> bytes:
         if f["skip_first_page"] and is_first:
             continue
 
-        slide_label = format_page_number(f["start_from"] + i, f["number_format"])
+        slide_label = format_page_number(f["start_from"] + i, f["number_format"], f["digit_style"])
         content = render_pattern(f["text_pattern"], slide_label, pages_label)
         placement = f["odd_placement"] if (i + 1) % 2 == 1 else f["even_placement"]
 
@@ -214,6 +294,7 @@ def paginate_pptx(file_bytes: bytes, options: Dict[str, Any]) -> bytes:
         run = p.add_run()
         run.text = content
         run.font.size = PptxPt(f["text_size"])
+        _set_pptx_run_font(run, f["font_name"])
 
     out = io.BytesIO()
     prs.save(out)
@@ -224,6 +305,33 @@ def paginate_pptx(file_bytes: bytes, options: Dict[str, Any]) -> bytes:
 # ---------------------------------------------------------------------------
 # Raster images (single page, or one stamp per frame for multi-frame TIFF/GIF)
 # ---------------------------------------------------------------------------
+
+_ARABIC_SCRIPT_RE = re.compile(
+    r'[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]'
+)
+
+
+def _text_direction(content: str) -> str:
+    """Picks 'rtl' when the stamped text contains Arabic script or
+    Arabic-Indic/Urdu digits, so Pillow's raqm layout shapes and reorders it
+    correctly instead of drawing isolated, left-to-right glyphs."""
+    return "rtl" if _ARABIC_SCRIPT_RE.search(content or "") else "ltr"
+
+
+def _load_pil_font(font_name: Optional[str], size_px: int):
+    """Loads a bundled Arabic TTF (with raqm shaping) when one is selected,
+    otherwise Pillow's built-in scalable default font."""
+    path = resolve_font_path(font_name)
+    if path:
+        try:
+            return ImageFont.truetype(path, size_px, layout_engine=ImageFont.Layout.RAQM)
+        except Exception:
+            try:
+                return ImageFont.truetype(path, size_px)
+            except Exception:
+                pass
+    return ImageFont.load_default(size=size_px)
+
 
 def paginate_image(file_bytes: bytes, ext: str, options: Dict[str, Any]) -> bytes:
     f = _common_fields(options)
@@ -243,8 +351,8 @@ def paginate_image(file_bytes: bytes, ext: str, options: Dict[str, Any]) -> byte
         pass
 
     margin_px = _px_from(f["margin_value"], f["margin_unit"], dpi)
-    font = ImageFont.load_default(size=max(8, f["text_size"] * 2))
-    pages_label = format_page_number(f["start_from"] + n_frames - 1, f["number_format"])
+    font = _load_pil_font(f["font_name"], max(8, f["text_size"] * 2))
+    pages_label = format_page_number(f["start_from"] + n_frames - 1, f["number_format"], f["digit_style"])
 
     output_frames = []
     for i in range(n_frames):
@@ -255,11 +363,11 @@ def paginate_image(file_bytes: bytes, ext: str, options: Dict[str, Any]) -> byte
         is_first = (i == 0)
         if not (f["skip_first_page"] and is_first):
             draw = ImageDraw.Draw(frame)
-            page_label = format_page_number(f["start_from"] + i, f["number_format"])
+            page_label = format_page_number(f["start_from"] + i, f["number_format"], f["digit_style"])
             content = render_pattern(f["text_pattern"], page_label, pages_label)
             placement = f["odd_placement"] if (i + 1) % 2 == 1 else f["even_placement"]
 
-            bbox = draw.textbbox((0, 0), content, font=font)
+            bbox = draw.textbbox((0, 0), content, font=font, direction=_text_direction(content))
             text_w = bbox[2] - bbox[0]
             text_h = bbox[3] - bbox[1]
 
@@ -272,7 +380,7 @@ def paginate_image(file_bytes: bytes, ext: str, options: Dict[str, Any]) -> byte
 
             y = margin_px if placement == "top" else frame.height - margin_px - text_h - bbox[1]
 
-            draw.text((x, y), content, fill=(0, 0, 0), font=font)
+            draw.text((x, y), content, fill=(0, 0, 0), font=font, direction=_text_direction(content))
 
         output_frames.append(frame)
 
