@@ -95,3 +95,12 @@ textarea, input, select, .font-amiri, .font-scheherazade, #output-editor {
 ::-webkit-scrollbar-thumb:hover {
     background: #a39785;
 }
+
+/* Insert Page Numbers dialog is an LTR settings form; override the global RTL rule above */
+#pn-modal input[type="text"],
+#pn-modal input[type="number"],
+#pn-modal select {
+    direction: ltr !important;
+    text-align: left !important;
+    unicode-bidi: normal !important;
+}

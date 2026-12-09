@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from backend.converter_engine import convert_text, PRESETS, ALKANZ_NORMAL_RULES
 from backend.docx_generator import generate_lsd_docx
 from backend.doc_parser import extract_text_from_file
+from backend.paginator import add_page_numbers_any, SUPPORTED_EXTENSIONS
 
 app = FastAPI(
     title="Lisan al Dawat Alkanz Unicode Document Converter",
@@ -151,6 +152,60 @@ async def export_docx(req: ExportDocxRequest):
     except Exception as e:
         print(f"Error in /api/export-docx: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to generate docx: {str(e)}")
+
+
+@app.post("/api/add-page-numbers")
+async def add_page_numbers(
+    file: UploadFile = File(...),
+    options_json: str = Form(...)
+):
+    """
+    Accepts an uploaded printable document (.docx, .pdf, .pptx, or an image)
+    without page numbers, plus pagination settings from the "Insert Page
+    Numbers" dialog, and returns a copy with page numbers applied:
+    - .docx -> live Word PAGE/NUMPAGES fields in the header/footer
+    - .pdf  -> a stamped overlay on every page
+    - .pptx -> a text box added to every slide
+    - image -> a single stamp (per frame, for multi-page TIFF/GIF)
+    """
+    try:
+        filename = file.filename or "document"
+        ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+        if ext not in SUPPORTED_EXTENSIONS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported file type '.{ext}'. Please upload a .docx, .pdf, .pptx, or image file to paginate."
+            )
+
+        content = await file.read()
+        if not content:
+            raise HTTPException(status_code=400, detail="Uploaded document is empty.")
+
+        try:
+            options = json.loads(options_json) if options_json else {}
+        except Exception:
+            options = {}
+
+        result_bytes, media_type = await asyncio.to_thread(add_page_numbers_any, content, filename, options)
+
+        base_name = os.path.splitext(filename)[0]
+        ascii_filename = f"Paginated_Document.{ext}"
+        encoded_filename = quote(f"{base_name}_paginated.{ext}")
+
+        return Response(
+            content=result_bytes,
+            media_type=media_type,
+            headers={
+                "Content-Disposition": f"attachment; filename=\"{ascii_filename}\"; filename*=UTF-8''{encoded_filename}"
+            }
+        )
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        print(f"Error in /api/add-page-numbers: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to insert page numbers: {str(e)}")
 
 
 @app.get("/api/fonts")

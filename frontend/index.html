@@ -30,6 +30,12 @@
             </div>
 
             <div class="flex items-center gap-2">
+                <button id="btn-add-page-numbers" title="Add page numbers to a .docx, .pdf, .pptx, or image file" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-[#0f4c81] border border-[#d6cbba] px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
+                    <i class="fa-solid fa-hashtag text-[#0f4c81]"></i>
+                    <span>Insert Page Numbers</span>
+                </button>
+                <input type="file" id="page-numbers-file-input" accept=".docx,.pdf,.pptx,.png,.jpg,.jpeg,.webp,.bmp,.tiff" class="hidden">
+
                 <button id="btn-load-sample" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-[#854d0e] border border-[#d6cbba] px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
                     <i class="fa-solid fa-file-lines text-amber-700"></i>
                     <span>Load Sample Text</span>
@@ -224,9 +230,138 @@
         </div>
     </div>
 
+    <!-- Insert Page Numbers Dialog -->
+    <div id="pn-modal" dir="ltr" class="hidden fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white border border-stone-200/80 rounded-2xl shadow-2xl w-full max-w-lg text-left animate-in fade-in zoom-in duration-200">
+
+            <!-- Header -->
+            <div class="px-5 py-4 border-b border-[#e6dfd5]">
+                <div class="flex items-center gap-2.5">
+                    <i class="fa-solid fa-hashtag text-[#0f4c81]"></i>
+                    <h2 class="font-bold text-[#0f4c81] text-sm">Insert Page Numbers</h2>
+                    <span id="pn-filename" class="ml-auto text-xs text-slate-500 font-medium truncate max-w-[55%]"></span>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-1 pl-6">Works on .docx, .pdf, .pptx, and image files</p>
+            </div>
+
+            <!-- Body -->
+            <div class="px-5 py-4 flex flex-col gap-4 text-xs text-slate-700 max-h-[70vh] overflow-y-auto">
+
+                <!-- Format / Start From -->
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="font-semibold text-slate-600 block mb-1.5">Format</label>
+                        <div class="flex items-center gap-4">
+                            <label class="flex items-center gap-1.5 cursor-pointer">
+                                <input type="radio" name="pn-format" id="pn-format-1" value="1" checked class="accent-[#0f4c81]">
+                                <span>1</span>
+                            </label>
+                            <label class="flex items-center gap-1.5 cursor-pointer">
+                                <input type="radio" name="pn-format" id="pn-format-01" value="01" class="accent-[#0f4c81]">
+                                <span>01</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="pn-start-from" class="font-semibold text-slate-600 block mb-1.5">Start From</label>
+                        <input type="number" id="pn-start-from" value="1" min="1" class="w-full bg-[#f7f4ee] border border-[#d8d0c2] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#0f4c81]">
+                    </div>
+                </div>
+
+                <!-- Margin / Text Size -->
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="pn-margin" class="font-semibold text-slate-600 block mb-1.5">Margin</label>
+                        <div class="flex gap-1.5">
+                            <input type="number" id="pn-margin" value="5" min="0" step="0.5" class="w-full bg-[#f7f4ee] border border-[#d8d0c2] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#0f4c81]">
+                            <select id="pn-margin-unit" class="bg-[#f7f4ee] border border-[#d8d0c2] rounded-lg px-2 py-1.5 focus:outline-none focus:border-[#0f4c81]">
+                                <option value="mm" selected>mm</option>
+                                <option value="cm">cm</option>
+                                <option value="in">in</option>
+                                <option value="pt">pt</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="pn-text-size" class="font-semibold text-slate-600 block mb-1.5">Text Size</label>
+                        <input type="number" id="pn-text-size" value="12" min="6" max="72" class="w-full bg-[#f7f4ee] border border-[#d8d0c2] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#0f4c81]">
+                    </div>
+                </div>
+
+                <!-- Align -->
+                <div>
+                    <label for="pn-align" class="font-semibold text-slate-600 block mb-1.5">Align</label>
+                    <select id="pn-align" class="w-full bg-[#f7f4ee] border border-[#d8d0c2] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#0f4c81]">
+                        <option value="left">Left</option>
+                        <option value="center" selected>Center</option>
+                        <option value="right">Right</option>
+                    </select>
+                </div>
+
+                <!-- Placement -->
+                <div class="border border-[#e4ded5] rounded-xl p-3">
+                    <h3 class="font-semibold text-slate-600 mb-2">Placement</h3>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <p class="text-slate-500 mb-1">Odd Pages</p>
+                            <label class="flex items-center gap-1.5 cursor-pointer mb-1">
+                                <input type="radio" name="pn-odd-placement" value="top" class="accent-[#0f4c81]">
+                                <span>Top</span>
+                            </label>
+                            <label class="flex items-center gap-1.5 cursor-pointer">
+                                <input type="radio" name="pn-odd-placement" value="bottom" checked class="accent-[#0f4c81]">
+                                <span>Bottom</span>
+                            </label>
+                        </div>
+                        <div>
+                            <p class="text-slate-500 mb-1">Even Pages</p>
+                            <label class="flex items-center gap-1.5 cursor-pointer mb-1">
+                                <input type="radio" name="pn-even-placement" value="top" class="accent-[#0f4c81]">
+                                <span>Top</span>
+                            </label>
+                            <label class="flex items-center gap-1.5 cursor-pointer">
+                                <input type="radio" name="pn-even-placement" value="bottom" checked class="accent-[#0f4c81]">
+                                <span>Bottom</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Custom Text Pattern -->
+                <div>
+                    <label for="pn-text" class="font-semibold text-slate-600 block mb-1.5">Text</label>
+                    <input type="text" id="pn-text" value="Page *page* of *pages*" class="w-full bg-[#f7f4ee] border border-[#d8d0c2] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#0f4c81]">
+                    <p class="text-[11px] text-slate-400 mt-1">Use <code>*page*</code> and <code>*pages*</code> as placeholders.</p>
+                </div>
+
+                <!-- Preview -->
+                <div id="pn-preview" class="bg-[#fbf9f5] border border-[#e4ded5] rounded-lg px-3 py-2 text-slate-600 font-medium">Preview: Page 1 of 1</div>
+
+                <!-- Options -->
+                <div class="flex items-center justify-between">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" id="pn-skip-first" class="accent-[#0f4c81]">
+                        <span>Skip first page</span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer" title="Clears any existing header/footer content first. Applies to .docx and .pptx only.">
+                        <input type="checkbox" id="pn-overwrite" checked class="accent-[#0f4c81]">
+                        <span>Overwrite existing</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Footer -->
+            <div class="flex items-center justify-end gap-2.5 px-5 py-4 border-t border-[#e6dfd5]">
+                <button id="pn-btn-cancel" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-stone-100 transition">Cancel</button>
+                <button id="pn-btn-ok" class="bg-[#0f4c81] hover:bg-[#0c3c66] text-white font-semibold px-5 py-2 rounded-xl text-xs shadow-sm transition">OK</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Scripts -->
     <script src="/static/js/ruleManager.js"></script>
     <script src="/static/js/editor.js"></script>
     <script src="/static/js/app.js"></script>
+    <script src="/static/js/pageNumbers.js"></script>
 </body>
 </html>
