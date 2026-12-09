@@ -159,6 +159,116 @@ function updatePreview() {
     previewEl.textContent = `Preview: ${text}`;
 }
 
+// Vercel Serverless Functions hard-cap request AND response bodies at
+// 4.5MB (confirmed live: a page-numbers request over that size came back
+// 413 FUNCTION_PAYLOAD_TOO_LARGE). Anything within this margin of it goes
+// through Blob storage instead -- the browser uploads straight to Blob, the
+// server downloads from there and uploads the paginated result back to
+// Blob too, and only URLs/JSON (never the file itself) cross the
+// serverless function's request/response bodies.
+const VERCEL_BODY_LIMIT_BYTES = 4.5 * 1024 * 1024;
+const LARGE_FILE_THRESHOLD_BYTES = VERCEL_BODY_LIMIT_BYTES - 0.5 * 1024 * 1024; // safety margin for multipart overhead
+
+function downloadNameFor(filename) {
+    const dotIdx = filename.lastIndexOf('.');
+    const baseName = dotIdx > -1 ? filename.slice(0, dotIdx) : filename;
+    const ext = dotIdx > -1 ? filename.slice(dotIdx) : '';
+    return `${baseName}_paginated${ext}`;
+}
+
+async function readErrorDetail(response) {
+    let detail = `Failed to insert page numbers (HTTP ${response.status}).`;
+    const responseForText = response.clone();
+    try {
+        const errData = await response.json();
+        if (errData && errData.detail) detail = errData.detail;
+    } catch (_) {
+        // Response wasn't JSON (e.g. a platform-level error page, not one
+        // our own handler produced) -- fall back to its raw text so the
+        // status above isn't the only clue.
+        try {
+            const text = (await responseForText.text() || '').trim();
+            if (text) detail += ' ' + text.slice(0, 300);
+        } catch (_) { /* ignore */ }
+    }
+    return detail;
+}
+
+async function applyDirect(options) {
+    const formData = new FormData();
+    formData.append('file', selectedFile);
+    formData.append('options_json', JSON.stringify(options));
+
+    const response = await fetch('/api/add-page-numbers', {
+        method: 'POST',
+        body: formData
+    });
+
+    if (!response.ok) {
+        throw new Error(await readErrorDetail(response));
+    }
+
+    const blob = await response.blob();
+    downloadLink.href = window.URL.createObjectURL(blob);
+    downloadLink.download = downloadNameFor(selectedFile.name);
+}
+
+async function applyViaBlob(options, onProgress) {
+    if (typeof window.__paginationBlobUpload !== 'function') {
+        throw new Error('Upload module failed to load. Please refresh the page and try again.');
+    }
+
+    onProgress('Uploading…');
+    const uploaded = await window.__paginationBlobUpload(selectedFile.name, selectedFile, {
+        access: 'public',
+        handleUploadUrl: '/api/pagination/blob-auth',
+        multipart: false,
+        onUploadProgress: ({ percentage }) => {
+            onProgress(`Uploading… ${Math.round(percentage)}%`);
+        },
+    });
+
+    onProgress('Applying…');
+    const response = await fetch('/api/add-page-numbers/from-blob', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            blob_url: uploaded.url,
+            filename: selectedFile.name,
+            options,
+        }),
+    });
+
+    if (!response.ok) {
+        throw new Error(await readErrorDetail(response));
+    }
+
+    const data = await response.json();
+    if (!data.success) {
+        throw new Error(data.detail || 'Failed to insert page numbers.');
+    }
+
+    let blob;
+    if (data.download_url) {
+        onProgress('Fetching result…');
+        const resultResp = await fetch(data.download_url);
+        if (!resultResp.ok) {
+            throw new Error(`Could not fetch the paginated file (HTTP ${resultResp.status}).`);
+        }
+        blob = await resultResp.blob();
+    } else if (data.content_base64) {
+        const binary = atob(data.content_base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        blob = new Blob([bytes], { type: data.media_type || 'application/octet-stream' });
+    } else {
+        throw new Error('Server did not return a result.');
+    }
+
+    downloadLink.href = window.URL.createObjectURL(blob);
+    downloadLink.download = data.filename || downloadNameFor(selectedFile.name);
+}
+
 if (btnApply) {
     btnApply.addEventListener('click', async () => {
         if (!selectedFile) {
@@ -169,46 +279,19 @@ if (btnApply) {
         const options = getOptions();
         const originalHtml = btnApply.innerHTML;
         btnApply.disabled = true;
-        btnApply.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Applying...</span>';
+        const setLabel = (text) => {
+            btnApply.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>${text}</span>`;
+        };
+        setLabel('Applying...');
         hideStatus();
         resetResult();
 
         try {
-            const formData = new FormData();
-            formData.append('file', selectedFile);
-            formData.append('options_json', JSON.stringify(options));
-
-            const response = await fetch('/api/add-page-numbers', {
-                method: 'POST',
-                body: formData
-            });
-
-            if (!response.ok) {
-                let detail = `Failed to insert page numbers (HTTP ${response.status}).`;
-                const responseForText = response.clone();
-                try {
-                    const errData = await response.json();
-                    if (errData && errData.detail) detail = errData.detail;
-                } catch (_) {
-                    // Response wasn't JSON (e.g. a platform-level error page,
-                    // not one our own handler produced) -- fall back to its
-                    // raw text so the status above isn't the only clue.
-                    try {
-                        const text = (await responseForText.text() || '').trim();
-                        if (text) detail += ' ' + text.slice(0, 300);
-                    } catch (_) { /* ignore */ }
-                }
-                throw new Error(detail);
+            if (selectedFile.size > LARGE_FILE_THRESHOLD_BYTES) {
+                await applyViaBlob(options, setLabel);
+            } else {
+                await applyDirect(options);
             }
-
-            const blob = await response.blob();
-            const url = window.URL.createObjectURL(blob);
-            const dotIdx = selectedFile.name.lastIndexOf('.');
-            const baseName = dotIdx > -1 ? selectedFile.name.slice(0, dotIdx) : selectedFile.name;
-            const ext = dotIdx > -1 ? selectedFile.name.slice(dotIdx) : '';
-
-            downloadLink.href = url;
-            downloadLink.download = `${baseName}_paginated${ext}`;
             resultBox.classList.remove('hidden');
         } catch (err) {
             console.error('Add page numbers error:', err);
