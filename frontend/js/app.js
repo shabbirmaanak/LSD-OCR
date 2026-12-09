@@ -460,7 +460,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
 
-        const emptyHint = document.getElementById('canvas-empty-hint');
+        const emptyHint = document.getElementById('canvas-empty-hint-trigger');
         if (emptyHint && fileInput) {
             emptyHint.addEventListener('click', () => fileInput.click());
             emptyHint.addEventListener('keydown', (e) => {
