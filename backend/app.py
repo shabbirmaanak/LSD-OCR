@@ -23,11 +23,13 @@ app = FastAPI(
     version="2.0.0"
 )
 
-# Enable CORS for web frontend
+# Enable CORS for web frontend. allow_credentials is left off deliberately:
+# this API uses no cookies/auth, and pairing allow_origins=["*"] with
+# allow_credentials=True would let any origin make credentialed requests.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -170,29 +172,44 @@ async def get_fonts():
     return JSONResponse(content={"success": True, "fonts": fonts_list})
 
 
+ALLOWED_FONT_EXTENSIONS = {".ttf", ".otf", ".woff", ".woff2"}
+
+
 @app.post("/api/upload-font")
 async def upload_font(file: UploadFile = File(...)):
     """Uploads custom font file (.ttf, .otf, .woff) to preset fonts directory."""
     try:
-        fonts_dir = os.path.join(os.path.dirname(__file__), "..", "frontend", "fonts")
+        fonts_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "frontend", "fonts"))
         os.makedirs(fonts_dir, exist_ok=True)
-        
+
+        # Strip any directory components the client may have sent (e.g. "../../x")
+        # and only keep a safe filename inside fonts_dir.
+        safe_filename = os.path.basename(file.filename or "")
+        name_part, ext = os.path.splitext(safe_filename)
+        if not name_part or ext.lower() not in ALLOWED_FONT_EXTENSIONS:
+            raise HTTPException(status_code=400, detail="Only .ttf, .otf, .woff, .woff2 font files are allowed.")
+
         content = await file.read()
         if not content:
             raise HTTPException(status_code=400, detail="Uploaded font file is empty.")
-            
-        save_path = os.path.join(fonts_dir, file.filename)
+
+        save_path = os.path.abspath(os.path.join(fonts_dir, safe_filename))
+        if os.path.commonpath([save_path, fonts_dir]) != fonts_dir:
+            raise HTTPException(status_code=400, detail="Invalid filename.")
+
         with open(save_path, "wb") as f:
             f.write(content)
-            
-        font_name = os.path.splitext(file.filename)[0].replace('-', ' ').replace('_', ' ')
-        
+
+        font_name = name_part.replace('-', ' ').replace('_', ' ')
+
         return JSONResponse(content={
             "success": True,
-            "filename": file.filename,
+            "filename": safe_filename,
             "font_name": font_name,
-            "url": f"/static/fonts/{file.filename}"
+            "url": f"/static/fonts/{safe_filename}"
         })
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Error uploading font: {e}")
         raise HTTPException(status_code=500, detail=str(e))
