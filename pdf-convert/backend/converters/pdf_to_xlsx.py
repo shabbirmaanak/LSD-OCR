@@ -1,16 +1,22 @@
-"""PDF -> Excel (.xlsx). Detects tables per page with pdfplumber; falls back to one
-line of text per row when a page has no detectable table grid."""
+"""PDF -> Excel (.xlsx). Detects tables per page with pdfplumber; falls back
+to one line of text per row when a page has no detectable table grid, and
+falls back further to OCR when the page has no text layer at all."""
 
 import io
 
+import fitz  # PyMuPDF
 import pdfplumber
 from openpyxl import Workbook
 from openpyxl.styles import Font
+
+from . import ocr_utils
 
 
 def convert(pdf_bytes: bytes) -> bytes:
     wb = Workbook()
     wb.remove(wb.active)
+
+    fitz_doc = fitz.open(stream=pdf_bytes, filetype="pdf")
 
     with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
         for i, page in enumerate(pdf.pages, start=1):
@@ -30,10 +36,17 @@ def convert(pdf_bytes: bytes) -> bytes:
                             sheet.cell(row=1, column=col_idx).font = Font(bold=True)
             else:
                 text = page.extract_text() or ""
-                for line in text.split("\n"):
-                    if line.strip():
-                        sheet.cell(row=row_cursor, column=1, value=line.strip())
-                        row_cursor += 1
+                lines = [line.strip() for line in text.split("\n") if line.strip()]
+
+                if not lines and i - 1 < len(fitz_doc):
+                    # No text layer on this page - OCR it as a last resort.
+                    lines = [entry["text"] for entry in ocr_utils.ocr_page_lines(fitz_doc[i - 1])]
+
+                for line in lines:
+                    sheet.cell(row=row_cursor, column=1, value=line)
+                    row_cursor += 1
+
+    fitz_doc.close()
 
     if not wb.sheetnames:
         wb.create_sheet(title="Sheet1")

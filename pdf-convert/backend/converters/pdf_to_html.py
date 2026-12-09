@@ -1,7 +1,13 @@
 """PDF -> HTML. Concatenates PyMuPDF's per-page HTML (keeps fonts/positioning
-reasonably close to the original) into one self-contained document."""
+reasonably close to the original) into one self-contained document. A page
+with no text layer at all has nothing for PyMuPDF to extract, so that page
+falls back to OCR'd paragraphs instead."""
+
+import html
 
 import fitz  # PyMuPDF
+
+from . import ocr_utils
 
 
 def convert(pdf_bytes: bytes) -> bytes:
@@ -9,7 +15,13 @@ def convert(pdf_bytes: bytes) -> bytes:
 
     pages_html = []
     for i, page in enumerate(doc, start=1):
-        page_html = page.get_text("html")
+        if ocr_utils.page_has_text(page):
+            page_html = page.get_text("html")
+        else:
+            lines = ocr_utils.ocr_page_lines(page)
+            page_html = "".join(f"<p>{html.escape(line['text'])}</p>" for line in lines)
+            if not page_html:
+                page_html = "<p><em>No text detected on this page.</em></p>"
         pages_html.append(f'<section class="pdf-page" data-page="{i}">{page_html}</section>')
     doc.close()
 
