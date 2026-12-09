@@ -34,17 +34,31 @@ const downloadLink = document.getElementById("office-download-link");
 
 let currentFile = null;
 let supportedConversions = {};
+let formatsLoadPromise = null;
 
-async function loadSupportedFormats() {
-  try {
-    const res = await fetch("/api/office/formats");
-    const data = await res.json();
-    if (data.success) {
-      supportedConversions = data.supported;
+function loadSupportedFormats() {
+  // Share one in-flight request rather than firing a new fetch every time
+  // this is called (page load, plus a retry from handleFile if needed).
+  if (formatsLoadPromise) return formatsLoadPromise;
+
+  formatsLoadPromise = (async () => {
+    try {
+      const res = await fetch("/api/office/formats");
+      const data = await res.json();
+      if (data.success) {
+        supportedConversions = data.supported;
+        return true;
+      }
+    } catch (e) {
+      console.error("Failed to load supported formats", e);
     }
-  } catch (e) {
-    console.error("Failed to load supported formats", e);
-  }
+    // Didn't actually load anything - let a later call retry instead of
+    // replaying this same failure forever.
+    formatsLoadPromise = null;
+    return false;
+  })();
+
+  return formatsLoadPromise;
 }
 
 function getExtension(filename) {
@@ -86,13 +100,24 @@ function resetResult() {
   resultBox.classList.add("hidden");
 }
 
-function handleFile(file) {
+async function handleFile(file) {
   if (!file) return;
   const ext = getExtension(file.name);
 
   if (!supportedConversions[ext]) {
-    showStatus(`Unsupported file type: .${ext}. Please upload a PDF, Word, Excel or PowerPoint file.`, true);
-    return;
+    // The page-load fetch may not have finished yet (or may have failed) -
+    // try once more before concluding the file type itself is unsupported.
+    showStatus("Checking supported formats...", false, true);
+    const loaded = await loadSupportedFormats();
+
+    if (!loaded) {
+      showStatus("Could not reach the server to check supported formats. Please refresh and try again.", true);
+      return;
+    }
+    if (!supportedConversions[ext]) {
+      showStatus(`Unsupported file type: .${ext}. Please upload a PDF, Word, Excel or PowerPoint file.`, true);
+      return;
+    }
   }
 
   currentFile = file;
