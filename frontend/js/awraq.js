@@ -19,6 +19,12 @@
 
     let selectedFile = null;
     let lastResultData = null;
+    // In a restored (post-reload) view there's no base64 in memory, so
+    // building a ZIP means reading each file's bytes cross-origin from Blob
+    // storage -- unreliable (CORS/expiry) in a way the per-file Download
+    // buttons below aren't, since those just navigate instead of fetching.
+    // Bulk ZIP is disabled in that view rather than risk a confusing failure.
+    let isRestoredView = false;
 
     // Results only ever lived in memory, so tapping "back" after opening a
     // preview (which reloads this page) used to wipe everything -- the
@@ -200,7 +206,10 @@
         const checkboxes = Array.from(setsTbody.querySelectorAll('.awraq-set-check'));
         const checked = checkboxes.filter((c) => c.checked);
         selectedCountEl.textContent = `${checked.length} selected`;
-        downloadSelectedBtn.disabled = checked.length === 0;
+        downloadSelectedBtn.disabled = isRestoredView || checked.length === 0;
+        downloadSelectedBtn.title = isRestoredView
+            ? 'Not available after a reload -- use the individual Download buttons in each row instead, or convert again.'
+            : '';
         selectAllEl.checked = checkboxes.length > 0 && checked.length === checkboxes.length;
         selectAllEl.indeterminate = checked.length > 0 && checked.length < checkboxes.length;
     }
@@ -211,6 +220,7 @@
     });
 
     downloadSelectedBtn.addEventListener('click', async () => {
+        if (isRestoredView) return; // button is disabled in this view; guard in case it's ever re-enabled
         if (!lastResultData || typeof JSZip === 'undefined') {
             showError('ZIP support failed to load. Please refresh the page and try again.');
             return;
@@ -267,6 +277,7 @@
 
     function renderResults(data, opts) {
         const restored = !!(opts && opts.restored);
+        isRestoredView = restored;
         lastResultData = data;
         const base = baseName(data.filename);
         const totalSets = data.num_sets;
