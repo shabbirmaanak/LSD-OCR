@@ -20,6 +20,7 @@ from backend.converter_engine import convert_text, PRESETS, ALKANZ_NORMAL_RULES
 from backend.docx_generator import generate_lsd_docx, generate_lsd_docx_structured
 from backend.doc_parser import extract_text_from_file, extract_structured_pdf
 from backend.awraq_engine import generate_awraq_sets, MIN_PAGES_PER_SET, MAX_PAGES_PER_SET
+from backend.paginator import add_page_numbers_any, SUPPORTED_EXTENSIONS as PAGINATOR_EXTENSIONS
 from backend import db
 
 app = FastAPI(
@@ -391,6 +392,61 @@ async def export_docx_layout(req: ExportDocxLayoutRequest):
     except Exception as e:
         print(f"Error in /api/export-docx-layout: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to generate layout-preserving docx: {str(e)}")
+
+
+@app.post("/api/add-page-numbers")
+async def add_page_numbers(
+    file: UploadFile = File(...),
+    options_json: str = Form(...)
+):
+    """
+    Accepts an uploaded printable document (.docx or an image) without page
+    numbers, plus pagination settings from the "Insert Page Numbers"
+    dialog, and returns a copy with page numbers applied:
+    - .docx -> live Word PAGE/NUMPAGES fields in the header/footer
+    - image -> a single stamp (per frame, for multi-page TIFF/GIF)
+
+    PDF/PPTX are not supported here -- see backend/paginator.py's module
+    docstring for why (Vercel Lambda size limit).
+    """
+    try:
+        filename = file.filename or "document"
+        ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+        if ext not in PAGINATOR_EXTENSIONS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported file type '.{ext}'. Please upload a .docx or image file to paginate."
+            )
+
+        content = await file.read()
+        if not content:
+            raise HTTPException(status_code=400, detail="Uploaded document is empty.")
+
+        try:
+            options = json.loads(options_json) if options_json else {}
+        except Exception:
+            options = {}
+
+        result_bytes, media_type = await asyncio.to_thread(add_page_numbers_any, content, filename, options)
+
+        base_name = os.path.splitext(filename)[0]
+        ascii_filename = f"Paginated_Document.{ext}"
+        encoded_filename = quote(f"{base_name}_paginated.{ext}")
+
+        return Response(
+            content=result_bytes,
+            media_type=media_type,
+            headers={
+                "Content-Disposition": f"attachment; filename=\"{ascii_filename}\"; filename*=UTF-8''{encoded_filename}"
+            }
+        )
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        print(f"Error in /api/add-page-numbers: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to insert page numbers: {str(e)}")
 
 
 @app.get("/api/fonts")
