@@ -14,6 +14,10 @@
       "use": "@vercel/node"
     },
     {
+      "src": "api/pagination-blob-auth.js",
+      "use": "@vercel/node"
+    },
+    {
       "src": "frontend/**",
       "use": "@vercel/static"
     }
@@ -30,6 +34,10 @@
     {
       "src": "/api/blob-upload-token",
       "dest": "/api/blob-upload-token.mjs"
+    },
+    {
+      "src": "/api/pagination/blob-auth",
+      "dest": "/api/pagination-blob-auth.js"
     },
     {
       "src": "/api/(.*)",
@@ -54,6 +62,10 @@
     {
       "src": "/office",
       "dest": "/frontend/office.html"
+    },
+    {
+      "src": "/pagination",
+      "dest": "/frontend/pagination.html"
     },
     {
       "src": "/(.*)",
