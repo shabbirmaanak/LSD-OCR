@@ -16,6 +16,11 @@ const FORMAT_LABELS = {
 // one long request open.
 const CONVERTER_BASE_URL = "https://pdf-file-converter-lcdocr.onrender.com";
 const POLL_INTERVAL_MS = 3000;
+// A long poll loop (potentially 10+ minutes for a multi-page OCR job) will
+// hit the occasional dropped connection or network blip. Tolerate a run of
+// these before giving up, rather than ending an otherwise-fine conversion
+// over one transient failure.
+const MAX_CONSECUTIVE_POLL_FAILURES = 8;
 
 const dropZone = document.getElementById("office-drop-zone");
 const fileInput = document.getElementById("office-file-input");
@@ -47,15 +52,30 @@ function getExtension(filename) {
   return parts.length > 1 ? parts.pop() : "";
 }
 
-function showStatus(message, isError = false) {
-  statusBox.textContent = message;
+function escapeHtml(str) {
+  const div = document.createElement("div");
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function showStatus(message, isError = false, isLoading = false) {
   statusBox.classList.remove("hidden");
+  statusBox.classList.toggle("flex", isLoading);
+  statusBox.classList.toggle("items-center", isLoading);
+  statusBox.classList.toggle("gap-2", isLoading);
   statusBox.classList.toggle("bg-[#fde2e1]", isError);
   statusBox.classList.toggle("border-[#c0392b]/30", isError);
   statusBox.classList.toggle("text-[#a12823]", isError);
   statusBox.classList.toggle("bg-[#fff8e6]", !isError);
   statusBox.classList.toggle("border-[#d4a53a]/40", !isError);
   statusBox.classList.toggle("text-[#8a6a1e]", !isError);
+
+  if (isLoading) {
+    statusBox.innerHTML =
+      '<i class="fa-solid fa-spinner fa-spin"></i><span>' + escapeHtml(message) + "</span>";
+  } else {
+    statusBox.textContent = message;
+  }
 }
 
 function hideStatus() {
@@ -119,8 +139,27 @@ function sleep(ms) {
 
 async function pollUntilDone(jobId) {
   const startedAt = Date.now();
+  let consecutiveFailures = 0;
+
   while (true) {
-    const res = await fetch(`${CONVERTER_BASE_URL}/api/convert/status/${jobId}`);
+    const elapsed = Math.round((Date.now() - startedAt) / 1000);
+
+    let res;
+    try {
+      res = await fetch(`${CONVERTER_BASE_URL}/api/convert/status/${jobId}`);
+    } catch (networkErr) {
+      // A dropped connection or blip, not an answer from the server - retry
+      // a few times before treating the job as lost.
+      consecutiveFailures += 1;
+      if (consecutiveFailures > MAX_CONSECUTIVE_POLL_FAILURES) {
+        throw new Error("Lost connection to the conversion service. Please try again.");
+      }
+      showStatus(`Converting ${currentFile.name}... (${elapsed}s) Connection hiccup, retrying...`, false, true);
+      await sleep(POLL_INTERVAL_MS);
+      continue;
+    }
+    consecutiveFailures = 0;
+
     if (!res.ok) {
       const errData = await res.json().catch(() => ({ detail: "Lost track of the conversion job." }));
       throw new Error(errData.detail || "Lost track of the conversion job.");
@@ -130,10 +169,11 @@ async function pollUntilDone(jobId) {
     if (data.status === "done") return;
     if (data.status === "error") throw new Error(data.error || "Conversion failed.");
 
-    const elapsed = Math.round((Date.now() - startedAt) / 1000);
     showStatus(
       `Converting ${currentFile.name}... (${elapsed}s) This can take a few minutes for ` +
-        `image-based PDFs that need OCR.`
+        `image-based PDFs that need OCR.`,
+      false,
+      true
     );
     await sleep(POLL_INTERVAL_MS);
   }
@@ -146,7 +186,7 @@ convertBtn.addEventListener("click", async () => {
   convertBtn.disabled = true;
   convertBtn.classList.add("opacity-60");
   resetResult();
-  showStatus(`Uploading ${currentFile.name}...`);
+  showStatus(`Uploading ${currentFile.name}...`, false, true);
 
   const formData = new FormData();
   formData.append("file", currentFile);
@@ -165,7 +205,7 @@ convertBtn.addEventListener("click", async () => {
 
     const { job_id: jobId } = await startRes.json();
 
-    showStatus(`Converting ${currentFile.name} to ${FORMAT_LABELS[targetFormat] || targetFormat}...`);
+    showStatus(`Converting ${currentFile.name} to ${FORMAT_LABELS[targetFormat] || targetFormat}...`, false, true);
     await pollUntilDone(jobId);
 
     const resultRes = await fetch(`${CONVERTER_BASE_URL}/api/convert/result/${jobId}`);
