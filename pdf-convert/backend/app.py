@@ -4,6 +4,7 @@ Completely independent from the LSD OCR app: own routes, own static mount,
 no shared code with /backend or /frontend at the repo root.
 """
 
+import asyncio
 import os
 from urllib.parse import quote
 
@@ -68,6 +69,40 @@ def _get_ext(filename: str) -> str:
     return filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
 
 
+# Conversions (especially OCR fallback on image-only PDFs) are CPU-heavy and
+# can legitimately take minutes on a free, CPU-limited instance. Run them in
+# a worker thread so one slow request doesn't block the whole single-process
+# server from answering any other request, and cap the wall-clock time so a
+# pathological file fails with a clear error instead of hanging forever.
+CONVERT_TIMEOUT_SECONDS = 480
+
+
+def _run_conversion(source_ext: str, target_format: str, content: bytes):
+    is_zip = False
+    if source_ext == "pdf":
+        if target_format == "docx":
+            result_bytes = pdf_to_docx.convert(content)
+        elif target_format == "xlsx":
+            result_bytes = pdf_to_xlsx.convert(content)
+        elif target_format == "pptx":
+            result_bytes = pdf_to_pptx.convert(content)
+        elif target_format == "jpg":
+            result_bytes, is_zip = pdf_to_image.convert(content)
+        elif target_format == "html":
+            result_bytes = pdf_to_html.convert(content)
+        elif target_format == "markdown":
+            result_bytes = pdf_to_markdown.convert(content)
+        elif target_format == "pdfa":
+            result_bytes = pdf_to_pdfa.convert(content)
+        else:
+            raise HTTPException(status_code=400, detail="Unsupported PDF target format.")
+    elif source_ext in ("docx", "xlsx", "pptx") and target_format == "pdf":
+        result_bytes = office_to_pdf.convert(content, source_ext)
+    else:
+        raise HTTPException(status_code=400, detail="Unsupported conversion pair.")
+    return result_bytes, is_zip
+
+
 @app.post("/api/convert")
 async def convert_file(
     file: UploadFile = File(...),
@@ -95,29 +130,16 @@ async def convert_file(
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
     try:
-        is_zip = False
-        if source_ext == "pdf":
-            if target_format == "docx":
-                result_bytes = pdf_to_docx.convert(content)
-            elif target_format == "xlsx":
-                result_bytes = pdf_to_xlsx.convert(content)
-            elif target_format == "pptx":
-                result_bytes = pdf_to_pptx.convert(content)
-            elif target_format == "jpg":
-                result_bytes, is_zip = pdf_to_image.convert(content)
-            elif target_format == "html":
-                result_bytes = pdf_to_html.convert(content)
-            elif target_format == "markdown":
-                result_bytes = pdf_to_markdown.convert(content)
-            elif target_format == "pdfa":
-                result_bytes = pdf_to_pdfa.convert(content)
-            else:
-                raise HTTPException(status_code=400, detail="Unsupported PDF target format.")
-        elif source_ext in ("docx", "xlsx", "pptx") and target_format == "pdf":
-            result_bytes = office_to_pdf.convert(content, source_ext)
-        else:
-            raise HTTPException(status_code=400, detail="Unsupported conversion pair.")
-
+        result_bytes, is_zip = await asyncio.wait_for(
+            asyncio.to_thread(_run_conversion, source_ext, target_format, content),
+            timeout=CONVERT_TIMEOUT_SECONDS,
+        )
+    except asyncio.TimeoutError:
+        raise HTTPException(
+            status_code=504,
+            detail="Conversion took too long and was stopped. Try a shorter file, "
+                   "fewer pages, or a different target format.",
+        )
     except HTTPException:
         raise
     except Exception as e:

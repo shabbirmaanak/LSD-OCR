@@ -11,7 +11,12 @@ import fitz  # PyMuPDF
 import pytesseract
 from PIL import Image
 
-OCR_ZOOM = 2.0  # render pages at 2x resolution for reliable OCR accuracy
+OCR_ZOOM = 1.5  # render pages at 1.5x resolution - balances OCR accuracy
+# against speed, since this runs on CPU-limited free hosting and every
+# page costs real wall-clock time.
+OCR_CONFIG = "--psm 11"  # "sparse text": skips full-page layout analysis,
+# which is both faster and a better fit for slide/poster-style pages where
+# text sits in scattered blocks rather than continuous columns.
 
 
 def page_has_text(page) -> bool:
@@ -56,7 +61,7 @@ def ocr_page_lines(page, zoom: float = OCR_ZOOM):
       "bg_color" (r,g,b), "fg_color" (r,g,b)}, ...]
     """
     image = render_page_image(page, zoom)
-    data = pytesseract.image_to_data(image, output_type=pytesseract.Output.DICT)
+    data = pytesseract.image_to_data(image, config=OCR_CONFIG, output_type=pytesseract.Output.DICT)
 
     lines = {}
     for i in range(len(data["text"])):
