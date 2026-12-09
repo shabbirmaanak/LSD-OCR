@@ -48,6 +48,10 @@
       "dest": "/frontend/office.html"
     },
     {
+      "src": "/pagination",
+      "dest": "/frontend/pagination.html"
+    },
+    {
       "src": "/(.*)",
       "dest": "/frontend/index.html"
     }
