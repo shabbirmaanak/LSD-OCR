@@ -1,16 +1,11 @@
 /**
- * Phonetic Typing Tab Controller.
- * Wires the tab switcher, live transliteration, and the Add/Correct Word flow
- * into the shared suggestions pipeline (preset = "phonetic_dictionary").
+ * Phonetic Typing Page Controller.
+ * Wires the live transliteration and the Add/Correct Word flow into the
+ * shared suggestions pipeline (preset = "phonetic_dictionary").
  */
 
 document.addEventListener('DOMContentLoaded', () => {
     const PHONETIC_PRESET = "phonetic_dictionary";
-
-    const tabBtnDocument = document.getElementById('tab-btn-document');
-    const tabBtnPhonetic = document.getElementById('tab-btn-phonetic');
-    const panelDocument = document.getElementById('panel-document');
-    const panelPhonetic = document.getElementById('panel-phonetic');
 
     const phoneticInput = document.getElementById('phonetic-input');
     const phoneticOutput = document.getElementById('phonetic-output');
@@ -54,38 +49,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const englishField = document.getElementById('phonetic-word-english');
     const lsdField = document.getElementById('phonetic-word-lsd');
     const statusMsg = document.getElementById('phonetic-word-status-msg');
-
-    const ACTIVE_TAB_CLASSES = ['bg-[#1d4d90]', 'text-white'];
-    const INACTIVE_TAB_CLASSES = ['text-slate-500', 'hover:text-slate-800', 'hover:bg-[#f3ede3]'];
-    const btnLoadSample = document.getElementById('btn-load-sample');
-
-    function activateTab(tab) {
-        if (tab === 'phonetic') {
-            panelDocument.classList.add('hidden');
-            panelPhonetic.classList.remove('hidden');
-            tabBtnPhonetic.classList.remove(...INACTIVE_TAB_CLASSES);
-            tabBtnPhonetic.classList.add(...ACTIVE_TAB_CLASSES);
-            tabBtnDocument.classList.remove(...ACTIVE_TAB_CLASSES);
-            tabBtnDocument.classList.add(...INACTIVE_TAB_CLASSES);
-            if (btnLoadSample) btnLoadSample.classList.add('hidden');
-        } else {
-            panelPhonetic.classList.add('hidden');
-            panelDocument.classList.remove('hidden');
-            tabBtnDocument.classList.remove(...INACTIVE_TAB_CLASSES);
-            tabBtnDocument.classList.add(...ACTIVE_TAB_CLASSES);
-            tabBtnPhonetic.classList.remove(...ACTIVE_TAB_CLASSES);
-            tabBtnPhonetic.classList.add(...INACTIVE_TAB_CLASSES);
-            if (btnLoadSample) btnLoadSample.classList.remove('hidden');
-        }
-    }
-
-    if (tabBtnDocument) tabBtnDocument.addEventListener('click', () => activateTab('document'));
-    if (tabBtnPhonetic) tabBtnPhonetic.addEventListener('click', () => activateTab('phonetic'));
-
-    // Lets the landing page's tool cards link straight into a specific tab,
-    // e.g. /converter?tab=phonetic
-    const requestedTab = new URLSearchParams(window.location.search).get('tab');
-    if (requestedTab === 'phonetic') activateTab('phonetic');
 
     async function loadCommunityPhoneticDictionary() {
         try {

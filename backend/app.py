@@ -7,6 +7,8 @@ import io
 import json
 import base64
 import asyncio
+import uuid
+import requests
 from typing import List, Optional, Dict, Any
 from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Response, Header
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,6 +19,8 @@ from pydantic import BaseModel
 from backend.converter_engine import convert_text, PRESETS, ALKANZ_NORMAL_RULES
 from backend.docx_generator import generate_lsd_docx, generate_lsd_docx_structured
 from backend.doc_parser import extract_text_from_file, extract_structured_pdf
+from backend.awraq_engine import generate_awraq_sets, MIN_PAGES_PER_SET, MAX_PAGES_PER_SET
+from backend.paginator import add_page_numbers_any, SUPPORTED_EXTENSIONS as PAGINATOR_EXTENSIONS
 from backend import db
 
 app = FastAPI(
@@ -411,6 +415,61 @@ async def export_docx_layout(req: ExportDocxLayoutRequest):
         raise HTTPException(status_code=500, detail=f"Failed to generate layout-preserving docx: {str(e)}")
 
 
+@app.post("/api/add-page-numbers")
+async def add_page_numbers(
+    file: UploadFile = File(...),
+    options_json: str = Form(...)
+):
+    """
+    Accepts an uploaded printable document (.docx or an image) without page
+    numbers, plus pagination settings from the "Insert Page Numbers"
+    dialog, and returns a copy with page numbers applied:
+    - .docx -> live Word PAGE/NUMPAGES fields in the header/footer
+    - image -> a single stamp (per frame, for multi-page TIFF/GIF)
+
+    PDF/PPTX are not supported here -- see backend/paginator.py's module
+    docstring for why (Vercel Lambda size limit).
+    """
+    try:
+        filename = file.filename or "document"
+        ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+        if ext not in PAGINATOR_EXTENSIONS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported file type '.{ext}'. Please upload a .docx or image file to paginate."
+            )
+
+        content = await file.read()
+        if not content:
+            raise HTTPException(status_code=400, detail="Uploaded document is empty.")
+
+        try:
+            options = json.loads(options_json) if options_json else {}
+        except Exception:
+            options = {}
+
+        result_bytes, media_type = await asyncio.to_thread(add_page_numbers_any, content, filename, options)
+
+        base_name = os.path.splitext(filename)[0]
+        ascii_filename = f"Paginated_Document.{ext}"
+        encoded_filename = quote(f"{base_name}_paginated.{ext}")
+
+        return Response(
+            content=result_bytes,
+            media_type=media_type,
+            headers={
+                "Content-Disposition": f"attachment; filename=\"{ascii_filename}\"; filename*=UTF-8''{encoded_filename}"
+            }
+        )
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        print(f"Error in /api/add-page-numbers: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to insert page numbers: {str(e)}")
+
+
 @app.get("/api/fonts")
 async def get_fonts():
     """Returns list of uploaded custom preset font files."""
@@ -478,6 +537,387 @@ async def get_sample():
     })
 
 
+class AwraqConvertRequest(BaseModel):
+    blob_url: str
+    filename: str = "document.pdf"
+    final_size: str = "A5"
+    pages_per_set: int = 16
+    margin_mm: float = 6.0
+    gutter_mm: float = 8.0
+    split_sides: bool = False
+
+
+def _download_blob(blob_url: str) -> bytes:
+    resp = requests.get(blob_url, timeout=120)
+    resp.raise_for_status()
+    return resp.content
+
+
+BLOB_READ_WRITE_TOKEN = os.environ.get("BLOB_READ_WRITE_TOKEN", "")
+
+try:
+    from vercel import blob as vercel_blob
+except ImportError:  # pragma: no cover - not installed in local/dev environments
+    vercel_blob = None
+
+
+async def _upload_preview_to_blob(content: bytes, pathname: str, content_type: str = "application/pdf") -> Optional[str]:
+    """
+    Best-effort upload of generated output to Vercel Blob storage, so the
+    frontend can fetch/preview it via a real HTTPS URL instead of getting it
+    back in the response body (which, like the request body, Vercel caps at
+    4.5MB). Client-side blob:/data: URLs also do not reliably render an
+    inline PDF across browsers (notably mobile Chrome aborts the
+    navigation). Returns the public URL, or None if unavailable for any
+    reason -- callers must fall back to the (always-present) base64 copy, so
+    a failure here never blocks the conversion itself from succeeding. These
+    are temporary: see _cleanup_old_blobs.
+    """
+    if not vercel_blob or not BLOB_READ_WRITE_TOKEN:
+        return None
+    try:
+        result = await vercel_blob.put_blob(
+            pathname, content, access="public", add_random_suffix=True, content_type=content_type,
+        )
+        return result.url
+    except Exception as e:
+        print(f"Awraq: preview upload to Blob failed (falling back to inline PDF): {e}")
+        return None
+
+
+async def _delete_blob_safe(target) -> None:
+    """Best-effort blob delete; never raises -- a stray blob just gets swept later."""
+    if not vercel_blob or not BLOB_READ_WRITE_TOKEN or not target:
+        return
+    try:
+        await vercel_blob.delete_blob(target)
+    except Exception as e:
+        print(f"Awraq: blob delete failed (will be swept later): {e}")
+
+
+async def _cleanup_old_blobs(prefix: str, max_age_hours: float = 1.0) -> int:
+    """
+    Deletes blobs under `prefix` older than max_age_hours. Run opportunistically
+    right after they're created/consumed (so they stay short-lived during real
+    use) and once a day via a Vercel Cron as a backstop for quiet periods with
+    no traffic. Returns the number deleted.
+    """
+    if not vercel_blob or not BLOB_READ_WRITE_TOKEN:
+        return 0
+    from datetime import datetime, timedelta, timezone
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
+    stale = []
+    try:
+        async for item in vercel_blob.query_blobs(prefix=prefix):
+            uploaded_at = item.uploaded_at
+            if uploaded_at.tzinfo is None:
+                uploaded_at = uploaded_at.replace(tzinfo=timezone.utc)
+            if uploaded_at < cutoff:
+                stale.append(item.pathname)
+        if stale:
+            await vercel_blob.delete_blob(stale)
+    except Exception as e:
+        print(f"Blob cleanup sweep failed for prefix '{prefix}': {e}")
+    return len(stale)
+
+
+@app.get("/api/awraq/cleanup")
+async def awraq_cleanup():
+    """Deletes stale set-preview PDFs and paginated-document outputs. Called by a daily Vercel Cron as a backstop."""
+    deleted_previews, deleted_pagination = await asyncio.gather(
+        _cleanup_old_blobs("awraq-previews/", max_age_hours=1.0),
+        _cleanup_old_blobs("pagination-outputs/", max_age_hours=0.25),
+    )
+    return JSONResponse(content={"success": True, "deleted": deleted_previews + deleted_pagination})
+
+
+@app.post("/api/awraq/convert")
+async def awraq_convert(payload: AwraqConvertRequest):
+    """
+    Converts a PDF (e.g. a long sermon) already uploaded to Vercel Blob
+    storage into RTL saddle-stitch booklet "sets" ready to print
+    front-and-back, fold, and staple. The browser uploads the PDF directly
+    to Blob storage first (bypassing the serverless function's request
+    size limit) and only sends us the resulting blob URL.
+    """
+    try:
+        if not payload.blob_url:
+            raise HTTPException(status_code=400, detail="Missing uploaded file reference.")
+        if not payload.filename.lower().endswith(".pdf"):
+            raise HTTPException(status_code=400, detail="Please upload a PDF file.")
+
+        try:
+            content = await asyncio.to_thread(_download_blob, payload.blob_url)
+        except requests.RequestException as e:
+            raise HTTPException(status_code=400, detail=f"Could not retrieve the uploaded file: {e}")
+
+        if not content:
+            raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
+        final_size = payload.final_size
+        pages_per_set = payload.pages_per_set
+        margin_mm = payload.margin_mm
+        gutter_mm = payload.gutter_mm
+        split_sides = payload.split_sides
+
+        if pages_per_set % 4 != 0 or not (MIN_PAGES_PER_SET <= pages_per_set <= MAX_PAGES_PER_SET):
+            raise HTTPException(
+                status_code=400,
+                detail=f"pages_per_set must be a multiple of 4 between {MIN_PAGES_PER_SET} and {MAX_PAGES_PER_SET}."
+            )
+
+        # The original upload has been read into memory now and is never
+        # needed again -- delete it from Blob storage right away so nothing
+        # a user uploads is left sitting in storage. This runs alongside the
+        # (potentially slow) PDF processing so it adds no extra latency.
+        # (The preview sweep is NOT run here: listing a whole prefix can be
+        # slow as the store grows, and this request's response shouldn't
+        # wait on it -- the frontend kicks off /api/awraq/cleanup separately
+        # once results are shown, and the daily Cron is the backstop.)
+        result, _ = await asyncio.gather(
+            asyncio.to_thread(
+                generate_awraq_sets,
+                content,
+                final_size=final_size,
+                pages_per_set=pages_per_set,
+                margin_mm=margin_mm,
+                gutter_mm=gutter_mm,
+                split_sides=split_sides,
+            ),
+            _delete_blob_safe(payload.blob_url),
+        )
+
+        run_id = uuid.uuid4().hex
+        upload_jobs = []  # list of (kind, set_index, coroutine)
+        for s in result["sets"]:
+            padded = f"{s['set_index']:02d}"
+            upload_jobs.append(("combined", s["set_index"], _upload_preview_to_blob(
+                s["combined_pdf"], f"awraq-previews/{run_id}/Set_{padded}.pdf"
+            )))
+            if s.get("fronts_pdf") is not None:
+                upload_jobs.append(("fronts", s["set_index"], _upload_preview_to_blob(
+                    s["fronts_pdf"], f"awraq-previews/{run_id}/Set_{padded}_FRONTS.pdf"
+                )))
+                upload_jobs.append(("backs", s["set_index"], _upload_preview_to_blob(
+                    s["backs_pdf"], f"awraq-previews/{run_id}/Set_{padded}_BACKS.pdf"
+                )))
+
+        upload_results = await asyncio.gather(*(job[2] for job in upload_jobs))
+        preview_urls = {(kind, idx): url for (kind, idx, _), url in zip(upload_jobs, upload_results) if url}
+
+        sets_json = []
+        for s in result["sets"]:
+            entry = {
+                "set_index": s["set_index"],
+                "page_start": s["page_start"],
+                "page_end": s["page_end"],
+                "real_page_count": s["real_page_count"],
+                "blank_pages_added": s["blank_pages_added"],
+                "sheet_count": s["sheet_count"],
+                "total_set_pages": s["total_set_pages"],
+                "combined_pdf_base64": base64.b64encode(s["combined_pdf"]).decode("ascii"),
+            }
+            if url := preview_urls.get(("combined", s["set_index"])):
+                entry["combined_pdf_url"] = url
+            if s.get("fronts_pdf") is not None:
+                entry["fronts_pdf_base64"] = base64.b64encode(s["fronts_pdf"]).decode("ascii")
+                entry["backs_pdf_base64"] = base64.b64encode(s["backs_pdf"]).decode("ascii")
+                if url := preview_urls.get(("fronts", s["set_index"])):
+                    entry["fronts_pdf_url"] = url
+                if url := preview_urls.get(("backs", s["set_index"])):
+                    entry["backs_pdf_url"] = url
+            sets_json.append(entry)
+
+        return JSONResponse(content={
+            "success": True,
+            "filename": payload.filename,
+            "total_source_pages": result["total_source_pages"],
+            "final_size": result["final_size"],
+            "sheet_size": result["sheet_size"],
+            "pages_per_set": result["pages_per_set"],
+            "num_sets": result["num_sets"],
+            "sets": sets_json,
+        })
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        print(f"Error in /api/awraq/convert: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to generate Awraq sets: {str(e)}")
+
+
+class PaginationFromBlobRequest(BaseModel):
+    blob_url: str
+    filename: str = "document"
+    options: Dict[str, Any] = {}
+
+
+@app.post("/api/add-page-numbers/from-blob")
+async def add_page_numbers_from_blob(payload: PaginationFromBlobRequest):
+    """
+    Same pagination as /api/add-page-numbers, but for a file already
+    uploaded to Vercel Blob storage by the browser instead of sent as a
+    multipart request body. Vercel Serverless Functions hard-cap both the
+    request and the response body at 4.5MB (confirmed live: a page-numbers
+    request over that size came back 413 FUNCTION_PAYLOAD_TOO_LARGE), so
+    pagination.js switches to this path -- upload direct to Blob, then send
+    just the resulting blob_url -- for any file past a conservative size
+    threshold. The paginated output is itself uploaded to Blob and its URL
+    returned (rather than streamed back in the response), for the same
+    reason: stamping a header/footer onto a file close to that limit would
+    likely push the output over it too.
+    """
+    try:
+        filename = payload.filename or "document"
+        ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+        if ext not in PAGINATOR_EXTENSIONS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported file type '.{ext}'. Please upload a .docx or image file to paginate."
+            )
+        if not payload.blob_url:
+            raise HTTPException(status_code=400, detail="Missing uploaded file reference.")
+
+        try:
+            content = await asyncio.to_thread(_download_blob, payload.blob_url)
+        except requests.RequestException as e:
+            raise HTTPException(status_code=400, detail=f"Could not retrieve the uploaded file: {e}")
+
+        if not content:
+            raise HTTPException(status_code=400, detail="Uploaded document is empty.")
+
+        # The upload has been read into memory now and is never needed again
+        # -- delete it from Blob storage right away, alongside the (possibly
+        # slow) pagination itself, so nothing a user uploads is left sitting
+        # in storage and this doesn't add extra latency to the response.
+        (result_bytes, media_type), _ = await asyncio.gather(
+            asyncio.to_thread(add_page_numbers_any, content, filename, payload.options),
+            _delete_blob_safe(payload.blob_url),
+        )
+
+        base_name = os.path.splitext(filename)[0]
+        output_pathname = f"pagination-outputs/{uuid.uuid4().hex}/{base_name}_paginated.{ext}"
+        download_url = await _upload_preview_to_blob(result_bytes, output_pathname, content_type=media_type)
+
+        if download_url:
+            return JSONResponse(content={
+                "success": True,
+                "download_url": download_url,
+                "filename": f"{base_name}_paginated.{ext}",
+                "media_type": media_type,
+            })
+
+        # Blob storage unavailable for some reason (missing token, upload
+        # error) -- fall back to inline base64, same safety net as Awraq's
+        # preview upload.
+        return JSONResponse(content={
+            "success": True,
+            "content_base64": base64.b64encode(result_bytes).decode("ascii"),
+            "filename": f"{base_name}_paginated.{ext}",
+            "media_type": media_type,
+        })
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        print(f"Error in /api/add-page-numbers/from-blob: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to insert page numbers: {str(e)}")
+
+
+# ---------------------------------------------------------------------------
+# Office Converter: PDF <-> Word / Excel / PowerPoint / JPG / HTML / Markdown
+# ---------------------------------------------------------------------------
+# Every conversion here is relayed to a small, already-deployed, free Render
+# service (it has LibreOffice + Ghostscript installed, which a Vercel
+# serverless function can't run -- and since that's needed for the
+# Office -> PDF direction anyway, the PDF -> Office directions are relayed
+# too, so nothing new is bundled into this function). Mirrors the existing
+# Vercel + Render split already used for OCR in this repo (render.yaml's
+# lsd-ocr-service) -- the browser only ever talks to lsd-ocr.vercel.app.
+
+OFFICE_CONVERT_TARGETS = {
+    "pdf": ["docx", "xlsx", "pptx", "jpg", "html", "markdown"],
+    "docx": ["pdf"],
+    "xlsx": ["pdf"],
+    "pptx": ["pdf"],
+}
+
+OFFICE_CONVERT_RELAY_URL = os.environ.get(
+    "OFFICE_CONVERT_RELAY_URL", "https://pdf-file-converter-lcdocr.onrender.com"
+)
+OFFICE_CONVERT_RELAY_SECRET = os.environ.get("OFFICE_CONVERT_RELAY_SECRET", "")
+
+
+@app.get("/api/office/formats")
+async def office_convert_formats():
+    """Lists which target formats each source file extension can convert to."""
+    return JSONResponse(content={"success": True, "supported": OFFICE_CONVERT_TARGETS})
+
+
+def _office_get_ext(filename: str) -> str:
+    return filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+
+
+def _relay_convert(content: bytes, filename: str, target_format: str):
+    """Sends the file to the Render conversion microservice and returns its
+    response (content bytes, media type, content-disposition header)."""
+    headers = {}
+    if OFFICE_CONVERT_RELAY_SECRET:
+        headers["X-Convert-Secret"] = OFFICE_CONVERT_RELAY_SECRET
+    resp = requests.post(
+        f"{OFFICE_CONVERT_RELAY_URL}/api/convert",
+        files={"file": (filename, content)},
+        data={"target_format": target_format},
+        headers=headers,
+        timeout=90,
+    )
+    resp.raise_for_status()
+    return resp.content, resp.headers.get("Content-Type", "application/octet-stream"), resp.headers.get("Content-Disposition")
+
+
+@app.post("/api/office/convert")
+async def office_convert(
+    file: UploadFile = File(...),
+    target_format: str = Form(...),
+):
+    """Converts an uploaded file (PDF, or Word/Excel/PowerPoint) to the
+    requested target format and returns it as a downloadable attachment."""
+    filename = file.filename or "upload"
+    source_ext = _office_get_ext(filename)
+    target_format = target_format.lower().strip()
+
+    allowed_targets = OFFICE_CONVERT_TARGETS.get(source_ext, [])
+    if target_format not in allowed_targets:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot convert .{source_ext} to {target_format}. "
+                   f"Supported targets for .{source_ext}: {allowed_targets}",
+        )
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
+    try:
+        result_bytes, media_type, disposition = await asyncio.to_thread(
+            _relay_convert, content, filename, target_format
+        )
+    except requests.RequestException as e:
+        print(f"Office convert relay error: {e}")
+        raise HTTPException(
+            status_code=502,
+            detail="The conversion helper service is unavailable right now. Please try again shortly.",
+        )
+    except Exception as e:
+        print(f"Office convert error ({source_ext} -> {target_format}): {e}")
+        raise HTTPException(status_code=500, detail=f"Conversion failed: {str(e)}")
+
+    headers = {"Content-Disposition": disposition} if disposition else {}
+    return Response(content=result_bytes, media_type=media_type, headers=headers)
+
+
 # Serve static frontend files
 frontend_dir = os.path.join(os.path.dirname(__file__), "..", "frontend")
 if os.path.exists(frontend_dir):
@@ -506,3 +946,35 @@ async def read_converter():
     if os.path.exists(converter_file):
         return FileResponse(converter_file)
     return {"message": "Converter page not found."}
+
+
+@app.get("/phonetic")
+async def read_phonetic():
+    phonetic_file = os.path.join(frontend_dir, "phonetic.html")
+    if os.path.exists(phonetic_file):
+        return FileResponse(phonetic_file)
+    return {"message": "Phonetic typing page not found."}
+
+
+@app.get("/awraq")
+async def read_awraq():
+    awraq_file = os.path.join(frontend_dir, "awraq.html")
+    if os.path.exists(awraq_file):
+        return FileResponse(awraq_file)
+    return {"message": "Awraq converter page not found."}
+
+
+@app.get("/office")
+async def read_office():
+    office_file = os.path.join(frontend_dir, "office.html")
+    if os.path.exists(office_file):
+        return FileResponse(office_file)
+    return {"message": "Office converter page not found."}
+
+
+@app.get("/pagination")
+async def read_pagination():
+    pagination_file = os.path.join(frontend_dir, "pagination.html")
+    if os.path.exists(pagination_file):
+        return FileResponse(pagination_file)
+    return {"message": "Pagination page not found."}

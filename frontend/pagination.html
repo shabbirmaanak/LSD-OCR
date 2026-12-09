@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Insert Page Numbers - Lisan al-Dawat Tools</title>
+    <meta name="description" content="Upload a .docx or image without page numbers and get a paginated copy back — Western, Eastern Arabic-Indic or Persian/Urdu digits, free, no login.">
+    <!-- Favicon -->
+    <link rel="icon" type="image/png" href="/static/img/logo.png">
+    <!-- Google Fonts: Amiri, Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="bg-[#fbfaf7] text-slate-800 min-h-screen flex flex-col antialiased selection:bg-[#1d4d90] selection:text-white">
+
+    <div class="gold-rule"></div>
+
+    <!-- Navigation Header -->
+    <header class="bg-white/90 backdrop-blur-md border-b border-[#e7e2d6] sticky top-0 z-40 px-4 py-3 shadow-sm">
+        <div class="max-w-[1000px] mx-auto flex items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+                <a href="/" title="Back to all tools" class="shrink-0">
+                    <img src="/static/img/logo.png" alt="Lisan Al Dawat Logo" class="w-10 h-10 rounded-xl border border-[#d4a53a]/40 object-contain bg-[#eef4fb] p-0.5 shadow-sm hover:scale-105 transition">
+                </a>
+                <div class="flex flex-col leading-tight">
+                    <a href="/" class="text-base sm:text-lg font-bold text-[#1d4d90] tracking-wide hover:underline w-fit">
+                        Insert Page Numbers
+                    </a>
+                    <p class="hidden sm:block text-[11px] text-slate-500">Paginate a Word document or image — any digit style, any font.</p>
+                </div>
+            </div>
+
+            <a href="/" class="bg-white hover:bg-[#f3ede3] text-slate-600 border border-[#d6cbba] px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
+                <i class="fa-solid fa-grip text-slate-400"></i>
+                <span>All Tools</span>
+            </a>
+        </div>
+    </header>
+
+    <main class="flex-1 flex flex-col max-w-[900px] w-full mx-auto p-3 sm:p-5 gap-4">
+
+        <!-- Upload -->
+        <section class="bg-white border border-[#e7e2d6] rounded-2xl p-4 sm:p-5 shadow-sm">
+            <div id="pn-drop-zone" class="relative border-2 border-dashed border-[#d6cbba] rounded-xl p-8 text-center cursor-pointer hover:border-[#1d4d90] transition bg-[#fbfaf7]">
+                <input type="file" id="pn-file-input" accept=".docx,.png,.jpg,.jpeg,.webp,.bmp,.tiff" class="hidden">
+                <i class="fa-solid fa-hashtag text-3xl text-[#1d4d90] mb-2"></i>
+                <p class="text-sm font-semibold text-slate-700">Click to upload, or drag &amp; drop a document here</p>
+                <p class="text-xs text-slate-500 mt-1">Accepts Word (.docx) and images (.png, .jpg, .webp, .bmp, .tiff)</p>
+                <p id="pn-file-name" class="text-xs text-[#1d4d90] font-semibold mt-2"></p>
+            </div>
+        </section>
+
+        <!-- Options -->
+        <section id="pn-options-section" class="hidden bg-white border border-[#e7e2d6] rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col gap-4 text-xs text-slate-700">
+
+            <!-- Format / Start From -->
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label class="font-semibold text-slate-600 block mb-1.5">Format</label>
+                    <div class="flex items-center gap-4">
+                        <label class="flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="pn-format" id="pn-format-1" value="1" checked class="accent-[#1d4d90]">
+                            <span>1</span>
+                        </label>
+                        <label class="flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="pn-format" id="pn-format-01" value="01" class="accent-[#1d4d90]">
+                            <span>01</span>
+                        </label>
+                    </div>
+                </div>
+                <div>
+                    <label for="pn-start-from" class="font-semibold text-slate-600 block mb-1.5">Start From</label>
+                    <input type="number" id="pn-start-from" value="1" min="1" class="w-full bg-[#fbfaf7] border border-[#d8d0c2] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#1d4d90]">
+                </div>
+            </div>
+
+            <!-- Margin / Text Size -->
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label for="pn-margin" class="font-semibold text-slate-600 block mb-1.5">Margin</label>
+                    <div class="flex gap-1.5">
+                        <input type="number" id="pn-margin" value="5" min="0" step="0.5" class="w-full bg-[#fbfaf7] border border-[#d8d0c2] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#1d4d90]">
+                        <select id="pn-margin-unit" class="bg-[#fbfaf7] border border-[#d8d0c2] rounded-lg px-2 py-1.5 focus:outline-none focus:border-[#1d4d90]">
+                            <option value="mm" selected>mm</option>
+                            <option value="cm">cm</option>
+                            <option value="in">in</option>
+                            <option value="pt">pt</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label for="pn-text-size" class="font-semibold text-slate-600 block mb-1.5">Text Size</label>
+                    <input type="number" id="pn-text-size" value="12" min="6" max="72" class="w-full bg-[#fbfaf7] border border-[#d8d0c2] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#1d4d90]">
+                </div>
+            </div>
+
+            <!-- Align -->
+            <div>
+                <label for="pn-align" class="font-semibold text-slate-600 block mb-1.5">Align</label>
+                <select id="pn-align" class="w-full bg-[#fbfaf7] border border-[#d8d0c2] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#1d4d90]">
+                    <option value="left">Left</option>
+                    <option value="center" selected>Center</option>
+                    <option value="right">Right</option>
+                </select>
+            </div>
+
+            <!-- Digit Style / Font -->
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label for="pn-digit-style" class="font-semibold text-slate-600 block mb-1.5">Digit Style</label>
+                    <select id="pn-digit-style" class="w-full bg-[#fbfaf7] border border-[#d8d0c2] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#1d4d90]">
+                        <option value="western" selected>Western (1, 2, 3)</option>
+                        <option value="eastern_arabic">Eastern Arabic-Indic (١, ٢, ٣)</option>
+                        <option value="persian">Persian / Urdu (۱, ۲, ۳)</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="pn-font" class="font-semibold text-slate-600 block mb-1.5">Font</label>
+                    <select id="pn-font" class="w-full bg-[#fbfaf7] border border-[#d8d0c2] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#1d4d90]">
+                        <option value="" selected>Default (Latin)</option>
+                        <option value="Amiri">Amiri</option>
+                        <option value="Al Kanz">Al Kanz</option>
+                        <option value="Al Fatemi">Al Fatemi</option>
+                        <option value="Kanz al Marjaan">Kanz al Marjaan</option>
+                        <option value="Kanz al Yaqoot">Kanz al Yaqoot</option>
+                        <option value="Kanz al Lulu">Kanz al Lulu</option>
+                    </select>
+                </div>
+            </div>
+            <p id="pn-docx-digit-note" class="hidden text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 -mt-2">
+                Word documents use a live page-count field. Its digit shape follows Word's own "Numeral" display setting, not this file — literal words in your text pattern still use the font/digits you pick here.
+            </p>
+
+            <!-- Placement -->
+            <div class="border border-[#e7e2d6] rounded-xl p-3">
+                <h3 class="font-semibold text-slate-600 mb-2">Placement</h3>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <p class="text-slate-500 mb-1">Odd Pages</p>
+                        <label class="flex items-center gap-1.5 cursor-pointer mb-1">
+                            <input type="radio" name="pn-odd-placement" value="top" class="accent-[#1d4d90]">
+                            <span>Top</span>
+                        </label>
+                        <label class="flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="pn-odd-placement" value="bottom" checked class="accent-[#1d4d90]">
+                            <span>Bottom</span>
+                        </label>
+                    </div>
+                    <div>
+                        <p class="text-slate-500 mb-1">Even Pages</p>
+                        <label class="flex items-center gap-1.5 cursor-pointer mb-1">
+                            <input type="radio" name="pn-even-placement" value="top" class="accent-[#1d4d90]">
+                            <span>Top</span>
+                        </label>
+                        <label class="flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="pn-even-placement" value="bottom" checked class="accent-[#1d4d90]">
+                            <span>Bottom</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Custom Text Pattern -->
+            <div>
+                <label for="pn-text" class="font-semibold text-slate-600 block mb-1.5">Text</label>
+                <input type="text" id="pn-text" value="Page *page* of *pages*" class="w-full bg-[#fbfaf7] border border-[#d8d0c2] rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#1d4d90]">
+                <p class="text-[11px] text-slate-400 mt-1">Use <code>*page*</code> and <code>*pages*</code> as placeholders.</p>
+            </div>
+
+            <!-- Preview -->
+            <div id="pn-preview" class="bg-[#fbfaf7] border border-[#e7e2d6] rounded-lg px-3 py-2 text-slate-600 font-medium">Preview: Page 1 of 1</div>
+
+            <!-- Options -->
+            <div class="flex items-center justify-between">
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" id="pn-skip-first" class="accent-[#1d4d90]">
+                    <span>Skip first page</span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer" title="Clears any existing header/footer content first. Applies to .docx only.">
+                    <input type="checkbox" id="pn-overwrite" checked class="accent-[#1d4d90]">
+                    <span>Overwrite existing</span>
+                </label>
+            </div>
+
+            <button id="pn-btn-apply" class="w-full bg-[#1d4d90] hover:bg-[#123766] disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-xl text-sm shadow-sm transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-hashtag"></i>
+                <span>Insert Page Numbers</span>
+            </button>
+        </section>
+
+        <!-- Status -->
+        <section id="pn-status-box" class="hidden bg-[#fff8e6] border border-[#d4a53a]/40 text-[#8a6a1e] rounded-xl p-3.5 text-sm font-medium"></section>
+
+        <!-- Result -->
+        <section id="pn-result-box" class="hidden bg-[#eef9f1] border border-[#1e7e42]/30 rounded-2xl p-5 text-center">
+            <p class="text-[#1e7e42] font-bold text-sm mb-3">
+                <i class="fa-solid fa-circle-check mr-1.5"></i>Page numbers inserted
+            </p>
+            <a id="pn-download-link" download class="inline-flex items-center gap-2 bg-[#1d4d90] hover:bg-[#163a6e] text-white font-bold text-sm px-6 py-2.5 rounded-xl transition shadow-sm">
+                <i class="fa-solid fa-download"></i>
+                <span>Download file</span>
+            </a>
+        </section>
+
+        <!-- Note -->
+        <section class="bg-white border border-[#e7e2d6] rounded-2xl p-4 sm:p-5 shadow-sm text-xs text-slate-600 leading-relaxed">
+            <h3 class="font-bold text-[#8a6a1e] text-sm mb-2 flex items-center gap-2"><i class="fa-solid fa-circle-info"></i> Good to know</h3>
+            <ul class="list-disc space-y-1" style="padding-left:1.1rem;">
+                <li>"1" and "١" are genuinely different glyphs — pick Eastern Arabic-Indic or Persian/Urdu above if that's what your document needs, and pick a font that actually carries those glyphs.</li>
+                <li>Word (.docx) files get a live page-count field in the header/footer, so page numbers keep working if you add or remove pages afterward.</li>
+                <li>Images get a single number stamped directly onto the page (one per frame for a multi-page TIFF/GIF).</li>
+                <li>PDF and PowerPoint pagination aren't supported here yet.</li>
+            </ul>
+        </section>
+
+    </main>
+
+    <footer class="px-5 py-6 text-center text-[11px] text-slate-400">
+        <p>Built for the Dawoodi Bohra community &middot; 100% offline, no AI, no data leaves the community</p>
+    </footer>
+
+    <script type="module">
+        import { upload } from 'https://esm.sh/@vercel/blob@latest/client';
+        window.__paginationBlobUpload = upload;
+    </script>
+    <script src="/static/js/pagination.js"></script>
+</body>
+</html>

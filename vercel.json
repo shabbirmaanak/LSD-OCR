@@ -6,7 +6,15 @@
       "use": "@vercel/python"
     },
     {
+      "src": "api/awraq-blob-auth.js",
+      "use": "@vercel/node"
+    },
+    {
       "src": "api/blob-upload-token.mjs",
+      "use": "@vercel/node"
+    },
+    {
+      "src": "api/pagination-blob-auth.js",
       "use": "@vercel/node"
     },
     {
@@ -20,8 +28,16 @@
       "dest": "/frontend/$1"
     },
     {
+      "src": "/api/awraq/blob-auth",
+      "dest": "/api/awraq-blob-auth.js"
+    },
+    {
       "src": "/api/blob-upload-token",
       "dest": "/api/blob-upload-token.mjs"
+    },
+    {
+      "src": "/api/pagination/blob-auth",
+      "dest": "/api/pagination-blob-auth.js"
     },
     {
       "src": "/api/(.*)",
@@ -36,8 +52,30 @@
       "dest": "/frontend/converter.html"
     },
     {
+      "src": "/phonetic",
+      "dest": "/frontend/phonetic.html"
+    },
+    {
+      "src": "/awraq",
+      "dest": "/frontend/awraq.html"
+    },
+    {
+      "src": "/office",
+      "dest": "/frontend/office.html"
+    },
+    {
+      "src": "/pagination",
+      "dest": "/frontend/pagination.html"
+    },
+    {
       "src": "/(.*)",
       "dest": "/frontend/index.html"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/awraq/cleanup",
+      "schedule": "0 3 * * *"
     }
   ]
 }

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF &amp; Office Converter - Lisan al-Dawat Tools</title>
+    <meta name="description" content="Convert PDF to Word, Excel or PowerPoint and back again — free, no login, no AI, nothing stored.">
+    <!-- Favicon -->
+    <link rel="icon" type="image/png" href="/static/img/logo.png">
+    <!-- Google Fonts: Amiri, Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="bg-[#fbfaf7] text-slate-800 min-h-screen flex flex-col antialiased selection:bg-[#1d4d90] selection:text-white">
+
+    <div class="gold-rule"></div>
+
+    <!-- Navigation Header -->
+    <header class="bg-white/90 backdrop-blur-md border-b border-[#e7e2d6] sticky top-0 z-40 px-4 py-3 shadow-sm">
+        <div class="max-w-[1100px] mx-auto flex items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+                <a href="/" title="Back to all tools" class="shrink-0">
+                    <img src="/static/img/logo.png" alt="Lisan Al Dawat Logo" class="w-10 h-10 rounded-xl border border-[#d4a53a]/40 object-contain bg-[#eef4fb] p-0.5 shadow-sm hover:scale-105 transition">
+                </a>
+                <div class="flex flex-col leading-tight">
+                    <a href="/" class="text-base sm:text-lg font-bold text-[#1d4d90] tracking-wide hover:underline w-fit">
+                        PDF &amp; Office Converter
+                    </a>
+                    <p class="hidden sm:block text-[11px] text-slate-500">Switch between PDF and Word, Excel or PowerPoint, JPG, HTML or Markdown.</p>
+                </div>
+            </div>
+
+            <a href="/" class="bg-white hover:bg-[#f3ede3] text-slate-600 border border-[#d6cbba] px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
+                <i class="fa-solid fa-grip text-slate-400"></i>
+                <span>All Tools</span>
+            </a>
+        </div>
+    </header>
+
+    <main class="flex-1 flex flex-col max-w-[900px] w-full mx-auto p-3 sm:p-5 gap-4">
+
+        <!-- Upload -->
+        <section class="bg-white border border-[#e7e2d6] rounded-2xl p-4 sm:p-5 shadow-sm">
+            <div id="office-drop-zone" class="relative border-2 border-dashed border-[#d6cbba] rounded-xl p-8 text-center cursor-pointer hover:border-[#1d4d90] transition bg-[#fbfaf7]">
+                <input type="file" id="office-file-input" accept=".pdf,.docx,.xlsx,.pptx" class="hidden">
+                <i class="fa-solid fa-cloud-arrow-up text-3xl text-[#1d4d90] mb-2"></i>
+                <p class="text-sm font-semibold text-slate-700">Click to upload, or drag &amp; drop a file here</p>
+                <p class="text-xs text-slate-500 mt-1">Accepts PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx)</p>
+                <p id="office-file-name" class="text-xs text-[#1d4d90] font-semibold mt-2"></p>
+            </div>
+        </section>
+
+        <!-- Target format + convert -->
+        <section id="office-target-section" class="hidden bg-white border border-[#e7e2d6] rounded-2xl p-4 sm:p-5 shadow-sm">
+            <label class="text-xs font-bold text-[#1d4d90] block mb-1.5">Convert to</label>
+            <div class="flex flex-col sm:flex-row gap-3">
+                <select id="office-target-format" class="flex-1 bg-[#fbfaf7] border border-[#d6cbba] rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none focus:border-[#1d4d90]"></select>
+                <button id="office-convert-btn" class="bg-[#1d4d90] hover:bg-[#163a6e] text-white font-bold text-sm px-6 py-2.5 rounded-xl transition shadow-sm">
+                    Convert
+                </button>
+            </div>
+        </section>
+
+        <!-- Status -->
+        <section id="office-status-box" class="hidden bg-[#fff8e6] border border-[#d4a53a]/40 text-[#8a6a1e] rounded-xl p-3.5 text-sm font-medium"></section>
+
+        <!-- Result -->
+        <section id="office-result-box" class="hidden bg-[#eef9f1] border border-[#1e7e42]/30 rounded-2xl p-5 text-center">
+            <p class="text-[#1e7e42] font-bold text-sm mb-3">
+                <i class="fa-solid fa-circle-check mr-1.5"></i>Conversion complete
+            </p>
+            <a id="office-download-link" download class="inline-flex items-center gap-2 bg-[#1d4d90] hover:bg-[#163a6e] text-white font-bold text-sm px-6 py-2.5 rounded-xl transition shadow-sm">
+                <i class="fa-solid fa-download"></i>
+                <span>Download file</span>
+            </a>
+        </section>
+
+        <!-- Note -->
+        <section class="bg-white border border-[#e7e2d6] rounded-2xl p-4 sm:p-5 shadow-sm">
+            <h3 class="text-[12.5px] font-bold text-slate-700 mb-1.5"><i class="fa-solid fa-circle-info text-[#1d4d90] mr-1"></i>Good to know</h3>
+            <p class="text-[12px] text-slate-500 leading-relaxed">
+                Converting a PDF back to Word, Excel or PowerPoint rebuilds a new, editable file from the PDF's layout — it is not literally
+                recovering the original file, since a PDF does not store that structure. Fidelity is strongest for Word, HTML and Markdown;
+                Excel works best when the PDF has a clean table; PowerPoint approximates the original text box positions. If a page has no
+                selectable text (e.g. it was exported as a flattened image), text is recovered with OCR instead, which can take a few minutes
+                per page and may misread a stray character here and there.
+            </p>
+        </section>
+
+    </main>
+
+    <footer class="px-5 py-6 text-center text-[11px] text-slate-400">
+        <p>Built for the Dawoodi Bohra community &middot; 100% offline where possible, no AI, nothing stored</p>
+    </footer>
+
+    <script src="/static/js/office.js"></script>
+</body>
+</html>
