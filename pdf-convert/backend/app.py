@@ -6,6 +6,9 @@ no shared code with /backend or /frontend at the repo root.
 
 import asyncio
 import os
+import threading
+import time
+import uuid
 from urllib.parse import quote
 
 from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Response
@@ -156,6 +159,122 @@ async def convert_file(
 
     return Response(
         content=result_bytes,
+        media_type=mime_type,
+        headers={
+            "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{encoded_name}"
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# Async job API: OCR on image-only PDFs can take minutes per page on a free,
+# CPU-limited host, and most hosting proxies (including Render's) kill an
+# HTTP request that sits quiet for ~5 minutes without sending any response
+# bytes. A single long-held "upload and wait" request can't survive that for
+# a multi-page scan, so this starts the conversion in a background thread and
+# lets the client poll for completion instead of holding one request open.
+# ---------------------------------------------------------------------------
+JOBS = {}
+JOBS_LOCK = threading.Lock()
+JOB_TTL_SECONDS = 3600  # drop finished jobs an hour after creation
+
+
+def _cleanup_jobs():
+    now = time.time()
+    with JOBS_LOCK:
+        expired = [jid for jid, job in JOBS.items() if now - job["created_at"] > JOB_TTL_SECONDS]
+        for jid in expired:
+            JOBS.pop(jid, None)
+
+
+def _run_job(job_id: str, source_ext: str, target_format: str, content: bytes):
+    try:
+        result_bytes, is_zip = _run_conversion(source_ext, target_format, content)
+        with JOBS_LOCK:
+            JOBS[job_id].update(status="done", result_bytes=result_bytes, is_zip=is_zip)
+    except HTTPException as e:
+        with JOBS_LOCK:
+            JOBS[job_id].update(status="error", error=e.detail)
+    except Exception as e:
+        print(f"Conversion job {job_id} error ({source_ext} -> {target_format}): {e}")
+        with JOBS_LOCK:
+            JOBS[job_id].update(status="error", error=str(e))
+
+
+@app.post("/api/convert/start")
+async def convert_start(file: UploadFile = File(...), target_format: str = Form(...)):
+    """Accepts the file, starts the conversion in the background, and returns
+    immediately with a job id to poll instead of waiting on the result."""
+    filename = file.filename or "upload"
+    source_ext = _get_ext(filename)
+    target_format = target_format.lower().strip()
+
+    if target_format not in TARGET_FORMATS:
+        raise HTTPException(status_code=400, detail=f"Unsupported target format: {target_format}")
+
+    allowed_targets = SUPPORTED_CONVERSIONS.get(source_ext, [])
+    if target_format not in allowed_targets:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot convert .{source_ext} to {target_format}. "
+                   f"Supported targets for .{source_ext}: {allowed_targets}",
+        )
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
+    _cleanup_jobs()
+
+    job_id = uuid.uuid4().hex
+    base_name = filename.rsplit(".", 1)[0] if "." in filename else filename
+    with JOBS_LOCK:
+        JOBS[job_id] = {
+            "status": "pending",
+            "created_at": time.time(),
+            "base_name": base_name,
+            "target_format": target_format,
+            "result_bytes": None,
+            "is_zip": False,
+            "error": None,
+        }
+
+    threading.Thread(
+        target=_run_job, args=(job_id, source_ext, target_format, content), daemon=True
+    ).start()
+
+    return JSONResponse(content={"success": True, "job_id": job_id})
+
+
+@app.get("/api/convert/status/{job_id}")
+async def convert_status(job_id: str):
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found or expired.")
+    return JSONResponse(content={"status": job["status"], "error": job.get("error")})
+
+
+@app.get("/api/convert/result/{job_id}")
+async def convert_result(job_id: str):
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found or expired.")
+    if job["status"] == "pending":
+        raise HTTPException(status_code=409, detail="Conversion still in progress.")
+    if job["status"] == "error":
+        raise HTTPException(status_code=500, detail=job.get("error") or "Conversion failed.")
+
+    out_ext, mime_type = TARGET_FORMATS[job["target_format"]]
+    if job["is_zip"]:
+        out_ext, mime_type = "zip", "application/zip"
+
+    ascii_name = f"converted.{out_ext}"
+    encoded_name = quote(f"{job['base_name']}.{out_ext}")
+
+    return Response(
+        content=job["result_bytes"],
         media_type=mime_type,
         headers={
             "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{encoded_name}"
