@@ -400,13 +400,14 @@ async def add_page_numbers(
     options_json: str = Form(...)
 ):
     """
-    Accepts an uploaded printable document (.docx or an image) without page
-    numbers, plus pagination settings from the "Insert Page Numbers"
-    dialog, and returns a copy with page numbers applied:
+    Accepts an uploaded printable document (.docx, .pdf, or an image)
+    without page numbers, plus pagination settings from the "Insert Page
+    Numbers" dialog, and returns a copy with page numbers applied:
     - .docx -> live Word PAGE/NUMPAGES fields in the header/footer
+    - .pdf  -> a single stamp overlaid per page
     - image -> a single stamp (per frame, for multi-page TIFF/GIF)
 
-    PDF/PPTX are not supported here -- see backend/paginator.py's module
+    PPTX is not supported here -- see backend/paginator.py's module
     docstring for why (Vercel Lambda size limit).
     """
     try:
@@ -415,7 +416,7 @@ async def add_page_numbers(
         if ext not in PAGINATOR_EXTENSIONS:
             raise HTTPException(
                 status_code=400,
-                detail=f"Unsupported file type '.{ext}'. Please upload a .docx or image file to paginate."
+                detail=f"Unsupported file type '.{ext}'. Please upload a .docx, .pdf, or image file to paginate."
             )
 
         content = await file.read()
@@ -753,7 +754,7 @@ async def add_page_numbers_from_blob(payload: PaginationFromBlobRequest):
         if ext not in PAGINATOR_EXTENSIONS:
             raise HTTPException(
                 status_code=400,
-                detail=f"Unsupported file type '.{ext}'. Please upload a .docx or image file to paginate."
+                detail=f"Unsupported file type '.{ext}'. Please upload a .docx, .pdf, or image file to paginate."
             )
         if not payload.blob_url:
             raise HTTPException(status_code=400, detail="Missing uploaded file reference.")
