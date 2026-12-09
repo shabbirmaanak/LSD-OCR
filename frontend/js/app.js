@@ -669,6 +669,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 150);
     }
 
+    function setPreloaderPercent(pct) {
+        const percentEl = document.getElementById('preloader-percent-text');
+        const circlePath = document.getElementById('preloader-progress-circle');
+        if (window.preloaderInterval) clearInterval(window.preloaderInterval);
+        const clamped = Math.max(0, Math.min(100, pct));
+        if (percentEl) percentEl.textContent = `${clamped}%`;
+        if (circlePath) circlePath.setAttribute('stroke-dasharray', `${clamped}, 100`);
+    }
+
     function hidePreloader() {
         const preloader = document.getElementById('upload-preloader');
         const percentEl = document.getElementById('preloader-percent-text');
@@ -712,10 +721,44 @@ document.addEventListener('DOMContentLoaded', () => {
                 updateStatus(`Uploading large file ${file.name} (${sizeMb} MB)...`, true);
                 showPreloader("Uploading Large File...", "Sending it straight to secure storage before conversion begins");
                 const { upload } = await import('https://esm.sh/@vercel/blob@2.9.0/client');
-                const blobResult = await upload(file.name, file, {
-                    access: 'private',
-                    handleUploadUrl: '/api/blob-upload-token',
-                });
+
+                // The default (chunked, multi-request) upload can stall
+                // partway through on a weak or carrier-restricted mobile
+                // connection with no visible error - just a frozen progress
+                // bar (confirmed: reported stuck at 90% on mobile Chrome).
+                // Forcing a single request removes that chunked-retry path,
+                // and a stall watchdog (reset on every real progress event)
+                // aborts and reports a clear error instead of spinning
+                // forever if the connection genuinely drops.
+                const uploadController = new AbortController();
+                const STALL_TIMEOUT_MS = 45000;
+                let stallTimer = setTimeout(() => uploadController.abort(), STALL_TIMEOUT_MS);
+                const resetStallTimer = () => {
+                    clearTimeout(stallTimer);
+                    stallTimer = setTimeout(() => uploadController.abort(), STALL_TIMEOUT_MS);
+                };
+
+                let blobResult;
+                try {
+                    blobResult = await upload(file.name, file, {
+                        access: 'private',
+                        handleUploadUrl: '/api/blob-upload-token',
+                        multipart: false,
+                        abortSignal: uploadController.signal,
+                        onUploadProgress: ({ percentage }) => {
+                            resetStallTimer();
+                            setPreloaderPercent(Math.round(percentage));
+                        },
+                    });
+                } catch (uploadErr) {
+                    if (uploadController.signal.aborted) {
+                        throw new Error("Upload stalled (no progress for 45 seconds). This can happen on a weak or carrier-restricted mobile connection - please try again, ideally on Wi-Fi.");
+                    }
+                    throw uploadErr;
+                } finally {
+                    clearTimeout(stallTimer);
+                }
+
                 formData.append('blob_url', blobResult.url);
                 formData.append('blob_filename', file.name);
                 showPreloader("Extracting & Converting Document...", "Applying Lisan al-Dawat rules and preserving original layout");
