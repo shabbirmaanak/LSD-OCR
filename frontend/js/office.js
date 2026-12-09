@@ -8,6 +8,15 @@ const FORMAT_LABELS = {
   markdown: "Markdown",
 };
 
+// Conversion (especially OCR on image-only PDFs) can take minutes on a free,
+// CPU-limited host, and most hosting proxies kill an HTTP request that sits
+// quiet for a few minutes without any response bytes. So the file is sent
+// straight to the conversion service's own job API: it starts the job and
+// returns right away, and this page polls for completion instead of holding
+// one long request open.
+const CONVERTER_BASE_URL = "https://pdf-file-converter-lcdocr.onrender.com";
+const POLL_INTERVAL_MS = 3000;
+
 const dropZone = document.getElementById("office-drop-zone");
 const fileInput = document.getElementById("office-file-input");
 const fileNameEl = document.getElementById("office-file-name");
@@ -104,6 +113,32 @@ fileInput.addEventListener("change", (e) => {
   handleFile(e.target.files[0]);
 });
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function pollUntilDone(jobId) {
+  const startedAt = Date.now();
+  while (true) {
+    const res = await fetch(`${CONVERTER_BASE_URL}/api/convert/status/${jobId}`);
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({ detail: "Lost track of the conversion job." }));
+      throw new Error(errData.detail || "Lost track of the conversion job.");
+    }
+    const data = await res.json();
+
+    if (data.status === "done") return;
+    if (data.status === "error") throw new Error(data.error || "Conversion failed.");
+
+    const elapsed = Math.round((Date.now() - startedAt) / 1000);
+    showStatus(
+      `Converting ${currentFile.name}... (${elapsed}s) This can take a few minutes for ` +
+        `image-based PDFs that need OCR.`
+    );
+    await sleep(POLL_INTERVAL_MS);
+  }
+}
+
 convertBtn.addEventListener("click", async () => {
   if (!currentFile) return;
 
@@ -111,25 +146,36 @@ convertBtn.addEventListener("click", async () => {
   convertBtn.disabled = true;
   convertBtn.classList.add("opacity-60");
   resetResult();
-  showStatus(`Converting ${currentFile.name} to ${FORMAT_LABELS[targetFormat] || targetFormat}...`);
+  showStatus(`Uploading ${currentFile.name}...`);
 
   const formData = new FormData();
   formData.append("file", currentFile);
   formData.append("target_format", targetFormat);
 
   try {
-    const res = await fetch("/api/office/convert", {
+    const startRes = await fetch(`${CONVERTER_BASE_URL}/api/convert/start`, {
       method: "POST",
       body: formData,
     });
 
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({ detail: "Conversion failed." }));
+    if (!startRes.ok) {
+      const errData = await startRes.json().catch(() => ({ detail: "Conversion failed to start." }));
+      throw new Error(errData.detail || "Conversion failed to start.");
+    }
+
+    const { job_id: jobId } = await startRes.json();
+
+    showStatus(`Converting ${currentFile.name} to ${FORMAT_LABELS[targetFormat] || targetFormat}...`);
+    await pollUntilDone(jobId);
+
+    const resultRes = await fetch(`${CONVERTER_BASE_URL}/api/convert/result/${jobId}`);
+    if (!resultRes.ok) {
+      const errData = await resultRes.json().catch(() => ({ detail: "Conversion failed." }));
       throw new Error(errData.detail || "Conversion failed.");
     }
 
-    const blob = await res.blob();
-    const disposition = res.headers.get("Content-Disposition") || "";
+    const blob = await resultRes.blob();
+    const disposition = resultRes.headers.get("Content-Disposition") || "";
     let outName = "converted_file";
     const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
     if (match && match[1]) {

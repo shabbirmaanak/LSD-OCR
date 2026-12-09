@@ -88,7 +88,9 @@
             <p class="text-[12px] text-slate-500 leading-relaxed">
                 Converting a PDF back to Word, Excel or PowerPoint rebuilds a new, editable file from the PDF's layout — it is not literally
                 recovering the original file, since a PDF does not store that structure. Fidelity is strongest for Word, HTML and Markdown;
-                Excel works best when the PDF has a clean table; PowerPoint approximates the original text box positions.
+                Excel works best when the PDF has a clean table; PowerPoint approximates the original text box positions. If a page has no
+                selectable text (e.g. it was exported as a flattened image), text is recovered with OCR instead, which can take a few minutes
+                per page and may misread a stray character here and there.
             </p>
         </section>
 
