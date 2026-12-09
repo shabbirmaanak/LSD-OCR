@@ -722,14 +722,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 showPreloader("Uploading Large File...", "Sending it straight to secure storage before conversion begins");
                 const { upload } = await import('https://esm.sh/@vercel/blob@2.9.0/client');
 
-                // The default (chunked, multi-request) upload can stall
-                // partway through on a weak or carrier-restricted mobile
-                // connection with no visible error - just a frozen progress
-                // bar (confirmed: reported stuck at 90% on mobile Chrome).
-                // Forcing a single request removes that chunked-retry path,
-                // and a stall watchdog (reset on every real progress event)
-                // aborts and reports a clear error instead of spinning
-                // forever if the connection genuinely drops.
+                // multipart:true splits the upload into independent 8MB
+                // parts. Confirmed from @vercel/blob's own source: every
+                // part (and a non-multipart single request) is wrapped in
+                // up to 10 automatic retries on a transient network error,
+                // but a single-request upload's retry restarts the ENTIRE
+                // file from byte 0 - on a connection with any instability
+                // that looks exactly like the progress bar resetting to
+                // ~0% and climbing back to ~99% over and over (reported:
+                // 5 full cycles on mobile Chrome). With multipart, a failed
+                // part only redoes that one part, so progress keeps moving
+                // forward overall. The stall watchdog stays as a backstop
+                // for a connection that's truly dead, not just flaky.
                 const uploadController = new AbortController();
                 const STALL_TIMEOUT_MS = 45000;
                 let stallTimer = setTimeout(() => uploadController.abort(), STALL_TIMEOUT_MS);
@@ -743,7 +747,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     blobResult = await upload(file.name, file, {
                         access: 'private',
                         handleUploadUrl: '/api/blob-upload-token',
-                        multipart: false,
+                        multipart: true,
                         abortSignal: uploadController.signal,
                         onUploadProgress: ({ percentage }) => {
                             resetStallTimer();
