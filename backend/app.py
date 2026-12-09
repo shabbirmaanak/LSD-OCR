@@ -666,6 +666,98 @@ async def awraq_convert(payload: AwraqConvertRequest):
         raise HTTPException(status_code=500, detail=f"Failed to generate Awraq sets: {str(e)}")
 
 
+# ---------------------------------------------------------------------------
+# Office Converter: PDF <-> Word / Excel / PowerPoint / JPG / HTML / Markdown
+# ---------------------------------------------------------------------------
+# Every conversion here is relayed to a small, already-deployed, free Render
+# service (it has LibreOffice + Ghostscript installed, which a Vercel
+# serverless function can't run -- and since that's needed for the
+# Office -> PDF direction anyway, the PDF -> Office directions are relayed
+# too, so nothing new is bundled into this function). Mirrors the existing
+# Vercel + Render split already used for OCR in this repo (render.yaml's
+# lsd-ocr-service) -- the browser only ever talks to lsd-ocr.vercel.app.
+
+OFFICE_CONVERT_TARGETS = {
+    "pdf": ["docx", "xlsx", "pptx", "jpg", "html", "markdown"],
+    "docx": ["pdf"],
+    "xlsx": ["pdf"],
+    "pptx": ["pdf"],
+}
+
+OFFICE_CONVERT_RELAY_URL = os.environ.get(
+    "OFFICE_CONVERT_RELAY_URL", "https://pdf-file-converter-lcdocr.onrender.com"
+)
+OFFICE_CONVERT_RELAY_SECRET = os.environ.get("OFFICE_CONVERT_RELAY_SECRET", "")
+
+
+@app.get("/api/office/formats")
+async def office_convert_formats():
+    """Lists which target formats each source file extension can convert to."""
+    return JSONResponse(content={"success": True, "supported": OFFICE_CONVERT_TARGETS})
+
+
+def _office_get_ext(filename: str) -> str:
+    return filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+
+
+def _relay_convert(content: bytes, filename: str, target_format: str):
+    """Sends the file to the Render conversion microservice and returns its
+    response (content bytes, media type, content-disposition header)."""
+    headers = {}
+    if OFFICE_CONVERT_RELAY_SECRET:
+        headers["X-Convert-Secret"] = OFFICE_CONVERT_RELAY_SECRET
+    resp = requests.post(
+        f"{OFFICE_CONVERT_RELAY_URL}/api/convert",
+        files={"file": (filename, content)},
+        data={"target_format": target_format},
+        headers=headers,
+        timeout=90,
+    )
+    resp.raise_for_status()
+    return resp.content, resp.headers.get("Content-Type", "application/octet-stream"), resp.headers.get("Content-Disposition")
+
+
+@app.post("/api/office/convert")
+async def office_convert(
+    file: UploadFile = File(...),
+    target_format: str = Form(...),
+):
+    """Converts an uploaded file (PDF, or Word/Excel/PowerPoint) to the
+    requested target format and returns it as a downloadable attachment."""
+    filename = file.filename or "upload"
+    source_ext = _office_get_ext(filename)
+    target_format = target_format.lower().strip()
+
+    allowed_targets = OFFICE_CONVERT_TARGETS.get(source_ext, [])
+    if target_format not in allowed_targets:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot convert .{source_ext} to {target_format}. "
+                   f"Supported targets for .{source_ext}: {allowed_targets}",
+        )
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
+    try:
+        result_bytes, media_type, disposition = await asyncio.to_thread(
+            _relay_convert, content, filename, target_format
+        )
+    except requests.RequestException as e:
+        print(f"Office convert relay error: {e}")
+        raise HTTPException(
+            status_code=502,
+            detail="The conversion helper service is unavailable right now. Please try again shortly.",
+        )
+    except Exception as e:
+        print(f"Office convert error ({source_ext} -> {target_format}): {e}")
+        raise HTTPException(status_code=500, detail=f"Conversion failed: {str(e)}")
+
+    headers = {"Content-Disposition": disposition} if disposition else {}
+    return Response(content=result_bytes, media_type=media_type, headers=headers)
+
+
 # Serve static frontend files
 frontend_dir = os.path.join(os.path.dirname(__file__), "..", "frontend")
 if os.path.exists(frontend_dir):
@@ -710,3 +802,11 @@ async def read_awraq():
     if os.path.exists(awraq_file):
         return FileResponse(awraq_file)
     return {"message": "Awraq converter page not found."}
+
+
+@app.get("/office")
+async def read_office():
+    office_file = os.path.join(frontend_dir, "office.html")
+    if os.path.exists(office_file):
+        return FileResponse(office_file)
+    return {"message": "Office converter page not found."}

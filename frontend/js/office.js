@@ -1,0 +1,152 @@
+const FORMAT_LABELS = {
+  pdf: "PDF",
+  docx: "Word (.docx)",
+  xlsx: "Excel (.xlsx)",
+  pptx: "PowerPoint (.pptx)",
+  jpg: "JPG Image",
+  html: "HTML",
+  markdown: "Markdown",
+};
+
+const dropZone = document.getElementById("office-drop-zone");
+const fileInput = document.getElementById("office-file-input");
+const fileNameEl = document.getElementById("office-file-name");
+const targetSection = document.getElementById("office-target-section");
+const targetFormatSelect = document.getElementById("office-target-format");
+const convertBtn = document.getElementById("office-convert-btn");
+const statusBox = document.getElementById("office-status-box");
+const resultBox = document.getElementById("office-result-box");
+const downloadLink = document.getElementById("office-download-link");
+
+let currentFile = null;
+let supportedConversions = {};
+
+async function loadSupportedFormats() {
+  try {
+    const res = await fetch("/api/office/formats");
+    const data = await res.json();
+    if (data.success) {
+      supportedConversions = data.supported;
+    }
+  } catch (e) {
+    console.error("Failed to load supported formats", e);
+  }
+}
+
+function getExtension(filename) {
+  const parts = filename.toLowerCase().split(".");
+  return parts.length > 1 ? parts.pop() : "";
+}
+
+function showStatus(message, isError = false) {
+  statusBox.textContent = message;
+  statusBox.classList.remove("hidden");
+  statusBox.classList.toggle("bg-[#fde2e1]", isError);
+  statusBox.classList.toggle("border-[#c0392b]/30", isError);
+  statusBox.classList.toggle("text-[#a12823]", isError);
+  statusBox.classList.toggle("bg-[#fff8e6]", !isError);
+  statusBox.classList.toggle("border-[#d4a53a]/40", !isError);
+  statusBox.classList.toggle("text-[#8a6a1e]", !isError);
+}
+
+function hideStatus() {
+  statusBox.classList.add("hidden");
+}
+
+function resetResult() {
+  resultBox.classList.add("hidden");
+}
+
+function handleFile(file) {
+  if (!file) return;
+  const ext = getExtension(file.name);
+
+  if (!supportedConversions[ext]) {
+    showStatus(`Unsupported file type: .${ext}. Please upload a PDF, Word, Excel or PowerPoint file.`, true);
+    return;
+  }
+
+  currentFile = file;
+  fileNameEl.textContent = file.name;
+  hideStatus();
+  resetResult();
+
+  targetFormatSelect.innerHTML = "";
+  supportedConversions[ext].forEach((target) => {
+    const opt = document.createElement("option");
+    opt.value = target;
+    opt.textContent = FORMAT_LABELS[target] || target;
+    targetFormatSelect.appendChild(opt);
+  });
+
+  targetSection.classList.remove("hidden");
+}
+
+dropZone.addEventListener("click", () => fileInput.click());
+
+dropZone.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  dropZone.classList.add("border-[#1d4d90]");
+});
+
+dropZone.addEventListener("dragleave", () => {
+  dropZone.classList.remove("border-[#1d4d90]");
+});
+
+dropZone.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dropZone.classList.remove("border-[#1d4d90]");
+  const file = e.dataTransfer.files[0];
+  handleFile(file);
+});
+
+fileInput.addEventListener("change", (e) => {
+  handleFile(e.target.files[0]);
+});
+
+convertBtn.addEventListener("click", async () => {
+  if (!currentFile) return;
+
+  const targetFormat = targetFormatSelect.value;
+  convertBtn.disabled = true;
+  convertBtn.classList.add("opacity-60");
+  resetResult();
+  showStatus(`Converting ${currentFile.name} to ${FORMAT_LABELS[targetFormat] || targetFormat}...`);
+
+  const formData = new FormData();
+  formData.append("file", currentFile);
+  formData.append("target_format", targetFormat);
+
+  try {
+    const res = await fetch("/api/office/convert", {
+      method: "POST",
+      body: formData,
+    });
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({ detail: "Conversion failed." }));
+      throw new Error(errData.detail || "Conversion failed.");
+    }
+
+    const blob = await res.blob();
+    const disposition = res.headers.get("Content-Disposition") || "";
+    let outName = "converted_file";
+    const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+    if (match && match[1]) {
+      outName = decodeURIComponent(match[1]);
+    }
+
+    const url = URL.createObjectURL(blob);
+    downloadLink.href = url;
+    downloadLink.download = outName;
+    hideStatus();
+    resultBox.classList.remove("hidden");
+  } catch (e) {
+    showStatus(e.message || "Conversion failed.", true);
+  } finally {
+    convertBtn.disabled = false;
+    convertBtn.classList.remove("opacity-60");
+  }
+});
+
+loadSupportedFormats();
