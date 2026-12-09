@@ -866,3 +866,11 @@ async def read_office():
     if os.path.exists(office_file):
         return FileResponse(office_file)
     return {"message": "Office converter page not found."}
+
+
+@app.get("/pagination")
+async def read_pagination():
+    pagination_file = os.path.join(frontend_dir, "pagination.html")
+    if os.path.exists(pagination_file):
+        return FileResponse(pagination_file)
+    return {"message": "Pagination page not found."}
