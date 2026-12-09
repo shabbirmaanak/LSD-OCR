@@ -20,6 +20,7 @@ from backend.converter_engine import convert_text, PRESETS, ALKANZ_NORMAL_RULES
 from backend.docx_generator import generate_lsd_docx, generate_lsd_docx_structured
 from backend.doc_parser import extract_text_from_file, extract_structured_pdf
 from backend.awraq_engine import generate_awraq_sets, MIN_PAGES_PER_SET, MAX_PAGES_PER_SET
+from backend.paginator import add_page_numbers_any, SUPPORTED_EXTENSIONS as PAGINATOR_EXTENSIONS
 from backend import db
 
 app = FastAPI(
@@ -393,6 +394,61 @@ async def export_docx_layout(req: ExportDocxLayoutRequest):
         raise HTTPException(status_code=500, detail=f"Failed to generate layout-preserving docx: {str(e)}")
 
 
+@app.post("/api/add-page-numbers")
+async def add_page_numbers(
+    file: UploadFile = File(...),
+    options_json: str = Form(...)
+):
+    """
+    Accepts an uploaded printable document (.docx or an image) without page
+    numbers, plus pagination settings from the "Insert Page Numbers"
+    dialog, and returns a copy with page numbers applied:
+    - .docx -> live Word PAGE/NUMPAGES fields in the header/footer
+    - image -> a single stamp (per frame, for multi-page TIFF/GIF)
+
+    PDF/PPTX are not supported here -- see backend/paginator.py's module
+    docstring for why (Vercel Lambda size limit).
+    """
+    try:
+        filename = file.filename or "document"
+        ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+        if ext not in PAGINATOR_EXTENSIONS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported file type '.{ext}'. Please upload a .docx or image file to paginate."
+            )
+
+        content = await file.read()
+        if not content:
+            raise HTTPException(status_code=400, detail="Uploaded document is empty.")
+
+        try:
+            options = json.loads(options_json) if options_json else {}
+        except Exception:
+            options = {}
+
+        result_bytes, media_type = await asyncio.to_thread(add_page_numbers_any, content, filename, options)
+
+        base_name = os.path.splitext(filename)[0]
+        ascii_filename = f"Paginated_Document.{ext}"
+        encoded_filename = quote(f"{base_name}_paginated.{ext}")
+
+        return Response(
+            content=result_bytes,
+            media_type=media_type,
+            headers={
+                "Content-Disposition": f"attachment; filename=\"{ascii_filename}\"; filename*=UTF-8''{encoded_filename}"
+            }
+        )
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        print(f"Error in /api/add-page-numbers: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to insert page numbers: {str(e)}")
+
+
 @app.get("/api/fonts")
 async def get_fonts():
     """Returns list of uploaded custom preset font files."""
@@ -484,22 +540,23 @@ except ImportError:  # pragma: no cover - not installed in local/dev environment
     vercel_blob = None
 
 
-async def _upload_preview_to_blob(content: bytes, pathname: str) -> Optional[str]:
+async def _upload_preview_to_blob(content: bytes, pathname: str, content_type: str = "application/pdf") -> Optional[str]:
     """
-    Best-effort upload of a generated set PDF to Vercel Blob storage, so the
-    frontend can preview it via a real HTTPS URL. Client-side blob:/data:
-    URLs do not reliably render an inline PDF across browsers (notably
-    mobile Chrome aborts the navigation). Returns the public URL, or None
-    if unavailable for any reason -- callers must fall back to the
-    (always-present) base64 copy, so a failure here never blocks the
-    conversion itself from succeeding. These previews are temporary: see
-    _cleanup_old_previews.
+    Best-effort upload of generated output to Vercel Blob storage, so the
+    frontend can fetch/preview it via a real HTTPS URL instead of getting it
+    back in the response body (which, like the request body, Vercel caps at
+    4.5MB). Client-side blob:/data: URLs also do not reliably render an
+    inline PDF across browsers (notably mobile Chrome aborts the
+    navigation). Returns the public URL, or None if unavailable for any
+    reason -- callers must fall back to the (always-present) base64 copy, so
+    a failure here never blocks the conversion itself from succeeding. These
+    are temporary: see _cleanup_old_blobs.
     """
     if not vercel_blob or not BLOB_READ_WRITE_TOKEN:
         return None
     try:
         result = await vercel_blob.put_blob(
-            pathname, content, access="public", add_random_suffix=True, content_type="application/pdf",
+            pathname, content, access="public", add_random_suffix=True, content_type=content_type,
         )
         return result.url
     except Exception as e:
@@ -517,12 +574,12 @@ async def _delete_blob_safe(target) -> None:
         print(f"Awraq: blob delete failed (will be swept later): {e}")
 
 
-async def _cleanup_old_previews(max_age_hours: float = 1.0) -> int:
+async def _cleanup_old_blobs(prefix: str, max_age_hours: float = 1.0) -> int:
     """
-    Deletes generated set-preview PDFs older than max_age_hours. Run
-    opportunistically on every conversion (so previews stay short-lived
-    during real use) and once a day via a Vercel Cron as a backstop for
-    quiet periods with no traffic. Returns the number deleted.
+    Deletes blobs under `prefix` older than max_age_hours. Run opportunistically
+    right after they're created/consumed (so they stay short-lived during real
+    use) and once a day via a Vercel Cron as a backstop for quiet periods with
+    no traffic. Returns the number deleted.
     """
     if not vercel_blob or not BLOB_READ_WRITE_TOKEN:
         return 0
@@ -530,7 +587,7 @@ async def _cleanup_old_previews(max_age_hours: float = 1.0) -> int:
     cutoff = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
     stale = []
     try:
-        async for item in vercel_blob.query_blobs(prefix="awraq-previews/"):
+        async for item in vercel_blob.query_blobs(prefix=prefix):
             uploaded_at = item.uploaded_at
             if uploaded_at.tzinfo is None:
                 uploaded_at = uploaded_at.replace(tzinfo=timezone.utc)
@@ -539,15 +596,18 @@ async def _cleanup_old_previews(max_age_hours: float = 1.0) -> int:
         if stale:
             await vercel_blob.delete_blob(stale)
     except Exception as e:
-        print(f"Awraq: preview cleanup sweep failed: {e}")
+        print(f"Blob cleanup sweep failed for prefix '{prefix}': {e}")
     return len(stale)
 
 
 @app.get("/api/awraq/cleanup")
 async def awraq_cleanup():
-    """Deletes stale set-preview PDFs. Called by a daily Vercel Cron as a backstop."""
-    deleted = await _cleanup_old_previews()
-    return JSONResponse(content={"success": True, "deleted": deleted})
+    """Deletes stale set-preview PDFs and paginated-document outputs. Called by a daily Vercel Cron as a backstop."""
+    deleted_previews, deleted_pagination = await asyncio.gather(
+        _cleanup_old_blobs("awraq-previews/", max_age_hours=1.0),
+        _cleanup_old_blobs("pagination-outputs/", max_age_hours=0.25),
+    )
+    return JSONResponse(content={"success": True, "deleted": deleted_previews + deleted_pagination})
 
 
 @app.post("/api/awraq/convert")
@@ -664,6 +724,85 @@ async def awraq_convert(payload: AwraqConvertRequest):
     except Exception as e:
         print(f"Error in /api/awraq/convert: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to generate Awraq sets: {str(e)}")
+
+
+class PaginationFromBlobRequest(BaseModel):
+    blob_url: str
+    filename: str = "document"
+    options: Dict[str, Any] = {}
+
+
+@app.post("/api/add-page-numbers/from-blob")
+async def add_page_numbers_from_blob(payload: PaginationFromBlobRequest):
+    """
+    Same pagination as /api/add-page-numbers, but for a file already
+    uploaded to Vercel Blob storage by the browser instead of sent as a
+    multipart request body. Vercel Serverless Functions hard-cap both the
+    request and the response body at 4.5MB (confirmed live: a page-numbers
+    request over that size came back 413 FUNCTION_PAYLOAD_TOO_LARGE), so
+    pagination.js switches to this path -- upload direct to Blob, then send
+    just the resulting blob_url -- for any file past a conservative size
+    threshold. The paginated output is itself uploaded to Blob and its URL
+    returned (rather than streamed back in the response), for the same
+    reason: stamping a header/footer onto a file close to that limit would
+    likely push the output over it too.
+    """
+    try:
+        filename = payload.filename or "document"
+        ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+        if ext not in PAGINATOR_EXTENSIONS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported file type '.{ext}'. Please upload a .docx or image file to paginate."
+            )
+        if not payload.blob_url:
+            raise HTTPException(status_code=400, detail="Missing uploaded file reference.")
+
+        try:
+            content = await asyncio.to_thread(_download_blob, payload.blob_url)
+        except requests.RequestException as e:
+            raise HTTPException(status_code=400, detail=f"Could not retrieve the uploaded file: {e}")
+
+        if not content:
+            raise HTTPException(status_code=400, detail="Uploaded document is empty.")
+
+        # The upload has been read into memory now and is never needed again
+        # -- delete it from Blob storage right away, alongside the (possibly
+        # slow) pagination itself, so nothing a user uploads is left sitting
+        # in storage and this doesn't add extra latency to the response.
+        (result_bytes, media_type), _ = await asyncio.gather(
+            asyncio.to_thread(add_page_numbers_any, content, filename, payload.options),
+            _delete_blob_safe(payload.blob_url),
+        )
+
+        base_name = os.path.splitext(filename)[0]
+        output_pathname = f"pagination-outputs/{uuid.uuid4().hex}/{base_name}_paginated.{ext}"
+        download_url = await _upload_preview_to_blob(result_bytes, output_pathname, content_type=media_type)
+
+        if download_url:
+            return JSONResponse(content={
+                "success": True,
+                "download_url": download_url,
+                "filename": f"{base_name}_paginated.{ext}",
+                "media_type": media_type,
+            })
+
+        # Blob storage unavailable for some reason (missing token, upload
+        # error) -- fall back to inline base64, same safety net as Awraq's
+        # preview upload.
+        return JSONResponse(content={
+            "success": True,
+            "content_base64": base64.b64encode(result_bytes).decode("ascii"),
+            "filename": f"{base_name}_paginated.{ext}",
+            "media_type": media_type,
+        })
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        print(f"Error in /api/add-page-numbers/from-blob: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to insert page numbers: {str(e)}")
 
 
 # ---------------------------------------------------------------------------
@@ -810,3 +949,11 @@ async def read_office():
     if os.path.exists(office_file):
         return FileResponse(office_file)
     return {"message": "Office converter page not found."}
+
+
+@app.get("/pagination")
+async def read_pagination():
+    pagination_file = os.path.join(frontend_dir, "pagination.html")
+    if os.path.exists(pagination_file):
+        return FileResponse(pagination_file)
+    return {"message": "Pagination page not found."}
