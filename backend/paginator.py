@@ -29,6 +29,21 @@ import re
 from typing import Any, Dict, Optional, Tuple
 
 from PIL import Image, ImageDraw, ImageFont
+from PIL import features as _pil_features
+
+# Whether this Pillow build actually has libraqm (Arabic shaping + bidi
+# reordering). Some platforms -- notably Vercel's Python Lambda runtime --
+# ship a Pillow wheel without it: passing layout_engine=RAQM to
+# ImageFont.truetype() there doesn't raise, it just silently falls back to
+# basic layout, and then calling textbbox()/text() with direction= raises
+# "setting text direction, language or font features is not supported
+# without libraqm". So direction/shaping is only ever requested when this
+# check is actually True; otherwise text still draws, just without Arabic
+# shaping/bidi reordering.
+try:
+    _HAS_RAQM = bool(_pil_features.check("raqm"))
+except Exception:
+    _HAS_RAQM = False
 
 from backend.docx_generator import add_page_numbers_to_docx
 
@@ -160,20 +175,19 @@ def _text_direction(content: str) -> str:
 
 
 def _load_pil_font(font_name: Optional[str], size_px: int):
-    """Loads a bundled TTF with raqm shaping -- the dialog's selected
-    Arabic font, or (for "Default (Latin)", font_name == None) Amiri, which
-    covers Latin as well as Arabic. Always a scalable TrueType face: Pillow's
-    bitmap load_default() can't take the direction/language kwargs
-    paginate_image passes to every text call."""
+    """Loads a bundled TTF -- the dialog's selected Arabic font, or (for
+    "Default (Latin)", font_name == None) Amiri, which covers Latin as well
+    as Arabic. Always a scalable TrueType face: Pillow's bitmap
+    load_default() can't take the direction/language kwargs paginate_image
+    passes when raqm shaping is available (see _HAS_RAQM above)."""
     path = resolve_font_path(font_name) or resolve_font_path("Amiri")
     if path:
         try:
-            return ImageFont.truetype(path, size_px, layout_engine=ImageFont.Layout.RAQM)
+            if _HAS_RAQM:
+                return ImageFont.truetype(path, size_px, layout_engine=ImageFont.Layout.RAQM)
+            return ImageFont.truetype(path, size_px)
         except Exception:
-            try:
-                return ImageFont.truetype(path, size_px)
-            except Exception:
-                pass
+            pass
     return ImageFont.load_default(size=size_px)
 
 
@@ -211,7 +225,9 @@ def paginate_image(file_bytes: bytes, ext: str, options: Dict[str, Any]) -> byte
             content = render_pattern(f["text_pattern"], page_label, pages_label)
             placement = f["odd_placement"] if (i + 1) % 2 == 1 else f["even_placement"]
 
-            bbox = draw.textbbox((0, 0), content, font=font, direction=_text_direction(content))
+            shaping_kwargs = {"direction": _text_direction(content)} if _HAS_RAQM else {}
+
+            bbox = draw.textbbox((0, 0), content, font=font, **shaping_kwargs)
             text_w = bbox[2] - bbox[0]
             text_h = bbox[3] - bbox[1]
 
@@ -224,7 +240,7 @@ def paginate_image(file_bytes: bytes, ext: str, options: Dict[str, Any]) -> byte
 
             y = margin_px if placement == "top" else frame.height - margin_px - text_h - bbox[1]
 
-            draw.text((x, y), content, fill=(0, 0, 0), font=font, direction=_text_direction(content))
+            draw.text((x, y), content, fill=(0, 0, 0), font=font, **shaping_kwargs)
 
         output_frames.append(frame)
 
