@@ -184,11 +184,20 @@ if (btnApply) {
             });
 
             if (!response.ok) {
-                let detail = 'Failed to insert page numbers.';
+                let detail = `Failed to insert page numbers (HTTP ${response.status}).`;
+                const responseForText = response.clone();
                 try {
                     const errData = await response.json();
-                    detail = errData.detail || detail;
-                } catch (_) { /* ignore parse failure */ }
+                    if (errData && errData.detail) detail = errData.detail;
+                } catch (_) {
+                    // Response wasn't JSON (e.g. a platform-level error page,
+                    // not one our own handler produced) -- fall back to its
+                    // raw text so the status above isn't the only clue.
+                    try {
+                        const text = (await responseForText.text() || '').trim();
+                        if (text) detail += ' ' + text.slice(0, 300);
+                    } catch (_) { /* ignore */ }
+                }
                 throw new Error(detail);
             }
 
