@@ -177,6 +177,7 @@ async def convert_file(
 JOBS = {}
 JOBS_LOCK = threading.Lock()
 JOB_TTL_SECONDS = 3600  # drop finished jobs an hour after creation
+JOB_TIMEOUT_SECONDS = 1500  # 25 minutes - generous margin for a large OCR job
 
 
 def _cleanup_jobs():
@@ -188,17 +189,36 @@ def _cleanup_jobs():
 
 
 def _run_job(job_id: str, source_ext: str, target_format: str, content: bytes):
-    try:
-        result_bytes, is_zip = _run_conversion(source_ext, target_format, content)
-        with JOBS_LOCK:
+    # Runs the actual conversion in its own inner thread and waits on it with
+    # a timeout, rather than running it directly: a plain Python thread can't
+    # be force-killed, so if it ever truly hangs, this still reports a clear
+    # error back to the client instead of leaving the job "pending" forever
+    # (the orphaned inner thread just runs out its course in the background).
+    done = threading.Event()
+    outcome = {}
+
+    def worker():
+        try:
+            outcome["result"] = _run_conversion(source_ext, target_format, content)
+        except HTTPException as e:
+            outcome["error"] = e.detail
+        except Exception as e:
+            print(f"Conversion job {job_id} error ({source_ext} -> {target_format}): {e}")
+            outcome["error"] = str(e)
+        finally:
+            done.set()
+
+    threading.Thread(target=worker, daemon=True).start()
+    finished = done.wait(timeout=JOB_TIMEOUT_SECONDS)
+
+    with JOBS_LOCK:
+        if not finished:
+            JOBS[job_id].update(status="error", error="Conversion took too long and was stopped.")
+        elif "error" in outcome:
+            JOBS[job_id].update(status="error", error=outcome["error"])
+        else:
+            result_bytes, is_zip = outcome["result"]
             JOBS[job_id].update(status="done", result_bytes=result_bytes, is_zip=is_zip)
-    except HTTPException as e:
-        with JOBS_LOCK:
-            JOBS[job_id].update(status="error", error=e.detail)
-    except Exception as e:
-        print(f"Conversion job {job_id} error ({source_ext} -> {target_format}): {e}")
-        with JOBS_LOCK:
-            JOBS[job_id].update(status="error", error=str(e))
 
 
 @app.post("/api/convert/start")
