@@ -21,6 +21,38 @@ window.showToast = function (message, type) {
     }, 2800);
 };
 
+/**
+ * Parses a fetch Response as JSON without ever throwing a raw
+ * "Unexpected token" SyntaxError when the server - or the hosting
+ * platform in front of it - returns something that isn't JSON at all
+ * (e.g. Vercel's own timeout/error page after killing a slow request,
+ * or a size-limit rejection). Every caller already branches on
+ * data.success/data.detail, so returning that same shape here keeps
+ * all of that existing handling working unchanged, instead of each
+ * call site needing its own try/catch around a parse failure.
+ */
+async function safeJson(response) {
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+        let detail;
+        if (response.status === 504 || response.status === 408) {
+            detail = "The server took too long to respond - it may be processing a large or complex file. Try a smaller file, or try again in a moment.";
+        } else if (response.status === 413) {
+            detail = "That file is too large for the server to accept. Try a smaller file.";
+        } else if (!response.ok) {
+            detail = `The server returned an unexpected error (status ${response.status}). Please try again in a moment.`;
+        } else {
+            detail = "The server sent back a response that couldn't be read. Please try again.";
+        }
+        return { success: false, detail };
+    }
+    try {
+        return await response.json();
+    } catch (e) {
+        return { success: false, detail: "The server's response could not be understood. Please try again." };
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const ruleManager = new RuleManager('rules-grid', 'preset-select');
     const editor = new TextEditor('input-editor', 'output-editor', 'font-select', 'replacement-stats');
@@ -125,7 +157,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const presetSelect = document.getElementById('preset-select');
             const preset = presetSelect ? presetSelect.value : 'alkanz_normal';
             const res = await fetch(`/api/rules/community?preset=${encodeURIComponent(preset)}`);
-            const data = await res.json();
+            const data = await safeJson(res);
             if (data.success && data.rules && Object.keys(data.rules).length > 0) {
                 Object.assign(ruleManager.rules, data.rules);
                 ruleManager.render();
@@ -197,7 +229,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             preset: preset
                         })
                     });
-                    const data = await res.json();
+                    const data = await safeJson(res);
                     if (data.success) {
                         statusMsg.textContent = "Thanks! Your suggestion was submitted for review.";
                         statusMsg.className = "text-xs text-emerald-700";
@@ -285,7 +317,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         method: 'POST',
                         body: formData
                     });
-                    const data = await res.json();
+                    const data = await safeJson(res);
                     if (data.success) {
                         statusMsg.textContent = "Thanks! Your sample was submitted for review.";
                         statusMsg.className = "text-xs text-emerald-700";
@@ -337,7 +369,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 body: formData
             });
 
-            const data = await res.json();
+            const data = await safeJson(res);
             if (data.success) {
                 injectFontFace(data.font_name, data.url);
                 addFontOption(data.font_name, true);
@@ -356,7 +388,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function loadCustomFonts() {
         try {
             const res = await fetch('/api/fonts');
-            const data = await res.json();
+            const data = await safeJson(res);
             if (data.success && data.fonts) {
                 const optGroup = document.getElementById('optgroup-custom-fonts');
                 if (optGroup) optGroup.innerHTML = '';
@@ -424,6 +456,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (e.target.files && e.target.files.length > 0) {
                     uploadAndConvertFile(e.target.files[0]);
                     e.target.value = '';
+                }
+            });
+        }
+
+        const emptyHint = document.getElementById('canvas-empty-hint');
+        if (emptyHint && fileInput) {
+            emptyHint.addEventListener('click', () => fileInput.click());
+            emptyHint.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    fileInput.click();
                 }
             });
         }
@@ -660,7 +703,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 body: formData
             });
 
-            const data = await response.json();
+            const data = await safeJson(response);
 
             if (data.success) {
                 let convertedText = data.converted_text || data.original_text || "";
@@ -720,7 +763,7 @@ document.addEventListener('DOMContentLoaded', () => {
         updateStatus("Loading sample text...", true);
         try {
             const res = await fetch('/api/sample');
-            const data = await res.json();
+            const data = await safeJson(res);
             if (data.success) {
                 editor.setOutputText(data.converted_text || data.original_text);
                 editor.setStats(data.replacements_count || 0);
