@@ -684,7 +684,17 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 250);
     }
 
+    // Vercel's serverless functions hard-cap incoming request bodies at
+    // roughly 4.5MB (a platform limit, not something our own backend can
+    // raise) - this is what produced the "is not valid JSON" 413 error
+    // some users hit. Files above this go straight to Vercel Blob from the
+    // browser instead, bypassing that limit entirely; /api/convert then
+    // just fetches the bytes by URL. Kept comfortably under 4.5MB to leave
+    // room for multipart/form overhead.
+    const BLOB_UPLOAD_THRESHOLD_BYTES = 4 * 1024 * 1024;
+
     async function uploadAndConvertFile(file) {
+        const isLargeFile = file.size > BLOB_UPLOAD_THRESHOLD_BYTES;
         updateStatus(`Uploading & extracting ${file.name}...`, true);
         showPreloader("Extracting & Converting Document...", "Applying Lisan al-Dawat rules and preserving original layout");
 
@@ -694,9 +704,24 @@ document.addEventListener('DOMContentLoaded', () => {
             const customRules = JSON.stringify(ruleManager.getRules());
 
             const formData = new FormData();
-            formData.append('file', file);
             formData.append('preset', preset);
             formData.append('custom_rules_json', customRules);
+
+            if (isLargeFile) {
+                const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+                updateStatus(`Uploading large file ${file.name} (${sizeMb} MB)...`, true);
+                showPreloader("Uploading Large File...", "Sending it straight to secure storage before conversion begins");
+                const { upload } = await import('https://esm.sh/@vercel/blob@2.9.0/client');
+                const blobResult = await upload(file.name, file, {
+                    access: 'private',
+                    handleUploadUrl: '/api/blob-upload-token',
+                });
+                formData.append('blob_url', blobResult.url);
+                formData.append('blob_filename', file.name);
+                showPreloader("Extracting & Converting Document...", "Applying Lisan al-Dawat rules and preserving original layout");
+            } else {
+                formData.append('file', file);
+            }
 
             const response = await fetch('/api/convert', {
                 method: 'POST',

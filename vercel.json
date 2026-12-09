@@ -6,6 +6,10 @@
       "use": "@vercel/python"
     },
     {
+      "src": "api/blob-upload-token.mjs",
+      "use": "@vercel/node"
+    },
+    {
       "src": "frontend/**",
       "use": "@vercel/static"
     }
@@ -14,6 +18,10 @@
     {
       "src": "/static/(.*)",
       "dest": "/frontend/$1"
+    },
+    {
+      "src": "/api/blob-upload-token",
+      "dest": "/api/blob-upload-token.mjs"
     },
     {
       "src": "/api/(.*)",

@@ -1,0 +1,8 @@
+{
+  "name": "lsd-ocr",
+  "private": true,
+  "description": "Node-side helper used only to issue client upload tokens for large files (Vercel Blob); the app itself is served by backend/app.py (Python/FastAPI).",
+  "dependencies": {
+    "@vercel/blob": "^2.9.0"
+  }
+}

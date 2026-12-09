@@ -241,7 +241,9 @@ async def convert_document(
     file: Optional[UploadFile] = File(None),
     text: Optional[str] = Form(None),
     preset: str = Form("alkanz_normal"),
-    custom_rules_json: Optional[str] = Form(None)
+    custom_rules_json: Optional[str] = Form(None),
+    blob_url: Optional[str] = Form(None),
+    blob_filename: Optional[str] = Form(None)
 ):
     """
     Deterministically converts uploaded document or text string using specified mapping rules.
@@ -251,22 +253,41 @@ async def convert_document(
         filename = "pasted_text.txt"
         image_base64 = None
         structured_layout = None
+        content = None
 
-        if file is not None:
+        if blob_url:
+            # Large files skip the multipart path entirely: the browser
+            # uploads them straight to Vercel Blob (see api/blob-upload-token.mjs),
+            # bypassing the platform's ~4.5MB serverless function body limit,
+            # and hands us just the resulting URL to fetch and discard.
+            filename = blob_filename or blob_url.rsplit('/', 1)[-1]
+            from vercel import blob as vercel_blob
+            try:
+                result = await vercel_blob.get_blob(blob_url, access="private")
+                content = result.body
+            except Exception as e:
+                raise HTTPException(status_code=502, detail=f"Could not retrieve the uploaded file: {e}")
+            finally:
+                try:
+                    await vercel_blob.delete_blob(blob_url)
+                except Exception as cleanup_err:
+                    print(f"Blob cleanup failed (non-fatal): {cleanup_err}")
+        elif file is not None:
             filename = file.filename
             content = await file.read()
-            if content:
-                ext = filename.lower().split('.')[-1] if '.' in filename else ''
-                if ext in ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'tif', 'tiff']:
-                    b64_str = base64.b64encode(content).decode('utf-8')
-                    image_base64 = f"data:image/{ext if ext != 'jpg' else 'jpeg'};base64,{b64_str}"
 
-                raw_text = await asyncio.to_thread(extract_text_from_file, content, filename)
+        if content:
+            ext = filename.lower().split('.')[-1] if '.' in filename else ''
+            if ext in ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'tif', 'tiff']:
+                b64_str = base64.b64encode(content).decode('utf-8')
+                image_base64 = f"data:image/{ext if ext != 'jpg' else 'jpeg'};base64,{b64_str}"
 
-                if ext == 'pdf':
-                    extracted_layout = await asyncio.to_thread(extract_structured_pdf, content)
-                    if extracted_layout and any(page_lines for page_lines in extracted_layout):
-                        structured_layout = extracted_layout
+            raw_text = await asyncio.to_thread(extract_text_from_file, content, filename)
+
+            if ext == 'pdf':
+                extracted_layout = await asyncio.to_thread(extract_structured_pdf, content)
+                if extracted_layout and any(page_lines for page_lines in extracted_layout):
+                    structured_layout = extracted_layout
         elif text:
             raw_text = text
 
