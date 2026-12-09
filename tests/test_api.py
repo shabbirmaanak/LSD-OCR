@@ -56,6 +56,49 @@ def test_image_convert_endpoint():
         assert "converted_text" in data
 
 
+def test_convert_endpoint_via_blob_url(monkeypatch):
+    # Large files skip multipart entirely and arrive as a blob_url instead
+    # (see api/blob-upload-token.mjs + the frontend's BLOB_UPLOAD_THRESHOLD_BYTES
+    # branch); this exercises that path without touching the real Blob service.
+    import backend.app as app_module
+
+    class FakeGetResult:
+        def __init__(self, body):
+            self.body = body
+
+    calls = {"get": [], "delete": []}
+
+    class FakeVercelBlob:
+        @staticmethod
+        async def get_blob(url, access="private"):
+            calls["get"].append((url, access))
+            return FakeGetResult(b"kktb sssnd")
+
+        @staticmethod
+        async def delete_blob(url):
+            calls["delete"].append(url)
+
+    fake_vercel_module = type(sys)("vercel")
+    fake_vercel_module.blob = FakeVercelBlob
+    monkeypatch.setitem(sys.modules, "vercel", fake_vercel_module)
+    monkeypatch.setitem(sys.modules, "vercel.blob", FakeVercelBlob)
+
+    response = client.post(
+        "/api/convert",
+        data={
+            "blob_url": "https://example.public.blob.vercel-storage.com/sample-abc123.txt",
+            "blob_filename": "sample.txt",
+            "preset": "alkanz_normal",
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["success"] is True
+    assert data["filename"] == "sample.txt"
+    assert calls["get"] == [("https://example.public.blob.vercel-storage.com/sample-abc123.txt", "private")]
+    assert calls["delete"] == ["https://example.public.blob.vercel-storage.com/sample-abc123.txt"]
+
+
 def test_export_docx_endpoint():
     payload = {
         "title": "Test LSD Document",

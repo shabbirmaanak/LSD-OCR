@@ -27,7 +27,6 @@ renderer performs - and rendering whatever glyph results.
 import io
 import os
 import re
-import tempfile
 import unicodedata
 from functools import lru_cache
 from typing import Dict, List, Optional, Tuple
@@ -322,7 +321,13 @@ def _reference_atlas(font_filename: str) -> Tuple[Tuple[str, ...], np.ndarray, n
     return tuple(labels), matrix, norms
 
 
-def decode_glyph_run(embedded_font_bytes: bytes, font_filename: str, glyph_ids: List[int]) -> str:
+def decode_glyph_run(
+    embedded_font_bytes: bytes,
+    font_filename: str,
+    glyph_ids: List[int],
+    *,
+    state: Optional[dict] = None,
+) -> str:
     """
     glyph_ids: glyph indices as drawn, in reading order, for text sharing one
     embedded (sub-setted) font. Returns decoded, NFKC-normalized text.
@@ -330,59 +335,77 @@ def decode_glyph_run(embedded_font_bytes: bytes, font_filename: str, glyph_ids: 
     Each glyph is decoded by its own embedded PostScript name first (exact,
     not a guess); shape-matching against the reference atlas only covers the
     minority of glyphs whose name was never meaningfully set.
+
+    `state`, if given, is a plain dict the caller keeps and passes back in on
+    every call that shares the same embedded font (one dict per PDF xref,
+    reused across every span/page that draws from it). A document redraws
+    the same few hundred distinct glyphs over and over, so without this a
+    multi-page scan rebuilds the FreeType face and redoes every glyph's
+    shape-match render+compare from scratch on every single call - the
+    actual cost behind this decode occasionally running long enough to hit
+    Vercel's function timeout. With `state`, the face is built once and
+    each glyph's already-decided character is cached by glyph id, so repeat
+    occurrences (the overwhelming majority in real text) are a dict lookup
+    instead of a re-render. Output is identical either way; omit `state`
+    for a one-off call (e.g. a test) and it behaves exactly as before.
     """
-    try:
-        glyph_order = _embedded_glyph_order(embedded_font_bytes)
-    except Exception:
-        glyph_order = ()
+    if state is None:
+        state = {}
 
-    labels = matrix = norms = None  # built lazily: most documents need no fallback at all
-    face = None
-    tmp_path = None
-    try:
-        chars: List[str] = []
-        for gid in glyph_ids:
-            if gid is None or gid < 0:
-                # No separate glyph was drawn for this character slot: the
-                # preceding glyph was a pre-composed ligature (e.g. "meem+hah"
-                # drawn as one shape) and this is its second half, carried only
-                # for the text layer. It is never a real space - every such
-                # slot in this font has a genuine letter's codepoint, never 0x20 -
-                # so skip it rather than splitting the word with a space.
+    if "glyph_order" not in state:
+        try:
+            state["glyph_order"] = _embedded_glyph_order(embedded_font_bytes)
+        except Exception:
+            state["glyph_order"] = ()
+    glyph_order = state["glyph_order"]
+    decode_cache: Dict[int, str] = state.setdefault("decode_cache", {})
+
+    chars: List[str] = []
+    for gid in glyph_ids:
+        if gid is None or gid < 0:
+            # No separate glyph was drawn for this character slot: the
+            # preceding glyph was a pre-composed ligature (e.g. "meem+hah"
+            # drawn as one shape) and this is its second half, carried only
+            # for the text layer. It is never a real space - every such
+            # slot in this font has a genuine letter's codepoint, never 0x20 -
+            # so skip it rather than splitting the word with a space.
+            continue
+
+        if 0 <= gid < len(glyph_order):
+            ch = _char_from_glyph_name(glyph_order[gid])
+            if ch is not None:
+                chars.append(ch)
                 continue
 
-            if 0 <= gid < len(glyph_order):
-                ch = _char_from_glyph_name(glyph_order[gid])
-                if ch is not None:
-                    chars.append(ch)
-                    continue
+        if gid in decode_cache:
+            cached = decode_cache[gid]
+            if cached:
+                chars.append(cached)
+            continue
 
-            if labels is None:
-                labels, matrix, norms = _reference_atlas(font_filename)
-                with tempfile.NamedTemporaryFile(suffix=".ttf", delete=False) as tmp:
-                    tmp.write(embedded_font_bytes)
-                    tmp_path = tmp.name
-                face = freetype.Face(tmp_path)
-                face.set_pixel_sizes(0, _RENDER_PX)
+        if "face" not in state:
+            state["labels"], state["matrix"], state["norms"] = _reference_atlas(font_filename)
+            face = freetype.Face(io.BytesIO(embedded_font_bytes))
+            face.set_pixel_sizes(0, _RENDER_PX)
+            state["face"] = face
+        face = state["face"]
+        labels, matrix, norms = state["labels"], state["matrix"], state["norms"]
 
-            bmp = _render_glyph_bitmap(face, gid)
-            if bmp.sum() <= 0.5:
-                chars.append(" ")  # blank glyph: a real space/kashida spacer the font drew
-                continue
+        bmp = _render_glyph_bitmap(face, gid)
+        if bmp.sum() <= 0.5:
+            result = " "  # blank glyph: a real space/kashida spacer the font drew
+        else:
             vec = bmp.flatten()
             sims = (matrix @ vec) / (norms * (np.linalg.norm(vec) + 1e-6))
             best = int(np.argmax(sims))
-            if sims[best] < _MIN_MATCH_SCORE:
-                continue
-            chars.append(labels[best])
-        text = "".join(chars)
-        return unicodedata.normalize("NFKC", text)
-    finally:
-        if tmp_path:
-            try:
-                os.unlink(tmp_path)
-            except OSError:
-                pass
+            result = labels[best] if sims[best] >= _MIN_MATCH_SCORE else ""
+
+        decode_cache[gid] = result
+        if result:
+            chars.append(result)
+
+    text = "".join(chars)
+    return unicodedata.normalize("NFKC", text)
 
 
 _MISDECODE_FIXES = [
@@ -429,6 +452,10 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
             return None
 
         font_bytes_cache: Dict[int, bytes] = {}
+        # One decode_glyph_run `state` dict per embedded font (xref), reused
+        # across every span/page that draws from it - see decode_glyph_run's
+        # own docstring for why this matters for documents with many pages.
+        font_state_cache: Dict[int, dict] = {}
         pages_text: List[str] = []
 
         for page in doc:
@@ -519,7 +546,10 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                                 extracted = doc.extract_font(xref)
                                 font_bytes_cache[xref] = extracted[3]
                             glyph_ids = [c[1] for c in chars]
-                            decoded = decode_glyph_run(font_bytes_cache[xref], legacy_filename, glyph_ids)
+                            decoded = decode_glyph_run(
+                                font_bytes_cache[xref], legacy_filename, glyph_ids,
+                                state=font_state_cache.setdefault(xref, {}),
+                            )
                             flat_fragments.append((decoded, is_quran_span))
                             if has_letter and bbox:
                                 prev_letter_x0 = bbox[0]
