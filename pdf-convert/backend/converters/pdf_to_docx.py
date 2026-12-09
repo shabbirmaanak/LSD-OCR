@@ -53,14 +53,17 @@ def _convert_with_ocr(pdf_bytes: bytes) -> bytes:
         if i > 0:
             out.add_page_break()
 
+        # Render once and reuse for OCR below (rather than rendering the page
+        # a second time), and embed as JPEG: a multi-page document's worth of
+        # full-resolution PNGs adds up fast on a memory-limited host.
         image = ocr_utils.render_page_image(page)
         img_stream = io.BytesIO()
-        image.save(img_stream, format="PNG")
+        image.save(img_stream, format="JPEG", quality=70)
         img_stream.seek(0)
         page_width_in = page.rect.width / 72
         out.add_picture(img_stream, width=Inches(min(page_width_in, 6.5)))
 
-        for line in ocr_utils.ocr_page_lines(page):
+        for line in ocr_utils.ocr_page_lines(page, image=image):
             p = out.add_paragraph(line["text"])
             if p.runs:
                 p.runs[0].font.size = Pt(line["font_size_pt"])

@@ -79,8 +79,17 @@ def _get_ext(filename: str) -> str:
 # pathological file fails with a clear error instead of hanging forever.
 CONVERT_TIMEOUT_SECONDS = 480
 
+# This runs on a single, memory-limited free instance: OCR on a multi-page
+# PDF holds a full-resolution image per page in memory while it builds the
+# output file, and two such jobs running at once is enough to exceed the
+# instance's memory limit and get the whole service killed and restarted.
+# Serializing actual conversion work keeps peak memory to roughly one job's
+# worth - a second request still gets accepted and queued, it just waits
+# its turn instead of running alongside the first.
+CONVERSION_SEMAPHORE = threading.Semaphore(1)
 
-def _run_conversion(source_ext: str, target_format: str, content: bytes):
+
+def _dispatch_conversion(source_ext: str, target_format: str, content: bytes):
     is_zip = False
     if source_ext == "pdf":
         if target_format == "docx":
@@ -104,6 +113,11 @@ def _run_conversion(source_ext: str, target_format: str, content: bytes):
     else:
         raise HTTPException(status_code=400, detail="Unsupported conversion pair.")
     return result_bytes, is_zip
+
+
+def _run_conversion(source_ext: str, target_format: str, content: bytes):
+    with CONVERSION_SEMAPHORE:
+        return _dispatch_conversion(source_ext, target_format, content)
 
 
 @app.post("/api/convert")

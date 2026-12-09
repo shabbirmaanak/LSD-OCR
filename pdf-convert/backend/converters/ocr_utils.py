@@ -55,12 +55,18 @@ def _dominant_colors(image: Image.Image, box, quantize: int = 24):
     return background, foreground
 
 
-def ocr_page_lines(page, zoom: float = OCR_ZOOM):
+def ocr_page_lines(page, zoom: float = OCR_ZOOM, image: Image.Image = None):
     """OCRs a page image and returns lines in reading order:
     [{"text", "bbox" (pdf points x0,y0,x1,y1), "font_size_pt",
       "bg_color" (r,g,b), "fg_color" (r,g,b)}, ...]
+
+    Pass `image` (from render_page_image) when the caller already rendered
+    the page for its own purposes (e.g. to embed as a background picture),
+    so the page isn't rasterized twice - each render holds a full-resolution
+    bitmap in memory, which adds up fast on a memory-limited host.
     """
-    image = render_page_image(page, zoom)
+    if image is None:
+        image = render_page_image(page, zoom)
     data = pytesseract.image_to_data(image, config=OCR_CONFIG, output_type=pytesseract.Output.DICT)
 
     lines = {}

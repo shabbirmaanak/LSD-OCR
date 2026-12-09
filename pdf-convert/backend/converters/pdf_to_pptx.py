@@ -84,12 +84,14 @@ def _add_images(slide, page, doc):
 
 
 def _add_ocr_overlay_slide(slide, page):
-    # No text layer to work with - render the full page as a background
-    # picture so any non-text design (icons, colors, graphics) survives,
-    # then overlay OCR'd, genuinely editable text on top of it.
+    # No text layer to work with - render the full page once as a background
+    # picture so any non-text design (icons, colors, graphics) survives, and
+    # reuse that same rendered image for OCR below rather than rendering the
+    # page a second time. JPEG keeps the embedded copy small: a presentation
+    # worth of full-resolution PNGs adds up fast on a memory-limited host.
     image = ocr_utils.render_page_image(page)
     img_bytes = io.BytesIO()
-    image.save(img_bytes, format="PNG")
+    image.save(img_bytes, format="JPEG", quality=70)
     img_bytes.seek(0)
 
     page_w_pt, page_h_pt = page.rect.width, page.rect.height
@@ -101,7 +103,7 @@ def _add_ocr_overlay_slide(slide, page):
         Emu(int(page_h_pt * EMU_PER_POINT)),
     )
 
-    for line in ocr_utils.ocr_page_lines(page):
+    for line in ocr_utils.ocr_page_lines(page, image=image):
         x0, y0, x1, y1 = line["bbox"]
         width_pt = max(x1 - x0, 1)
         height_pt = max(y1 - y0, 1)
