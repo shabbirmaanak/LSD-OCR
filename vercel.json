@@ -68,6 +68,10 @@
       "dest": "/frontend/pagination.html"
     },
     {
+      "src": "/doubletap",
+      "dest": "/frontend/doubletap.html"
+    },
+    {
       "src": "/(.*)",
       "dest": "/frontend/index.html"
     }
