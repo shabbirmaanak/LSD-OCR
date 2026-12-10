@@ -9,6 +9,7 @@ import base64
 import asyncio
 import hashlib
 import hmac
+import time
 import uuid
 import requests
 from typing import List, Optional, Dict, Any
@@ -32,7 +33,10 @@ app = FastAPI(
     version="2.0.0"
 )
 
-ADMIN_TOKEN = os.environ.get("LSD_ADMIN_TOKEN", "")
+ADMIN_EMAIL = os.environ.get("LSD_ADMIN_EMAIL", "").strip().lower()
+ADMIN_PASSWORD_HASH = os.environ.get("LSD_ADMIN_PASSWORD_HASH", "")
+ADMIN_SESSION_SECRET = os.environ.get("LSD_ADMIN_SESSION_SECRET", "")
+SESSION_LIFETIME_SECONDS = 30 * 24 * 60 * 60  # 30 days
 
 
 @app.on_event("startup")
@@ -43,11 +47,51 @@ async def on_startup():
         print(f"DB schema init skipped/failed: {e}")
 
 
+def hash_password(password: str, salt: Optional[bytes] = None) -> str:
+    """PBKDF2-HMAC-SHA256, stdlib only (no bcrypt/argon2 dependency needed)."""
+    if salt is None:
+        salt = os.urandom(16)
+    iterations = 260_000
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
+    return f"pbkdf2_sha256${iterations}${base64.b64encode(salt).decode()}${base64.b64encode(digest).decode()}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    try:
+        algo, iterations_s, salt_b64, digest_b64 = stored_hash.split("$")
+        if algo != "pbkdf2_sha256":
+            return False
+        salt = base64.b64decode(salt_b64)
+        expected = base64.b64decode(digest_b64)
+        actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, int(iterations_s))
+        return hmac.compare_digest(actual, expected)
+    except Exception:
+        return False
+
+
+def issue_session_token() -> str:
+    expiry = int(time.time()) + SESSION_LIFETIME_SECONDS
+    payload = str(expiry)
+    sig = hmac.new(ADMIN_SESSION_SECRET.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{payload}.{sig}"
+
+
+def verify_session_token(token: str) -> bool:
+    try:
+        payload, sig = token.split(".", 1)
+        expected_sig = hmac.new(ADMIN_SESSION_SECRET.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected_sig):
+            return False
+        return int(payload) > int(time.time())
+    except Exception:
+        return False
+
+
 def require_admin(request_token: Optional[str]):
-    if not ADMIN_TOKEN:
-        raise HTTPException(status_code=503, detail="Admin review is not configured on this server.")
-    if not request_token or request_token != ADMIN_TOKEN:
-        raise HTTPException(status_code=401, detail="Invalid or missing admin token.")
+    if not ADMIN_EMAIL or not ADMIN_PASSWORD_HASH or not ADMIN_SESSION_SECRET:
+        raise HTTPException(status_code=503, detail="Admin login is not configured on this server.")
+    if not request_token or not verify_session_token(request_token):
+        raise HTTPException(status_code=401, detail="Please log in again.")
 
 
 USAGE_SALT = os.environ.get("LSD_USAGE_SALT", "lsd-ocr-usage-salt-v1")
@@ -157,6 +201,22 @@ class SuggestionRequest(BaseModel):
 class ReviewRequest(BaseModel):
     approve: bool
     note: Optional[str] = ""
+
+
+class AdminLoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+@app.post("/api/admin/login")
+async def admin_login(req: AdminLoginRequest):
+    if not ADMIN_EMAIL or not ADMIN_PASSWORD_HASH or not ADMIN_SESSION_SECRET:
+        raise HTTPException(status_code=503, detail="Admin login is not configured on this server.")
+    email_ok = hmac.compare_digest(req.email.strip().lower(), ADMIN_EMAIL)
+    password_ok = verify_password(req.password, ADMIN_PASSWORD_HASH)
+    if not (email_ok and password_ok):
+        raise HTTPException(status_code=401, detail="Incorrect email or password.")
+    return JSONResponse(content={"success": True, "token": issue_session_token()})
 
 
 @app.get("/api/rules/community")
