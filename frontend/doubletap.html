@@ -33,9 +33,12 @@
                     <img src="/static/img/logo.png" alt="Lisan Al Dawat Logo" class="w-10 h-10 rounded-xl border border-amber-600/30 object-contain bg-amber-50/20 p-0.5 shadow-sm hover:scale-105 transition">
                 </a>
                 <div class="flex flex-col leading-tight">
-                    <a href="/" class="text-base sm:text-lg font-bold text-[#1d4d90] tracking-wide hover:underline w-fit">
-                        Double-Tap Letter Fix
-                    </a>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <a href="/" class="text-base sm:text-lg font-bold text-[#1d4d90] tracking-wide hover:underline w-fit">
+                            Double-Tap Letter Fix
+                        </a>
+                        <span class="text-[10px] font-bold text-[#8a6a1e] bg-[#f6efdd] border border-[#e3d4a6] px-2 py-0.5 rounded-full tracking-wide whitespace-nowrap">Unicode Conversion Tool</span>
+                    </div>
                     <p class="hidden sm:block text-[11px] text-slate-500">Turns old double-tapped letters (سس, كك, ثث...) into the correct single Unicode character — گ، ٹ، چ، ں، ے، پ.</p>
                 </div>
             </div>
@@ -64,6 +67,16 @@
                     <span>Upload a file instead</span>
                     <input id="dt-file-input" type="file" accept=".txt,.docx,.pdf" class="hidden">
                 </label>
+            </section>
+
+            <!-- Before-upload instruction: fixing the file doesn't fix the keyboard -->
+            <section class="bg-[#fdf6e9] border border-[#e8d9a8] rounded-2xl p-3.5 sm:p-4 flex items-start gap-3">
+                <div class="w-8 h-8 rounded-lg bg-[#f3e3b4] flex items-center justify-center text-[#8a6a1e] text-sm shrink-0 mt-0.5">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </div>
+                <p class="text-xs text-[#6b5518] leading-relaxed">
+                    <span class="font-bold">Before you upload:</span> this only fixes the double-tapped letters already in the document — it doesn't fix the keyboard that produced them. If you download the corrected file and keep typing on the same keyboard (no dedicated key for گ، ٹ، چ، ں، ے، پ), any new text you add will go back to double-tapping, and you'll be back here again. Install a proper Lisan al-Dawat / Alkanz Unicode keyboard — for example via Nujum Apps — on the device you type from, so new text comes out correct the first time.
+                </p>
             </section>
 
             <section class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-4 min-h-[500px]">
