@@ -79,6 +79,86 @@
                 </p>
             </section>
 
+            <!-- Proper-keyboard reference: how a Unicode keyboard avoids double-tapping -->
+            <section class="bg-white border border-[#e7e2d6] rounded-2xl p-4 sm:p-5 shadow-sm relative overflow-hidden">
+                <div class="absolute top-0 left-0 right-0 h-[3px]" style="background:linear-gradient(90deg,#1d4d90,#8a6a1e)"></div>
+                <h3 class="font-bold text-sm text-slate-700 mb-1 flex items-center gap-2"><i class="fa-solid fa-keyboard text-[#1d4d90]"></i> What a proper Lisan al-Dawat keyboard looks like</h3>
+                <p class="text-xs text-slate-500 mb-4">On a correctly set up keyboard, each extra letter lives behind <span class="font-bold text-slate-600">Shift</span> on its closest plain Arabic letter — typed once, straight into Unicode. No double-tapping at all.</p>
+
+                <div class="flex flex-wrap justify-center gap-3">
+                    <!-- keycap template: base letter (small, gray) -> Shift -> target letter (large, sapphire) -->
+                    <div class="keycap-shift w-[92px] h-[100px] rounded-2xl border-2 border-[#d8d0c2] bg-gradient-to-b from-white to-[#fbf9f5] shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-[#1d4d90] hover:-translate-y-0.5 transition">
+                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-slate-400 flex items-center gap-0.5"><i class="fa-solid fa-arrow-up text-[8px]"></i>Shift</span>
+                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-slate-400 bg-[#f3f1ea] rounded px-1">F</span>
+                        <span dir="rtl" class="font-amiri text-base text-slate-400 mt-3">ب</span>
+                        <i class="fa-solid fa-chevron-down text-[8px] text-[#d4a53a]"></i>
+                        <span dir="rtl" class="font-amiri text-2xl font-bold text-[#1d4d90]">پ</span>
+                    </div>
+                    <div class="keycap-shift w-[92px] h-[100px] rounded-2xl border-2 border-[#d8d0c2] bg-gradient-to-b from-white to-[#fbf9f5] shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-[#1d4d90] hover:-translate-y-0.5 transition">
+                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-slate-400 flex items-center gap-0.5"><i class="fa-solid fa-arrow-up text-[8px]"></i>Shift</span>
+                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-slate-400 bg-[#f3f1ea] rounded px-1">P</span>
+                        <span dir="rtl" class="font-amiri text-base text-slate-400 mt-3">ج</span>
+                        <i class="fa-solid fa-chevron-down text-[8px] text-[#d4a53a]"></i>
+                        <span dir="rtl" class="font-amiri text-2xl font-bold text-[#1d4d90]">چ</span>
+                    </div>
+                    <div class="keycap-shift w-[92px] h-[100px] rounded-2xl border-2 border-[#d8d0c2] bg-gradient-to-b from-white to-[#fbf9f5] shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-[#1d4d90] hover:-translate-y-0.5 transition">
+                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-slate-400 flex items-center gap-0.5"><i class="fa-solid fa-arrow-up text-[8px]"></i>Shift</span>
+                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-slate-400 bg-[#f3f1ea] rounded px-1">[</span>
+                        <span dir="rtl" class="font-amiri text-base text-slate-400 mt-3">د</span>
+                        <i class="fa-solid fa-chevron-down text-[8px] text-[#d4a53a]"></i>
+                        <span dir="rtl" class="font-amiri text-2xl font-bold text-[#1d4d90]">ڈ</span>
+                    </div>
+                    <div class="keycap-shift w-[92px] h-[100px] rounded-2xl border-2 border-[#d8d0c2] bg-gradient-to-b from-white to-[#fbf9f5] shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-[#1d4d90] hover:-translate-y-0.5 transition">
+                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-slate-400 flex items-center gap-0.5"><i class="fa-solid fa-arrow-up text-[8px]"></i>Shift</span>
+                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-slate-400 bg-[#f3f1ea] rounded px-1">;</span>
+                        <span dir="rtl" class="font-amiri text-base text-slate-400 mt-3">ك</span>
+                        <i class="fa-solid fa-chevron-down text-[8px] text-[#d4a53a]"></i>
+                        <span dir="rtl" class="font-amiri text-2xl font-bold text-[#1d4d90]">گ</span>
+                    </div>
+                    <div class="keycap-shift w-[92px] h-[100px] rounded-2xl border-2 border-[#d8d0c2] bg-gradient-to-b from-white to-[#fbf9f5] shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-[#1d4d90] hover:-translate-y-0.5 transition">
+                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-slate-400 flex items-center gap-0.5"><i class="fa-solid fa-arrow-up text-[8px]"></i>Shift</span>
+                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-slate-400 bg-[#f3f1ea] rounded px-1">D</span>
+                        <span dir="rtl" class="font-amiri text-base text-slate-400 mt-3">ي</span>
+                        <i class="fa-solid fa-chevron-down text-[8px] text-[#d4a53a]"></i>
+                        <span dir="rtl" class="font-amiri text-2xl font-bold text-[#1d4d90]">ے</span>
+                    </div>
+                    <div class="keycap-shift w-[92px] h-[100px] rounded-2xl border-2 border-[#d8d0c2] bg-gradient-to-b from-white to-[#fbf9f5] shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-[#1d4d90] hover:-translate-y-0.5 transition">
+                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-slate-400 flex items-center gap-0.5"><i class="fa-solid fa-arrow-up text-[8px]"></i>Shift</span>
+                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-slate-400 bg-[#f3f1ea] rounded px-1">K</span>
+                        <span dir="rtl" class="font-amiri text-base text-slate-400 mt-3">ن</span>
+                        <i class="fa-solid fa-chevron-down text-[8px] text-[#d4a53a]"></i>
+                        <span dir="rtl" class="font-amiri text-2xl font-bold text-[#1d4d90]">ں</span>
+                    </div>
+                    <div class="keycap-shift w-[92px] h-[100px] rounded-2xl border-2 border-[#d8d0c2] bg-gradient-to-b from-white to-[#fbf9f5] shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-[#1d4d90] hover:-translate-y-0.5 transition">
+                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-slate-400 flex items-center gap-0.5"><i class="fa-solid fa-arrow-up text-[8px]"></i>Shift</span>
+                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-slate-400 bg-[#f3f1ea] rounded px-1">V</span>
+                        <span dir="rtl" class="font-amiri text-base text-slate-400 mt-3">ر</span>
+                        <i class="fa-solid fa-chevron-down text-[8px] text-[#d4a53a]"></i>
+                        <span dir="rtl" class="font-amiri text-2xl font-bold text-[#1d4d90]">ڑ</span>
+                    </div>
+                </div>
+
+                <!-- Mini "typing" demo -->
+                <div class="mt-5 pt-4 border-t border-[#efe9dc] flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-5 text-xs">
+                    <div class="flex items-center gap-2 bg-[#fbf9f5] border border-[#e7e2d6] rounded-xl px-3 py-2">
+                        <span class="text-slate-400 font-semibold">Old keyboard:</span>
+                        <span dir="rtl" class="font-amiri text-lg text-slate-500">كك</span>
+                        <i class="fa-solid fa-arrow-right text-[10px] text-slate-300"></i>
+                        <span dir="rtl" class="font-amiri text-lg text-[#1d4d90] font-bold">گ</span>
+                        <span class="text-slate-400">(two key presses, fixed after the fact)</span>
+                    </div>
+                    <div class="flex items-center gap-2 bg-[#eef4fb] border border-[#cfe0f3] rounded-xl px-3 py-2">
+                        <span class="text-[#1d4d90] font-semibold">Proper keyboard:</span>
+                        <span class="font-bold text-[#1d4d90] bg-white border border-[#cfe0f3] rounded px-1.5">Shift</span>
+                        <span class="text-slate-400">+</span>
+                        <span dir="rtl" class="font-amiri text-lg text-slate-500">ك</span>
+                        <i class="fa-solid fa-arrow-right text-[10px] text-[#1d4d90]"></i>
+                        <span dir="rtl" class="font-amiri text-lg text-[#1d4d90] font-bold">گ</span>
+                        <span class="text-[#1d4d90]">(one press, correct immediately)</span>
+                    </div>
+                </div>
+            </section>
+
             <section class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-4 min-h-[500px]">
                 <div class="bg-white border border-[#e7e2d6] rounded-2xl flex flex-col shadow-sm">
                     <div class="bg-[#faf7f2] p-3 border-b border-[#e7e2d6] flex items-center justify-between">
