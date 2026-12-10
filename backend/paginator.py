@@ -10,15 +10,18 @@ skip-first-page, overwrite, digit style, font).
             with the document; see docx_generator.add_page_numbers_to_docx).
 - images -> a single stamp burned onto the page (multi-frame TIFF/GIF treated
             as one "page" per frame) using Pillow.
+- .pdf   -> a single stamp burned onto each page, rendered with the same
+            Pillow/raqm path as the image case and composited on with
+            PyMuPDF (fitz) -- see paginate_pdf.
 
-PDF and PPTX pagination (which need reportlab and python-pptx) are
-intentionally NOT included here: python-pptx (and the lxml it pulls in)
-was previously removed from this exact backend because it pushed the
-Vercel serverless function over its 500MB Lambda limit (533MB, confirmed
-failed deploy -- see the "Relay every conversion direction" commit).
-Adding reportlab + python-pptx back (~22MB combined) would very likely
-reproduce that failure. If PDF/PPTX pagination is wanted later, it should
-run on a separate relay service, the same pattern already used for Office
+PPTX pagination (which needs python-pptx) is intentionally NOT included
+here: python-pptx (and the lxml it pulls in) was previously removed from
+this exact backend because it pushed the Vercel serverless function over
+its 500MB Lambda limit (533MB, confirmed failed deploy -- see the "Relay
+every conversion direction" commit). PDF support above needed no new
+dependency: fitz is already bundled in this same function for Awraq and
+legacy-font decoding. If PPTX pagination is wanted later, it should run on
+a separate relay service, the same pattern already used for Office
 conversion (OFFICE_CONVERT_RELAY_URL in app.py) and OCR (render.yaml's
 lsd-ocr-service), not bundled into this function.
 """
@@ -28,6 +31,7 @@ import os
 import re
 from typing import Any, Dict, Optional, Tuple
 
+import fitz  # PyMuPDF -- already a dependency (awraq_engine.py, doc_parser.py)
 from PIL import Image, ImageDraw, ImageFont
 from PIL import features as _pil_features
 
@@ -87,6 +91,7 @@ def resolve_font_path(font_name: Optional[str]) -> Optional[str]:
 
 MEDIA_TYPES = {
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "pdf": "application/pdf",
     "png": "image/png",
     "jpg": "image/jpeg",
     "jpeg": "image/jpeg",
@@ -255,6 +260,80 @@ def paginate_image(file_bytes: bytes, ext: str, options: Dict[str, Any]) -> byte
 
 
 # ---------------------------------------------------------------------------
+# PDF (same per-page stamp as paginate_image, rendered once via Pillow/raqm
+# for identical shaping/positioning, then composited onto each page with
+# PyMuPDF -- no new dependency, since fitz is already bundled here)
+# ---------------------------------------------------------------------------
+
+# Text is rendered into the stamp image at this many pixels per PDF point,
+# then placed into a same-sized (in points) rect on the page -- i.e. at
+# ~4x72 = 288 "dpi" -- so it stays crisp at normal zoom/print without the
+# per-page stamp image itself getting unreasonably large.
+_PDF_STAMP_RENDER_SCALE = 4
+
+
+def _render_stamp_rgba(content: str, font) -> Image.Image:
+    """Renders `content` to a tightly-cropped transparent RGBA image using
+    the same font + raqm shaping/direction as paginate_image, so PDF output
+    matches the image path for the same options."""
+    shaping_kwargs = {"direction": _text_direction(content)} if _HAS_RAQM else {}
+    probe = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+    bbox = probe.textbbox((0, 0), content, font=font, **shaping_kwargs)
+    pad = 4
+    w = max(1, int(bbox[2] - bbox[0]) + pad * 2)
+    h = max(1, int(bbox[3] - bbox[1]) + pad * 2)
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.text((pad - bbox[0], pad - bbox[1]), content, fill=(0, 0, 0, 255), font=font, **shaping_kwargs)
+    return img
+
+
+def paginate_pdf(file_bytes: bytes, options: Dict[str, Any]) -> bytes:
+    f = _common_fields(options)
+    src = fitz.open(stream=file_bytes, filetype="pdf")
+    try:
+        n_pages = src.page_count
+        margin_pt = _points_from(f["margin_value"], f["margin_unit"])
+        font = _load_pil_font(f["font_name"], max(8, f["text_size"] * _PDF_STAMP_RENDER_SCALE))
+        pages_label = format_page_number(f["start_from"] + n_pages - 1, f["number_format"], f["digit_style"])
+
+        for i in range(n_pages):
+            if f["skip_first_page"] and i == 0:
+                continue
+
+            page_label = format_page_number(f["start_from"] + i, f["number_format"], f["digit_style"])
+            content = render_pattern(f["text_pattern"], page_label, pages_label)
+            placement = f["odd_placement"] if (i + 1) % 2 == 1 else f["even_placement"]
+
+            stamp_img = _render_stamp_rgba(content, font)
+            stamp_w_pt = stamp_img.width / _PDF_STAMP_RENDER_SCALE
+            stamp_h_pt = stamp_img.height / _PDF_STAMP_RENDER_SCALE
+
+            page = src[i]
+            page_rect = page.rect
+            if f["align"] == "left":
+                x0 = margin_pt
+            elif f["align"] == "right":
+                x0 = page_rect.width - margin_pt - stamp_w_pt
+            else:
+                x0 = (page_rect.width - stamp_w_pt) / 2.0
+            y0 = margin_pt if placement == "top" else page_rect.height - margin_pt - stamp_h_pt
+
+            stamp_png = io.BytesIO()
+            stamp_img.save(stamp_png, format="PNG")
+            page.insert_image(
+                fitz.Rect(x0, y0, x0 + stamp_w_pt, y0 + stamp_h_pt),
+                stream=stamp_png.getvalue(),
+            )
+
+        out = io.BytesIO()
+        src.save(out)
+        return out.getvalue()
+    finally:
+        src.close()
+
+
+# ---------------------------------------------------------------------------
 # Dispatch
 # ---------------------------------------------------------------------------
 
@@ -267,11 +346,13 @@ def add_page_numbers_any(file_bytes: bytes, filename: str, options: Dict[str, An
     if ext not in SUPPORTED_EXTENSIONS:
         raise ValueError(
             f"Unsupported file type '.{ext}'. Supported: "
-            ".docx, .png, .jpg, .jpeg, .webp, .bmp, .tiff"
+            ".docx, .pdf, .png, .jpg, .jpeg, .webp, .bmp, .tiff"
         )
 
     if ext == "docx":
         output_bytes = add_page_numbers_to_docx(file_bytes, options)
+    elif ext == "pdf":
+        output_bytes = paginate_pdf(file_bytes, options)
     else:
         output_bytes = paginate_image(file_bytes, ext, options)
 

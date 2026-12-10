@@ -1,17 +1,17 @@
 /**
  * Insert Page Numbers Tool
- * Upload a .docx or image without page numbers, configure pagination
+ * Upload a .docx, PDF or image without page numbers, configure pagination
  * options (modeled after an Illustrator "Insert Page Numbers" script
  * dialog), and download a copy with page numbers inserted.
  *
- * Only .docx and image formats are supported here: PDF/PPTX pagination
- * needs reportlab/python-pptx, which previously pushed this app's Vercel
- * serverless function over its 500MB Lambda limit (see the "Relay every
- * conversion direction" commit), so they're intentionally left out of this
- * client until they can run on a separate relay service like the existing
- * Office converter.
+ * PPTX pagination needs python-pptx, which previously pushed this app's
+ * Vercel serverless function over its 500MB Lambda limit (see the "Relay
+ * every conversion direction" commit), so it's intentionally left out of
+ * this client until it can run on a separate relay service like the
+ * existing Office converter. PDF needed no such relay: it's stamped with
+ * PyMuPDF, already bundled in that same function.
  */
-const SUPPORTED_EXTENSIONS = ['docx', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'tiff'];
+const SUPPORTED_EXTENSIONS = ['docx', 'pdf', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'tiff'];
 const DIGIT_MAPS = {
     eastern_arabic: '٠١٢٣٤٥٦٧٨٩'.split(''),
     persian: '۰۱۲۳۴۵۶۷۸۹'.split('')
@@ -64,7 +64,7 @@ function handleFile(file) {
     const ext = getExtension(file.name);
 
     if (!SUPPORTED_EXTENSIONS.includes(ext)) {
-        showStatus(`Unsupported file type: .${ext}. Please upload a .docx or image (.png/.jpg/.webp/.bmp/.tiff) file.`, true);
+        showStatus(`Unsupported file type: .${ext}. Please upload a .docx, .pdf or image (.png/.jpg/.webp/.bmp/.tiff) file.`, true);
         optionsSection.classList.add('hidden');
         return;
     }
@@ -219,10 +219,13 @@ async function applyViaBlob(options, onProgress) {
     }
 
     onProgress('Uploading…');
+    // multipart:true splits the upload into independent 8MB parts, so a
+    // retry on a flaky connection only redoes one part instead of the whole
+    // file from byte 0 (see the matching fix + explanation in app.js).
     const uploaded = await window.__paginationBlobUpload(selectedFile.name, selectedFile, {
         access: 'public',
         handleUploadUrl: '/api/pagination/blob-auth',
-        multipart: false,
+        multipart: true,
         onUploadProgress: ({ percentage }) => {
             onProgress(`Uploading… ${Math.round(percentage)}%`);
         },
