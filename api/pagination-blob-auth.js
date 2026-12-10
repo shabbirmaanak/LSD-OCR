@@ -11,6 +11,7 @@ export default async function handler(request, response) {
         return {
           allowedContentTypes: [
             'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'application/pdf',
             'image/png',
             'image/jpeg',
             'image/webp',
@@ -18,7 +19,10 @@ export default async function handler(request, response) {
             'image/tiff',
           ],
           addRandomSuffix: true,
-          maximumSizeInBytes: 50 * 1024 * 1024,
+          // Matches Awraq's own ceiling (api/awraq-blob-auth.js) -- the same
+          // kind of heavy, hundreds-of-pages scanned PDF this tool now also
+          // accepts.
+          maximumSizeInBytes: 500 * 1024 * 1024,
           validUntil: Date.now() + 30 * 60 * 1000,
         };
       },
