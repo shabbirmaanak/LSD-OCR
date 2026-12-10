@@ -7,10 +7,12 @@ import io
 import json
 import base64
 import asyncio
+import hashlib
+import hmac
 import uuid
 import requests
 from typing import List, Optional, Dict, Any
-from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Response, Header
+from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Response, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
@@ -22,6 +24,7 @@ from backend.doc_parser import extract_text_from_file, extract_structured_pdf
 from backend.awraq_engine import generate_awraq_sets, MIN_PAGES_PER_SET, MAX_PAGES_PER_SET
 from backend.paginator import add_page_numbers_any, SUPPORTED_EXTENSIONS as PAGINATOR_EXTENSIONS
 from backend import db
+from backend import geoip
 
 app = FastAPI(
     title="Lisan al Dawat Alkanz Unicode Document Converter",
@@ -45,6 +48,51 @@ def require_admin(request_token: Optional[str]):
         raise HTTPException(status_code=503, detail="Admin review is not configured on this server.")
     if not request_token or request_token != ADMIN_TOKEN:
         raise HTTPException(status_code=401, detail="Invalid or missing admin token.")
+
+
+USAGE_SALT = os.environ.get("LSD_USAGE_SALT", "lsd-ocr-usage-salt-v1")
+
+
+def _client_ip(request: Optional[Request]) -> str:
+    if request is None:
+        return ""
+    try:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        ip = forwarded.split(",")[0].strip() if forwarded else ""
+        if not ip and request.client:
+            ip = request.client.host or ""
+        return ip
+    except Exception:
+        return ""
+
+
+def _user_hash(request: Optional[Request]) -> str:
+    """A salted, one-way hash of the caller's IP, used only to estimate how
+    many distinct people used a tool -- the raw IP is never stored."""
+    ip = _client_ip(request)
+    if not ip:
+        return ""
+    try:
+        return hmac.new(USAGE_SALT.encode("utf-8"), ip.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
+    except Exception:
+        return ""
+
+
+def _geo_kwargs(request: Optional[Request]) -> Dict[str, str]:
+    """Country/continent kwargs for db.log_usage(), resolved from a small
+    offline IP-range table bundled in the repo -- no raw IP is stored, and
+    no third-party geolocation service is ever called."""
+    ip = _client_ip(request)
+    if not ip:
+        return {"country": "", "country_name": "", "continent": ""}
+    try:
+        result = geoip.lookup(ip)
+    except Exception:
+        result = None
+    if not result:
+        return {"country": "", "country_name": "", "continent": ""}
+    code, name, continent = result
+    return {"country": code, "country_name": name, "continent": continent}
 
 
 def get_merged_rules(preset_key: str) -> Dict[str, str]:
@@ -147,6 +195,34 @@ async def admin_list_suggestions(status: Optional[str] = None, x_admin_token: Op
     return JSONResponse(content={"success": True, "suggestions": db.list_suggestions(status)})
 
 
+TOOL_DISPLAY_NAMES = {
+    "converter": "Document & OCR Converter",
+    "doubletap": "Double-Tap Letter Fix",
+    "awraq": "Awraq Booklet Converter",
+    "pagination": "Insert Page Numbers",
+    "office": "PDF & Office Converter",
+}
+
+
+@app.get("/api/admin/usage-summary")
+async def admin_usage_summary(x_admin_token: Optional[str] = Header(default=None)):
+    require_admin(x_admin_token)
+    rows = db.get_usage_summary()
+    for row in rows:
+        row["display_name"] = TOOL_DISPLAY_NAMES.get(row["tool"], row["tool"])
+    return JSONResponse(content={"success": True, "tools": rows})
+
+
+@app.get("/api/admin/usage-geo")
+async def admin_usage_geo(x_admin_token: Optional[str] = Header(default=None)):
+    require_admin(x_admin_token)
+    return JSONResponse(content={
+        "success": True,
+        "countries": db.get_usage_by_country(),
+        "continents": db.get_usage_by_continent(),
+    })
+
+
 @app.post("/api/admin/suggestions/{suggestion_id}/review")
 async def admin_review_suggestion(suggestion_id: int, req: ReviewRequest, x_admin_token: Optional[str] = Header(default=None)):
     require_admin(x_admin_token)
@@ -242,6 +318,7 @@ async def admin_review_handwriting_sample(sample_id: int, req: ReviewRequest, x_
 
 @app.post("/api/convert")
 async def convert_document(
+    request: Request,
     file: Optional[UploadFile] = File(None),
     text: Optional[str] = Form(None),
     preset: str = Form("alkanz_normal"),
@@ -326,6 +403,12 @@ async def convert_document(
                     conv_line_text, _ = convert_text(line["text"], rules=rules_dict, preset_key=preset)
                     conv_page.append({**line, "text": conv_line_text})
                 converted_layout.append(conv_page)
+
+        if content or raw_text:
+            tool_name = "doubletap" if preset == "doubletap" else "converter"
+            bytes_in = len(content) if content else len((text or "").encode("utf-8"))
+            line_count = raw_text.count("\n") + 1 if raw_text.strip() else 0
+            db.log_usage(tool_name, bytes_in=bytes_in, units=line_count, unit_label="lines", user_hash=_user_hash(request), **_geo_kwargs(request))
 
         return JSONResponse(content={
             "success": True,
@@ -417,6 +500,7 @@ async def export_docx_layout(req: ExportDocxLayoutRequest):
 
 @app.post("/api/add-page-numbers")
 async def add_page_numbers(
+    request: Request,
     file: UploadFile = File(...),
     options_json: str = Form(...)
 ):
@@ -450,6 +534,8 @@ async def add_page_numbers(
             options = {}
 
         result_bytes, media_type = await asyncio.to_thread(add_page_numbers_any, content, filename, options)
+
+        db.log_usage("pagination", bytes_in=len(content), units=1, unit_label="documents", user_hash=_user_hash(request), **_geo_kwargs(request))
 
         base_name = os.path.splitext(filename)[0]
         ascii_filename = f"Paginated_Document.{ext}"
@@ -633,7 +719,7 @@ async def awraq_cleanup():
 
 
 @app.post("/api/awraq/convert")
-async def awraq_convert(payload: AwraqConvertRequest):
+async def awraq_convert(payload: AwraqConvertRequest, request: Request):
     """
     Converts a PDF (e.g. a long sermon) already uploaded to Vercel Blob
     storage into RTL saddle-stitch booklet "sets" ready to print
@@ -729,6 +815,11 @@ async def awraq_convert(payload: AwraqConvertRequest):
                     entry["backs_pdf_url"] = url
             sets_json.append(entry)
 
+        db.log_usage(
+            "awraq", bytes_in=len(content), units=result["total_source_pages"],
+            unit_label="pages", user_hash=_user_hash(request), **_geo_kwargs(request),
+        )
+
         return JSONResponse(content={
             "success": True,
             "filename": payload.filename,
@@ -755,7 +846,7 @@ class PaginationFromBlobRequest(BaseModel):
 
 
 @app.post("/api/add-page-numbers/from-blob")
-async def add_page_numbers_from_blob(payload: PaginationFromBlobRequest):
+async def add_page_numbers_from_blob(payload: PaginationFromBlobRequest, request: Request):
     """
     Same pagination as /api/add-page-numbers, but for a file already
     uploaded to Vercel Blob storage by the browser instead of sent as a
@@ -796,6 +887,8 @@ async def add_page_numbers_from_blob(payload: PaginationFromBlobRequest):
             asyncio.to_thread(add_page_numbers_any, content, filename, payload.options),
             _delete_blob_safe(payload.blob_url),
         )
+
+        db.log_usage("pagination", bytes_in=len(content), units=1, unit_label="documents", user_hash=_user_hash(request), **_geo_kwargs(request))
 
         base_name = os.path.splitext(filename)[0]
         output_pathname = f"pagination-outputs/{uuid.uuid4().hex}/{base_name}_paginated.{ext}"
@@ -880,6 +973,7 @@ def _relay_convert(content: bytes, filename: str, target_format: str):
 
 @app.post("/api/office/convert")
 async def office_convert(
+    request: Request,
     file: UploadFile = File(...),
     target_format: str = Form(...),
 ):
@@ -914,6 +1008,8 @@ async def office_convert(
     except Exception as e:
         print(f"Office convert error ({source_ext} -> {target_format}): {e}")
         raise HTTPException(status_code=500, detail=f"Conversion failed: {str(e)}")
+
+    db.log_usage("office", bytes_in=len(content), units=1, unit_label="files", user_hash=_user_hash(request), **_geo_kwargs(request))
 
     headers = {"Content-Disposition": disposition} if disposition else {}
     return Response(content=result_bytes, media_type=media_type, headers=headers)

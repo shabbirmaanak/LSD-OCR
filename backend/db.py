@@ -142,6 +142,20 @@ def init_schema() -> bool:
             reviewer_note TEXT
         )
     """)
+    client.execute("""
+        CREATE TABLE IF NOT EXISTS usage_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tool TEXT NOT NULL,
+            bytes_in INTEGER NOT NULL DEFAULT 0,
+            units INTEGER NOT NULL DEFAULT 0,
+            unit_label TEXT,
+            user_hash TEXT,
+            country TEXT,
+            country_name TEXT,
+            continent TEXT,
+            created_at TEXT NOT NULL
+        )
+    """)
     return True
 
 
@@ -316,6 +330,105 @@ def review_handwriting_sample(sample_id: int, approve: bool, reviewer_note: str 
         [new_status, now, reviewer_note, sample_id],
     )
     return True
+
+
+def log_usage(
+    tool: str, bytes_in: int = 0, units: int = 0, unit_label: str = "", user_hash: str = "",
+    country: str = "", country_name: str = "", continent: str = "",
+) -> None:
+    """Fire-and-forget usage logging for the admin stats page. Never raises --
+    a logging failure must never break the actual conversion/export it's
+    recording, so any error here is swallowed and printed instead."""
+    client = _get_client()
+    if client is None:
+        return
+    try:
+        now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        client.execute(
+            "INSERT INTO usage_events "
+            "(tool, bytes_in, units, unit_label, user_hash, country, country_name, continent, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [tool, int(bytes_in or 0), int(units or 0), unit_label, user_hash, country, country_name, continent, now],
+        )
+    except Exception as e:
+        print(f"Usage log failed (non-fatal): {e}")
+
+
+def get_usage_summary() -> List[Dict[str, Any]]:
+    """Per-tool totals for the admin stats page: how many times each tool was
+    used, by roughly how many distinct people (a salted, non-reversible hash
+    of their IP -- no raw IP is ever stored), how much data they uploaded,
+    and how many lines/pages/files were processed."""
+    client = _get_client()
+    if client is None:
+        return []
+    try:
+        rs = client.execute("""
+            SELECT
+                tool,
+                COUNT(*) AS events,
+                COUNT(DISTINCT NULLIF(user_hash, '')) AS unique_users,
+                COALESCE(SUM(bytes_in), 0) AS total_bytes,
+                COALESCE(SUM(units), 0) AS total_units,
+                MAX(unit_label) AS unit_label,
+                MAX(created_at) AS last_used
+            FROM usage_events
+            GROUP BY tool
+            ORDER BY events DESC
+        """)
+    except Exception as e:
+        print(f"Error loading usage summary: {e}")
+        return []
+    cols = ["tool", "events", "unique_users", "total_bytes", "total_units", "unit_label", "last_used"]
+    return [dict(zip(cols, row)) for row in rs.rows]
+
+
+def get_usage_by_country() -> List[Dict[str, Any]]:
+    """Per-country totals for the 'where in the world' admin view."""
+    client = _get_client()
+    if client is None:
+        return []
+    try:
+        rs = client.execute("""
+            SELECT
+                country,
+                MAX(country_name) AS country_name,
+                MAX(continent) AS continent,
+                COUNT(*) AS events,
+                COUNT(DISTINCT NULLIF(user_hash, '')) AS unique_users
+            FROM usage_events
+            WHERE country IS NOT NULL AND country != ''
+            GROUP BY country
+            ORDER BY events DESC
+        """)
+    except Exception as e:
+        print(f"Error loading usage-by-country: {e}")
+        return []
+    cols = ["country", "country_name", "continent", "events", "unique_users"]
+    return [dict(zip(cols, row)) for row in rs.rows]
+
+
+def get_usage_by_continent() -> List[Dict[str, Any]]:
+    """Per-continent totals for the 'where in the world' admin view."""
+    client = _get_client()
+    if client is None:
+        return []
+    try:
+        rs = client.execute("""
+            SELECT
+                continent,
+                COUNT(*) AS events,
+                COUNT(DISTINCT NULLIF(user_hash, '')) AS unique_users
+            FROM usage_events
+            WHERE continent IS NOT NULL AND continent != ''
+            GROUP BY continent
+            ORDER BY events DESC
+        """)
+    except Exception as e:
+        print(f"Error loading usage-by-continent: {e}")
+        return []
+    cols = ["continent", "events", "unique_users"]
+    return [dict(zip(cols, row)) for row in rs.rows]
 
 
 def is_configured() -> bool:
