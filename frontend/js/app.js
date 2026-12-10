@@ -742,6 +742,17 @@ document.addEventListener('DOMContentLoaded', () => {
                     stallTimer = setTimeout(() => uploadController.abort(), STALL_TIMEOUT_MS);
                 };
 
+                // Diagnostic-only state: this does not change upload behavior,
+                // it just lets a failure message say whether any real byte
+                // progress happened before the watchdog fired, since that
+                // distinguishes "a slow finish" from "never started sending
+                // bytes at all" - two very different root causes that look
+                // identical from the preloader's decorative fake-progress
+                // animation alone.
+                let realProgressEventCount = 0;
+                let lastRealPercentage = 0;
+                const uploadStartedAt = Date.now();
+
                 let blobResult;
                 try {
                     blobResult = await upload(file.name, file, {
@@ -751,14 +762,20 @@ document.addEventListener('DOMContentLoaded', () => {
                         abortSignal: uploadController.signal,
                         onUploadProgress: ({ percentage }) => {
                             resetStallTimer();
-                            setPreloaderPercent(Math.round(percentage));
+                            realProgressEventCount += 1;
+                            lastRealPercentage = Math.round(percentage);
+                            setPreloaderPercent(lastRealPercentage);
                         },
                     });
                 } catch (uploadErr) {
                     if (uploadController.signal.aborted) {
-                        throw new Error("Upload stalled (no progress for 45 seconds). This can happen on a weak or carrier-restricted mobile connection - please try again, ideally on Wi-Fi.");
+                        const elapsedS = Math.round((Date.now() - uploadStartedAt) / 1000);
+                        const diag = realProgressEventCount === 0
+                            ? "no upload progress was ever reported - the connection likely never managed to start sending the file"
+                            : `progress reached ${lastRealPercentage}% (${realProgressEventCount} updates) before it stopped`;
+                        throw new Error(`Upload stalled after ${elapsedS}s - no progress for 45 seconds (${diag}). This can happen on a weak or carrier-restricted mobile connection - please try again, ideally on Wi-Fi.`);
                     }
-                    throw uploadErr;
+                    throw new Error(`Upload failed: ${uploadErr && uploadErr.message ? uploadErr.message : uploadErr}`);
                 } finally {
                     clearTimeout(stallTimer);
                 }
