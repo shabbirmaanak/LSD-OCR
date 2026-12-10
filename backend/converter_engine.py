@@ -94,6 +94,7 @@ DOUBLETAP_RULES: Dict[str, str] = {
     # (harmless: they resolve to a target already confirmed above).
     "حح": "چ",
     "نن": "ں",
+    "طط": "ں",
     # Same six, spelled by the Latin key's letter instead of the Arabic output
     # (some typists/old docs reference the key name rather than the glyph).
     "ss": "ے",
