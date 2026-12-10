@@ -327,7 +327,14 @@ def paginate_pdf(file_bytes: bytes, options: Dict[str, Any]) -> bytes:
             )
 
         out = io.BytesIO()
-        src.save(out)
+        # garbage=4 drops now-unreferenced objects and dedupes repeated ones
+        # (e.g. the same embedded font used by every page); deflate=True
+        # compresses streams. Without both, fitz's default save() leaves
+        # newly-added content (our per-page stamp images among it)
+        # uncompressed, which inflated a 300-page test file ~190x (0.1MB ->
+        # 19MB) -- a real problem for the scanned, hundreds-of-pages PDFs
+        # this tool is meant for.
+        src.save(out, garbage=4, deflate=True)
         return out.getvalue()
     finally:
         src.close()
