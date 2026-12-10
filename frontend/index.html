@@ -67,21 +67,6 @@
     <main class="flex-1 px-5 pb-10">
         <div class="max-w-[1200px] mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
 
-            <!-- Tool: Document Converter -->
-            <a href="/converter" class="tool-card group bg-white border border-[#e7e2d6] rounded-2xl p-6 shadow-[0_1px_3px_rgba(27,36,48,0.06)] hover:shadow-[0_8px_24px_rgba(29,77,144,0.12)] hover:-translate-y-1 transition flex flex-col gap-4">
-                <div class="w-12 h-12 rounded-xl bg-[#eef4fb] flex items-center justify-center text-[#1d4d90] text-lg transition">
-                    <i class="fa-solid fa-file-word"></i>
-                </div>
-                <div class="flex flex-col gap-1.5">
-                    <h3 class="font-bold text-[15px] text-[#1b2430]">Document Converter</h3>
-                    <p class="text-[12.5px] text-slate-500 leading-relaxed">Upload a typed PDF/Word document and get back clean Lisan al-Dawat Unicode text — ready to edit and export to Word. Works well for most typed documents.</p>
-                </div>
-                <span class="mt-auto text-xs font-bold text-[#1d4d90] flex items-center gap-1.5">
-                    <span>Open tool</span>
-                    <i class="fa-solid fa-arrow-right text-[10px] group-hover:translate-x-1 transition-transform"></i>
-                </span>
-            </a>
-
             <!-- Tool: Awraq Booklet Converter -->
             <a href="/awraq" class="tool-card group bg-white border border-[#e7e2d6] rounded-2xl p-6 shadow-[0_1px_3px_rgba(27,36,48,0.06)] hover:shadow-[0_8px_24px_rgba(29,77,144,0.12)] hover:-translate-y-1 transition flex flex-col gap-4">
                 <div class="w-12 h-12 rounded-xl bg-[#eef4fb] flex items-center justify-center text-[#1d4d90] text-lg transition">
@@ -212,6 +197,41 @@
                         <span>Back online in</span>
                     </div>
                     <div class="countdown-timer grid grid-cols-4 gap-1.5" data-target="2026-12-14T00:00:00">
+                        <div class="bg-white border border-[#e7e2d6] rounded-lg py-1.5 text-center">
+                            <div class="cd-days text-sm font-bold text-[#8a6a1e]">00</div>
+                            <div class="text-[9px] text-[#a9a394] font-semibold">days</div>
+                        </div>
+                        <div class="bg-white border border-[#e7e2d6] rounded-lg py-1.5 text-center">
+                            <div class="cd-hours text-sm font-bold text-[#8a6a1e]">00</div>
+                            <div class="text-[9px] text-[#a9a394] font-semibold">hrs</div>
+                        </div>
+                        <div class="bg-white border border-[#e7e2d6] rounded-lg py-1.5 text-center">
+                            <div class="cd-mins text-sm font-bold text-[#8a6a1e]">00</div>
+                            <div class="text-[9px] text-[#a9a394] font-semibold">min</div>
+                        </div>
+                        <div class="bg-white border border-[#e7e2d6] rounded-lg py-1.5 text-center">
+                            <div class="cd-secs text-sm font-bold text-[#8a6a1e]">00</div>
+                            <div class="text-[9px] text-[#a9a394] font-semibold">sec</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tool: Document Converter (temporarily disabled - being worked on) -->
+            <div class="tool-card bg-[#fafaf7] border-2 border-dashed border-[#e7e2d6] rounded-2xl p-6 flex flex-col gap-4 opacity-70 cursor-not-allowed" aria-disabled="true">
+                <div class="w-12 h-12 rounded-xl bg-[#f3f1ea] flex items-center justify-center text-[#a9a394] text-lg">
+                    <i class="fa-solid fa-file-word"></i>
+                </div>
+                <div class="flex flex-col gap-1.5">
+                    <h3 class="font-bold text-[15px] text-[#8b8679]">Document Converter</h3>
+                    <p class="text-[12.5px] text-[#aba68f] leading-relaxed">Upload a typed PDF/Word document and get back clean Lisan al-Dawat Unicode text — ready to edit and export to Word. Taken offline briefly for quality improvements.</p>
+                </div>
+                <div class="mt-auto">
+                    <div class="flex items-center gap-1.5 text-[11px] font-bold text-[#a9a394] mb-2">
+                        <i class="fa-solid fa-screwdriver-wrench text-[10px]"></i>
+                        <span>Back online in</span>
+                    </div>
+                    <div class="countdown-timer grid grid-cols-4 gap-1.5" data-target="2026-12-16T00:00:00">
                         <div class="bg-white border border-[#e7e2d6] rounded-lg py-1.5 text-center">
                             <div class="cd-days text-sm font-bold text-[#8a6a1e]">00</div>
                             <div class="text-[9px] text-[#a9a394] font-semibold">days</div>
