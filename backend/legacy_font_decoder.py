@@ -7,6 +7,14 @@ these fonts: the Unicode value PyMuPDF reports per character does not match
 the letter the glyph actually draws, so plain text extraction returns
 unreadable, scrambled output even though the page renders correctly.
 
+A document's actual embedded font is not always declared under one of these
+five names, though - a font family can be renamed before it is installed and
+typeset with, and real documents do this. Recognizing a font by name is only
+a fast path here; `_font_uses_broken_tounicode` also recognizes the same bug
+directly from the font's own content (a glyph's subsetter-preserved
+PostScript name disagreeing with the PDF's ToUnicode value for it), so a
+renamed font still gets decoded.
+
 This module recovers the real text deterministically (no AI/LLM): for each
 distinct glyph a PDF actually draws, it renders that glyph's shape from the
 PDF's own embedded (sub-setted) copy of the font, and compares it against a
@@ -40,7 +48,11 @@ from PIL import Image
 
 from backend.quran_matcher import match_quran_citation
 
-_UNI_NAME_RE = re.compile(r"^uni([0-9A-Fa-f]{4,6})$")
+# Font tools also append a dotted suffix to a "uniXXXX" name for a
+# stylistic/positional alternate glyph (e.g. "uni062A.tall.init" for a tall
+# initial teh) - the base letter is still the right read, so the suffix is
+# allowed and ignored rather than making the whole name fail to match.
+_UNI_NAME_RE = re.compile(r"^uni([0-9A-Fa-f]{4,6})(?:\..+)?$")
 
 # Some fonts (confirmed for the Al-Fatemi subset embedded in real documents)
 # pre-compose a few shapes as their own glyph and give that glyph a private-
@@ -99,13 +111,13 @@ def _char_from_glyph_name(name: str) -> Optional[str]:
 
 FONTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend", "fonts")
 
-# font-name substring (lowercased, spaces/underscores -> '-') -> bundled reference ttf
+# font-name substring (letters/digits only, lowercased) -> bundled reference ttf
 LEGACY_FONTS = {
-    "al-fatemi": "Al-Fatemi.ttf",
-    "al-kanz": "Al-Kanz.ttf",
-    "kanz-al-marjaan": "Kanz-al-Marjaan.ttf",
-    "kanz-al-yaqoot": "Kanz-al-Yaqoot.ttf",
-    "kanz-al-lulu": "Kanz-al-Lulu.ttf",
+    "alfatemi": "Al-Fatemi.ttf",
+    "alkanz": "Al-Kanz.ttf",
+    "kanzalmarjaan": "Kanz-al-Marjaan.ttf",
+    "kanzalyaqoot": "Kanz-al-Yaqoot.ttf",
+    "kanzallulu": "Kanz-al-Lulu.ttf",
 }
 
 CANVAS = 64
@@ -167,8 +179,16 @@ _SYMBOL_REF_CODEPOINTS = [
 
 
 def match_font_key(font_name: str) -> Optional[str]:
-    """Returns the bundled reference ttf filename if font_name is a known legacy font."""
-    name = (font_name or "").lower().replace(" ", "-").replace("_", "-")
+    """
+    Returns the bundled reference ttf filename if font_name is a known legacy
+    font. DTP tools are inconsistent about separators in embedded font names
+    - the same font turns up as "Al-Kanz", "AlKanz", "Al_Kanz" or "Al Kanz"
+    across different documents - so both sides of the comparison are reduced
+    to bare letters/digits before matching, instead of only normalizing
+    spaces/underscores to hyphens (which still misses a name with no
+    separators at all, e.g. "KanzalLulu").
+    """
+    name = re.sub(r"[^a-z0-9]", "", (font_name or "").lower())
     for key, filename in LEGACY_FONTS.items():
         if key in name:
             return filename
@@ -429,6 +449,43 @@ def _fix_known_misdecodes(text: str) -> str:
     return text
 
 
+def _font_uses_broken_tounicode(
+    glyph_order: Tuple[str, ...], samples: List[Tuple[int, int]]
+) -> bool:
+    """
+    Content-based (not font-name-based) detection of this module's target
+    bug: a PDF whose embedded font draws a glyph whose own identity (its
+    subsetter-preserved PostScript glyph name, e.g. "uni0628") disagrees
+    with what the PDF's ToUnicode table claims that glyph means.
+
+    Font-family-name matching (`match_font_key`) only recognizes a known
+    LSD font under its original name - but anyone can rename a font family
+    before installing and typesetting with it, and plenty of real
+    documents do. This check instead looks at what the font itself and the
+    PDF disagree about, so it finds the exact same bug regardless of what
+    the font happens to be called.
+
+    `samples`: (reported_unicode_codepoint, glyph_id) pairs actually drawn
+    in the document (deduplicated by glyph id by the caller).
+    """
+    checked = 0
+    mismatched = 0
+    for cp, gid in samples:
+        if not (0 <= gid < len(glyph_order)):
+            continue
+        named = _char_from_glyph_name(glyph_order[gid])
+        if not named or len(named) != 1 or named.isspace():
+            continue  # this glyph's name gives no independent opinion
+        checked += 1
+        if ord(named) != cp:
+            mismatched += 1
+        if checked >= 40:
+            break
+    # Enough real letters have to disagree, not just one stray mark, to
+    # call a whole font object broken rather than a one-off PDF quirk.
+    return checked >= 6 and mismatched / checked >= 0.4
+
+
 def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
     """
     Reconstructs a PDF's text when any page uses a known legacy LSD font,
@@ -440,41 +497,141 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
 
     doc = fitz.open(stream=file_bytes, filetype="pdf")
     try:
-        found_legacy = False
+        font_bytes_cache: Dict[int, bytes] = {}
+
+        # --- Pre-scan: for each distinct (subset-tag-stripped) font name
+        # actually drawn anywhere in the document, decide whether it needs
+        # this module's decoding at all, and which bundled atlas its rare
+        # unnamed/custom glyphs should shape-match against - before
+        # committing to the (expensive) per-page decode pass below.
+        # get_texttrace() is called once per page here and the result kept,
+        # rather than recomputed in the decode pass below.
+        #
+        # A DTP tool can embed several distinct font objects under the same
+        # declared name - typically the real, full glyph set plus small
+        # dedicated leftover objects (sometimes holding nothing but a lone
+        # space glyph, genuinely used just for spacing runs, not unused
+        # debris). Classification only needs one representative object per
+        # name, so the richest (most glyphs) candidate is used for that;
+        # which exact object a given span's own glyph indices actually
+        # belong to is instead decided per span in `_resolve_xref` below,
+        # since the two real objects behind one name can each be the
+        # correct answer for different spans.
+        clean_name_to_xrefs: Dict[str, set] = {}
+        sample_by_name: Dict[str, List[Tuple[int, int]]] = {}
+        page_tt_cache: List[list] = []
+        _SAMPLE_CAP = 60
+
         for page in doc:
             for f in page.get_fonts():
-                if match_font_key(f[3]):
-                    found_legacy = True
-                    break
-            if found_legacy:
-                break
-        if not found_legacy:
+                clean = re.sub(r"^[A-Z]{6}\+", "", f[3])
+                clean_name_to_xrefs.setdefault(clean, set()).add(f[0])
+            tt = page.get_texttrace()
+            page_tt_cache.append(tt)
+            for span in tt:
+                chars = span.get("chars", [])
+                if not chars:
+                    continue
+                font_name = span.get("font", "")
+                samples = sample_by_name.setdefault(font_name, [])
+                if len(samples) < _SAMPLE_CAP:
+                    for c in chars:
+                        if c[1] is not None and c[1] >= 0 and c[0]:
+                            samples.append((c[0], c[1]))
+                            if len(samples) >= _SAMPLE_CAP:
+                                break
+
+        # font_name -> atlas filename to use, or None if this name is an
+        # ordinary (non-legacy) font whose own text should just be trusted.
+        font_decision: Dict[str, Optional[str]] = {}
+        for font_name, xrefs in clean_name_to_xrefs.items():
+            if font_name not in sample_by_name:
+                continue  # this font object was never actually drawn on any page
+            for x in xrefs:
+                if x not in font_bytes_cache:
+                    font_bytes_cache[x] = doc.extract_font(x)[3]
+            # The richest candidate is the best single representative of
+            # "this font family" for classification (a 2-glyph space-only
+            # object tells us nothing about whether the family is legacy).
+            rep_xref = max(xrefs, key=lambda x: len(_embedded_glyph_order(font_bytes_cache[x])))
+
+            atlas = match_font_key(font_name)
+            if atlas:
+                font_decision[font_name] = atlas
+                continue
+
+            glyph_order = _embedded_glyph_order(font_bytes_cache[rep_xref])
+            if _font_uses_broken_tounicode(glyph_order, sample_by_name[font_name]):
+                # Recognized as broken by content, not by name (e.g. a known
+                # LSD font a user renamed before installing it). Most of its
+                # text still decodes exactly via each glyph's own name
+                # regardless; only the rare unnamed/custom glyph needs the
+                # shape-match fallback, so any bundled atlas is an adequate
+                # stand-in since there is no real hint which family this is.
+                font_decision[font_name] = next(iter(LEGACY_FONTS.values()))
+            else:
+                font_decision[font_name] = None  # ordinary font: trust PyMuPDF's own text
+
+        if not any(v is not None for v in font_decision.values()):
             return None
 
-        font_bytes_cache: Dict[int, bytes] = {}
+        def _resolve_xref(font_name: str, chars: list) -> Optional[int]:
+            """
+            Which single embedded font object this specific span's glyph
+            indices actually belong to, when more than one object shares
+            `font_name` (see the pre-scan comment above for why that
+            happens and why it cannot be decided once for the whole name).
+
+            A glyph index only resolves to a real letter against the exact
+            object it was cut from, so a candidate whose own glyph table is
+            too small to contain one of this span's indices is never
+            right. Among candidates that are big enough, this span's own
+            evidence is used to tell them apart: the PDF's ToUnicode value
+            is only unreliable for the glyphs this module exists to fix in
+            the first place (the body text) - for a plain filler/space run
+            it is normally exactly right - so whichever candidate's own
+            glyph *names* agree with those reported values most often, for
+            this span's actual glyphs, is almost certainly the real one.
+            Perfect agreement either way settles it outright; with no
+            agreement at all (as for most of the real body text, which is
+            why this module exists) the smallest candidate that fits is
+            kept as the safest default, same as when no span-level
+            evidence is available at all.
+            """
+            candidates = list(clean_name_to_xrefs.get(font_name, ()))
+            if not candidates:
+                return None
+            if len(candidates) == 1:
+                return candidates[0]
+
+            needed = max((c[1] for c in chars if c[1] is not None and c[1] >= 0), default=-1)
+            sized = [(x, len(_embedded_glyph_order(font_bytes_cache[x]))) for x in candidates]
+            fits = [(x, n) for x, n in sized if n > needed]
+            pool = fits if fits else sized
+
+            best_xref, best_score, best_size = None, -1.0, None
+            for xref, size in pool:
+                glyph_order = _embedded_glyph_order(font_bytes_cache[xref])
+                agree = total = 0
+                for cp, gid in ((c[0], c[1]) for c in chars):
+                    if gid is None or gid < 0 or not (0 <= gid < len(glyph_order)) or not cp:
+                        continue
+                    total += 1
+                    named = _char_from_glyph_name(glyph_order[gid])
+                    if named and len(named) == 1 and ord(named) == cp:
+                        agree += 1
+                score = (agree / total) if total else 0.0
+                if score > best_score or (score == best_score and (best_size is None or size < best_size)):
+                    best_xref, best_score, best_size = xref, score, size
+            return best_xref
+
         # One decode_glyph_run `state` dict per embedded font (xref), reused
         # across every span/page that draws from it - see decode_glyph_run's
         # own docstring for why this matters for documents with many pages.
         font_state_cache: Dict[int, dict] = {}
         pages_text: List[str] = []
 
-        for page in doc:
-            # get_texttrace() strips the "ABCDE+" subset-tag prefix from font
-            # names and truncates long ones, so match by clean-name prefix
-            # rather than requiring an exact match against get_fonts().
-            clean_name_to_xref = []
-            for f in page.get_fonts():
-                clean = re.sub(r"^[A-Z]{6}\+", "", f[3])
-                clean_name_to_xref.append((clean, f[0]))
-
-            def _resolve_xref(font_name: str) -> Optional[int]:
-                for clean, xref in clean_name_to_xref:
-                    if clean == font_name or clean.startswith(font_name) or font_name.startswith(clean):
-                        return xref
-                return None
-
-            tt = page.get_texttrace()
-
+        for tt in page_tt_cache:
             rows = []  # (y0, x0, font_name, [(unicode_cp, gid, origin), ...], bbox)
             for span in tt:
                 chars = span.get("chars", [])
@@ -531,20 +688,23 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                 # detected from that gap, not from any particular character code.
                 prev_letter_x0 = None
                 for x0, font_name, chars, bbox in sorted(cluster, key=lambda r: -r[0]):
-                    # get_texttrace lists glyphs in visual (ascending-x, left-to-right)
-                    # paint order; RTL text needs them reversed to logical reading order.
-                    chars = list(reversed(chars))
+                    # RTL reading order is right-to-left, i.e. descending x.
+                    # Different PDF producers paint a span's glyphs in
+                    # different internal orders - some left-to-right
+                    # (ascending x), some already right-to-left (descending
+                    # x) - so each glyph's own drawn position decides the
+                    # order directly instead of assuming (by blindly
+                    # reversing the chars PyMuPDF happened to list first)
+                    # which one any given document uses.
+                    chars = sorted(chars, key=lambda c: -c[2][0])
                     has_letter = any(
                         c[0] and c[0] != 32 and chr(c[0]) not in harakat_set for c in chars
                     )
                     is_quran_span = "quran" in (font_name or "").lower()
-                    legacy_filename = match_font_key(font_name)
-                    if legacy_filename:
-                        xref = _resolve_xref(font_name)
+                    legacy_filename = font_decision.get(font_name)
+                    if legacy_filename is not None:
+                        xref = _resolve_xref(font_name, chars)
                         if xref is not None:
-                            if xref not in font_bytes_cache:
-                                extracted = doc.extract_font(xref)
-                                font_bytes_cache[xref] = extracted[3]
                             glyph_ids = [c[1] for c in chars]
                             decoded = decode_glyph_run(
                                 font_bytes_cache[xref], legacy_filename, glyph_ids,
