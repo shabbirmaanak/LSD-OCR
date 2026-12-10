@@ -71,11 +71,47 @@ AMIRI_URDU_RULES: Dict[str, str] = {
     "善": "هو", "善": "هو", "啣": "هو", "叱": "هو"
 }
 
+
+# Double-tap legacy keyboard code -> Unicode Lisan al-Dawat.
+#
+# Standard Arabic keyboards have no dedicated key for the six letters Lisan
+# al-Dawat borrows from Urdu (گ ٹ چ ں ے پ), so typists on older Alkanz /
+# Kanzmarjan keyboards press the nearest plain Arabic key twice to get them.
+# The six two-letter -> target pairs below are read directly off the
+# "Alkanz normal" and "Kanzmarjan normal" keyboard-layout reference sheets'
+# own bottom legend row (identical on both), which spells out, key by key,
+# what doubling that key produces - so these are not a guess or a port of
+# the old Document Converter presets, which had two of these wrong
+# (ضض was mapped to ڈ, صص to ژ; the keyboard sheets confirm ٹ and ں).
+DOUBLETAP_RULES: Dict[str, str] = {
+    "سس": "ے",
+    "ثث": "پ",
+    "كك": "گ",
+    "جج": "چ",
+    "ضض": "ٹ",
+    "صص": "ں",
+    # Alternate doubled letters some typists use for the same two targets
+    # (harmless: they resolve to a target already confirmed above).
+    "حح": "چ",
+    "نن": "ں",
+    # Same six, spelled by the Latin key's letter instead of the Arabic output
+    # (some typists/old docs reference the key name rather than the glyph).
+    "ss": "ے",
+    "ee": "پ",
+    ";;": "گ",
+    "pp": "چ",
+    "qq": "ٹ",
+    "ww": "ں",
+    "oo": "چ",
+    "kk": "ں",
+}
+
 PRESETS = {
     "alkanz_normal": {"name": "Alkanz Normal", "rules": ALKANZ_NORMAL_RULES},
     "alkanz_urdu": {"name": "Alkanz Urdu", "rules": ALKANZ_URDU_RULES},
     "kanzmarjan": {"name": "Kanzmarjan Normal", "rules": KANZMARJAN_RULES},
-    "amiri_urdu": {"name": "Amiri Urdu", "rules": AMIRI_URDU_RULES}
+    "amiri_urdu": {"name": "Amiri Urdu", "rules": AMIRI_URDU_RULES},
+    "doubletap": {"name": "Double-Tap Letter Fix", "rules": DOUBLETAP_RULES},
 }
 
 PUNCTUATION_CHARS = {'،', '؛', '.', ':', '!', '؟', '"', '(', ')', '[', ']', '•'}

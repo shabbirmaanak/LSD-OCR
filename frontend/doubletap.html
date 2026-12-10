@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Double-Tap Letter Fix - Lisan al-Dawat Tools</title>
+    <meta name="description" content="Fix old Lisan al-Dawat text typed on keyboards without dedicated keys — where a letter was pressed twice (like سس or كك) to stand in for گ، ٹ، چ، ں، ے or پ — by converting it to the correct single Unicode character. Free, offline, no login.">
+    <!-- Favicon -->
+    <link rel="icon" type="image/png" href="/static/img/logo.png">
+    <!-- Google Fonts: Amiri, Scheherazade New, Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Scheherazade+New:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="bg-[#fbfaf7] text-slate-800 min-h-screen flex flex-col antialiased selection:bg-[#1d4d90] selection:text-white">
+
+    <div class="gold-rule"></div>
+
+    <!-- Toast Notifications -->
+    <div id="toast-container" class="fixed bottom-4 inset-x-0 z-[60] flex flex-col items-center gap-2 pointer-events-none px-4"></div>
+
+    <!-- Navigation Header -->
+    <header class="bg-white/90 backdrop-blur-md border-b border-[#e7e2d6] sticky top-0 z-40 px-4 py-3 shadow-sm">
+        <div class="max-w-[1600px] mx-auto flex items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+                <a href="/" title="Back to all tools" class="shrink-0">
+                    <img src="/static/img/logo.png" alt="Lisan Al Dawat Logo" class="w-10 h-10 rounded-xl border border-amber-600/30 object-contain bg-amber-50/20 p-0.5 shadow-sm hover:scale-105 transition">
+                </a>
+                <div class="flex flex-col leading-tight">
+                    <a href="/" class="text-base sm:text-lg font-bold text-[#1d4d90] tracking-wide hover:underline w-fit">
+                        Double-Tap Letter Fix
+                    </a>
+                    <p class="hidden sm:block text-[11px] text-slate-500">Turns old double-tapped letters (سس, كك, ثث...) into the correct single Unicode character — گ، ٹ، چ، ں، ے، پ.</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <a href="/" class="bg-white hover:bg-[#f3ede3] text-slate-600 border border-[#d6cbba] px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
+                    <i class="fa-solid fa-grip text-slate-400"></i>
+                    <span>All Tools</span>
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace Container -->
+    <main class="flex-1 flex flex-col max-w-[1600px] w-full mx-auto p-3 sm:p-5 gap-4">
+
+        <div class="flex-1 flex flex-col gap-4">
+            <section class="bg-white border border-[#e7e2d6] rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 relative overflow-hidden">
+                <div class="absolute top-0 left-0 right-0 h-[3px]" style="background:linear-gradient(90deg,#d4a53a,#8a6a1e)"></div>
+                <p class="text-xs text-slate-600 flex items-center gap-2">
+                    <i class="fa-solid fa-keyboard text-[#8a6a1e]"></i>
+                    <span>Paste text typed on a keyboard with no dedicated key for گ، ٹ، چ، ں، ے or پ — where a letter was pressed twice instead (e.g. <bdi class="font-amiri" dir="rtl">سس</bdi>, <bdi class="font-amiri" dir="rtl">كك</bdi>) — and this fixes it in place, no AI involved, same replacement rules every time.</span>
+                </p>
+                <label class="bg-[#1d4d90] hover:bg-[#163c70] text-white font-semibold px-3 py-2 rounded-xl text-xs shadow-sm transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
+                    <i class="fa-solid fa-file-arrow-up"></i>
+                    <span>Upload a file instead</span>
+                    <input id="dt-file-input" type="file" accept=".txt,.docx,.pdf" class="hidden">
+                </label>
+            </section>
+
+            <section class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-4 min-h-[500px]">
+                <div class="bg-white border border-[#e7e2d6] rounded-2xl flex flex-col shadow-sm">
+                    <div class="bg-[#faf7f2] p-3 border-b border-[#e7e2d6] flex items-center justify-between">
+                        <span class="font-bold text-sm text-slate-700 flex items-center gap-2"><i class="fa-solid fa-keyboard text-slate-500"></i> Old Double-Tapped Text</span>
+                        <button id="dt-btn-clear" class="text-rose-600 hover:bg-rose-100 font-semibold py-1.5 px-2.5 rounded-lg text-xs transition">
+                            <i class="fa-solid fa-trash-can text-xs"></i> Clear
+                        </button>
+                    </div>
+                    <textarea id="dt-input" dir="rtl" class="flex-1 p-4 bg-[#fbf9f5] border-0 text-slate-800 text-xl font-amiri leading-relaxed focus:outline-none resize-y min-h-[400px]" placeholder="مؤمنين ني جماعة ! تميطط ككذشته مجلس..."></textarea>
+                    <div class="p-3 border-t border-[#e7e2d6]">
+                        <button id="dt-btn-convert" class="w-full bg-[#1d4d90] hover:bg-[#163c70] text-white font-bold py-2.5 rounded-xl text-sm shadow-sm transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                            <span>Convert to Unicode</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-white border border-[#e7e2d6] rounded-2xl flex flex-col shadow-sm">
+                    <div class="bg-[#faf7f2] p-3 border-b border-[#e7e2d6] flex items-center justify-between">
+                        <span class="font-bold text-sm text-[#8a6a1e] flex items-center gap-2"><i class="fa-solid fa-check-double text-[#8a6a1e]"></i> Corrected Unicode Output</span>
+                        <div class="flex items-center gap-1">
+                            <button id="dt-btn-download" class="text-slate-600 hover:bg-[#f3ede3] font-semibold py-1.5 px-2.5 rounded-lg text-xs transition">
+                                <i class="fa-solid fa-file-word"></i> Download Word
+                            </button>
+                            <button id="dt-btn-copy" class="text-slate-600 hover:bg-[#f3ede3] font-semibold py-1.5 px-2.5 rounded-lg text-xs transition">
+                                <i class="fa-solid fa-copy"></i> Copy
+                            </button>
+                        </div>
+                    </div>
+                    <div id="dt-output" dir="rtl" data-placeholder="Your corrected text will appear here..." class="flex-1 p-4 bg-[#fbf9f5] font-amiri text-xl leading-relaxed min-h-[400px] whitespace-pre-wrap"></div>
+                    <p id="dt-status" class="px-4 pb-3 text-xs text-slate-500 hidden"></p>
+                </div>
+            </section>
+
+            <!-- What it fixes -->
+            <section class="bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm">
+                <h3 class="font-bold text-sm text-slate-700 mb-3 flex items-center gap-2"><i class="fa-solid fa-circle-info text-[#1d4d90]"></i> What this tool converts</h3>
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-center">
+                    <div class="bg-[#fbf9f5] border border-[#e7e2d6] rounded-xl p-2.5"><p dir="rtl" class="font-amiri text-lg text-slate-500">سس</p><i class="fa-solid fa-arrow-down text-[10px] text-slate-300 my-0.5"></i><p dir="rtl" class="font-amiri text-2xl text-[#1d4d90]">ے</p></div>
+                    <div class="bg-[#fbf9f5] border border-[#e7e2d6] rounded-xl p-2.5"><p dir="rtl" class="font-amiri text-lg text-slate-500">ثث</p><i class="fa-solid fa-arrow-down text-[10px] text-slate-300 my-0.5"></i><p dir="rtl" class="font-amiri text-2xl text-[#1d4d90]">پ</p></div>
+                    <div class="bg-[#fbf9f5] border border-[#e7e2d6] rounded-xl p-2.5"><p dir="rtl" class="font-amiri text-lg text-slate-500">كك</p><i class="fa-solid fa-arrow-down text-[10px] text-slate-300 my-0.5"></i><p dir="rtl" class="font-amiri text-2xl text-[#1d4d90]">گ</p></div>
+                    <div class="bg-[#fbf9f5] border border-[#e7e2d6] rounded-xl p-2.5"><p dir="rtl" class="font-amiri text-lg text-slate-500">جج</p><i class="fa-solid fa-arrow-down text-[10px] text-slate-300 my-0.5"></i><p dir="rtl" class="font-amiri text-2xl text-[#1d4d90]">چ</p></div>
+                    <div class="bg-[#fbf9f5] border border-[#e7e2d6] rounded-xl p-2.5"><p dir="rtl" class="font-amiri text-lg text-slate-500">ضض</p><i class="fa-solid fa-arrow-down text-[10px] text-slate-300 my-0.5"></i><p dir="rtl" class="font-amiri text-2xl text-[#1d4d90]">ٹ</p></div>
+                    <div class="bg-[#fbf9f5] border border-[#e7e2d6] rounded-xl p-2.5"><p dir="rtl" class="font-amiri text-lg text-slate-500">صص</p><i class="fa-solid fa-arrow-down text-[10px] text-slate-300 my-0.5"></i><p dir="rtl" class="font-amiri text-2xl text-[#1d4d90]">ں</p></div>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-3">Read directly off the Alkanz / Kanzmarjan keyboard layout sheets. <bdi class="font-amiri" dir="rtl">حح</bdi> and <bdi class="font-amiri" dir="rtl">نن</bdi> are also accepted as alternate spellings of <bdi class="font-amiri" dir="rtl">چ</bdi> and <bdi class="font-amiri" dir="rtl">ں</bdi>.</p>
+            </section>
+        </div>
+
+    </main>
+
+    <footer class="px-5 py-5 text-center text-[11px] text-slate-400">
+        <p>Developed by Shabbir Maanak</p>
+    </footer>
+
+    <!-- Scripts -->
+    <script src="/static/js/doubletap.js"></script>
+</body>
+</html>

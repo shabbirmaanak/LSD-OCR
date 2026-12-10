@@ -957,6 +957,14 @@ async def read_phonetic():
     return {"message": "Phonetic typing page not found."}
 
 
+@app.get("/doubletap")
+async def read_doubletap():
+    doubletap_file = os.path.join(frontend_dir, "doubletap.html")
+    if os.path.exists(doubletap_file):
+        return FileResponse(doubletap_file)
+    return {"message": "Double-tap letter fix page not found."}
+
+
 @app.get("/awraq")
 async def read_awraq():
     awraq_file = os.path.join(frontend_dir, "awraq.html")
