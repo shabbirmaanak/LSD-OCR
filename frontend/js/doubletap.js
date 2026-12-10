@@ -46,8 +46,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const outputEl = document.getElementById('dt-output');
     const statusEl = document.getElementById('dt-status');
     const fileInput = document.getElementById('dt-file-input');
+    const fontSelect = document.getElementById('dt-font-select');
 
     let lastConverted = '';
+
+    function applyOutputFont(fontName) {
+        outputEl.style.fontFamily = `'${fontName}', 'Amiri', serif`;
+    }
+
+    if (fontSelect) {
+        applyOutputFont(fontSelect.value);
+        fontSelect.addEventListener('change', () => applyOutputFont(fontSelect.value));
+    }
 
     function setStatus(text) {
         if (!text) {
