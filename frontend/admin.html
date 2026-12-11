@@ -3,103 +3,225 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LSD-OCR — Suggestion Review</title>
+    <title>LSD-OCR — Admin Dashboard</title>
     <link rel="icon" type="image/png" href="/static/img/logo.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/static/css/style.css">
-    <style>html, body { direction: ltr; text-align: left; }</style>
+    <style>
+        html, body { direction: ltr; text-align: left; }
+        body { background: #f4f2ec; }
+        .nav-link { transition: background-color .15s ease, color .15s ease; }
+        .nav-link.active { background: rgba(255,255,255,0.12); color: #fff; }
+        .nav-link.active .nav-ico { color: var(--gilt); }
+        .nav-link:not(.active):hover { background: rgba(255,255,255,0.06); }
+        .badge-count {
+            min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+            font-size: 10px; font-weight: 800; display: inline-flex;
+            align-items: center; justify-content: center; line-height: 1;
+        }
+        .kpi-card { position: relative; overflow: hidden; }
+        .kpi-card::before {
+            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+            background: linear-gradient(90deg, var(--gilt), var(--sapphire));
+        }
+        .skeleton { background: linear-gradient(90deg,#efebe0 25%,#f6f3ea 37%,#efebe0 63%); background-size: 400% 100%; animation: shimmer 1.4s ease infinite; }
+        @keyframes shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+        .fade-in { animation: fadeIn .25s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
 </head>
-<body class="bg-[#fbfaf7] text-slate-800 min-h-screen flex flex-col antialiased">
+<body class="text-slate-800 min-h-screen antialiased">
 
     <div class="gold-rule"></div>
 
-    <header class="bg-white/90 backdrop-blur-md border-b border-[#e7e2d6] sticky top-0 z-40 px-4 py-3 shadow-sm">
-        <div class="max-w-[1100px] mx-auto flex items-center justify-between gap-2">
-            <div class="flex items-center gap-3">
-                <img src="/static/img/logo.png" alt="Lisan Al Dawat Logo" class="w-9 h-9 rounded-xl border border-amber-600/30 object-contain bg-amber-50/20 p-0.5">
-                <div class="flex flex-col leading-tight">
-                    <h1 class="text-base font-bold text-[#1d4d90]">Review Queue</h1>
-                    <a href="/converter" class="text-[11px] text-slate-500 hover:text-[#1d4d90]"><i class="fa-solid fa-arrow-left text-[10px]"></i> Back to Converter</a>
+    <!-- ============ LOGIN SCREEN ============ -->
+    <div id="login-screen" class="min-h-[calc(100vh-4px)] flex items-center justify-center p-5" style="background: radial-gradient(1200px 600px at 50% -10%, #eaf1fb 0%, #f4f2ec 55%);">
+        <div class="w-full max-w-[380px] flex flex-col items-center gap-5">
+            <div class="flex flex-col items-center gap-2.5">
+                <img src="/static/img/logo.png" alt="Lisan Al Dawat Logo" class="w-14 h-14 rounded-2xl border border-[#d4a53a]/30 object-contain bg-white p-1.5 shadow-sm">
+                <div class="text-center">
+                    <h1 class="text-lg font-extrabold text-[#123766]">Admin Dashboard</h1>
+                    <p class="text-[12px] text-slate-500">Lisan al-Dawat Tools</p>
                 </div>
             </div>
-            <div class="flex items-center gap-2">
-                <select id="status-filter" class="bg-[#fbfaf7] border border-[#d8d0c2] text-slate-800 rounded-xl px-3 py-1.5 text-xs font-semibold">
-                    <option value="pending" selected>Pending</option>
-                    <option value="approved">Approved</option>
-                    <option value="rejected">Rejected</option>
-                    <option value="">All</option>
-                </select>
-                <button id="btn-refresh" class="bg-[#1d4d90] hover:bg-[#123766] text-white font-semibold px-3 py-1.5 rounded-xl text-xs">
-                    <i class="fa-solid fa-rotate"></i> Refresh
+            <div class="w-full bg-white border border-[#e7e2d6] rounded-2xl p-6 shadow-[0_8px_30px_-12px_rgba(18,55,102,0.25)] flex flex-col gap-3.5">
+                <div class="flex flex-col gap-1.5">
+                    <label class="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Email</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-envelope absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input id="login-email" type="email" placeholder="you@example.com" autocomplete="username"
+                            class="w-full border border-stone-200 rounded-xl pl-9 pr-3 py-2.5 text-sm bg-stone-50 focus:outline-none focus:ring-2 focus:ring-[#1d4d90]/20 focus:border-[#1d4d90] transition">
+                    </div>
+                </div>
+                <div class="flex flex-col gap-1.5">
+                    <label class="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Password</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-lock absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input id="login-password" type="password" placeholder="••••••••" autocomplete="current-password"
+                            class="w-full border border-stone-200 rounded-xl pl-9 pr-3 py-2.5 text-sm bg-stone-50 focus:outline-none focus:ring-2 focus:ring-[#1d4d90]/20 focus:border-[#1d4d90] transition">
+                    </div>
+                </div>
+                <button id="btn-login" class="bg-[#123766] hover:bg-[#0d2a4e] text-white font-bold px-4 py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 transition">
+                    <i class="fa-solid fa-arrow-right-to-bracket"></i> Log in
                 </button>
+                <p id="login-error" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-100 rounded-lg px-3 py-2"></p>
             </div>
+            <p class="text-[11px] text-slate-400 text-center">Private dashboard. Not linked from the public site.</p>
         </div>
-    </header>
+    </div>
 
-    <main class="flex-1 max-w-[1100px] w-full mx-auto p-4 flex flex-col gap-4">
+    <!-- ============ APP SHELL (shown once logged in) ============ -->
+    <div id="app" class="hidden lg:flex min-h-[calc(100vh-4px)]">
 
-        <div id="login-gate" class="bg-white border border-[#e7e2d6] rounded-2xl p-5 shadow-sm flex flex-col gap-3 max-w-sm">
-            <div class="flex items-center gap-2 text-[#8a6a1e] font-bold text-sm">
-                <i class="fa-solid fa-lock"></i>
-                <span>Admin login</span>
+        <!-- Sidebar -->
+        <aside class="lg:w-60 lg:shrink-0 bg-[#123766] text-white flex lg:flex-col sticky top-0 lg:h-screen z-40">
+            <div class="hidden lg:flex items-center gap-2.5 px-5 py-5 border-b border-white/10">
+                <img src="/static/img/logo.png" alt="" class="w-8 h-8 rounded-lg bg-white p-0.5 object-contain">
+                <div class="leading-tight">
+                    <div class="text-sm font-extrabold">LSD-OCR</div>
+                    <div class="text-[10px] text-white/50">Admin Dashboard</div>
+                </div>
             </div>
-            <input id="login-email" type="email" placeholder="Email" autocomplete="username" class="border border-stone-200 rounded-xl px-3 py-2 text-sm bg-stone-50 focus:outline-none focus:border-[#1d4d90]">
-            <input id="login-password" type="password" placeholder="Password" autocomplete="current-password" class="border border-stone-200 rounded-xl px-3 py-2 text-sm bg-stone-50 focus:outline-none focus:border-[#1d4d90]">
-            <button id="btn-login" class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold px-4 py-2 rounded-xl text-xs">Log in</button>
-            <p id="login-error" class="hidden text-xs text-rose-600"></p>
-        </div>
 
-        <div id="logged-in-bar" class="hidden bg-white border border-[#e7e2d6] rounded-2xl px-4 py-2.5 shadow-sm flex items-center justify-between">
-            <span class="text-xs text-slate-500"><i class="fa-solid fa-circle-check text-emerald-600"></i> Logged in</span>
-            <button id="btn-logout" class="text-xs font-semibold text-slate-500 hover:text-rose-600">Log out</button>
-        </div>
+            <nav class="flex lg:flex-col gap-1 justify-between lg:justify-start px-2 lg:px-3 py-2 lg:py-4 lg:flex-1 w-full">
+                <button data-tab="suggestions" class="nav-link active flex-1 lg:flex-none lg:w-full flex flex-col lg:flex-row items-center gap-0.5 lg:gap-3 px-1 lg:px-3.5 py-2 lg:py-2.5 rounded-xl text-[13px] font-semibold text-white/70 relative">
+                    <i class="fa-solid fa-lightbulb nav-ico w-4 text-center text-sm lg:text-base"></i>
+                    <span class="hidden lg:inline flex-1 text-left">Text Suggestions</span>
+                    <span class="lg:hidden text-[9px] font-bold">Suggest</span>
+                    <span id="badge-suggestions" class="badge-count hidden bg-[#d4a53a] text-[#123766] absolute top-0 right-2 lg:static">0</span>
+                </button>
+                <button data-tab="handwriting" class="nav-link flex-1 lg:flex-none lg:w-full flex flex-col lg:flex-row items-center gap-0.5 lg:gap-3 px-1 lg:px-3.5 py-2 lg:py-2.5 rounded-xl text-[13px] font-semibold text-white/70 relative">
+                    <i class="fa-solid fa-pen-nib nav-ico w-4 text-center text-sm lg:text-base"></i>
+                    <span class="hidden lg:inline flex-1 text-left">Handwriting Samples</span>
+                    <span class="lg:hidden text-[9px] font-bold">Writing</span>
+                    <span id="badge-handwriting" class="badge-count hidden bg-[#d4a53a] text-[#123766] absolute top-0 right-2 lg:static">0</span>
+                </button>
+                <button data-tab="usage" class="nav-link flex-1 lg:flex-none lg:w-full flex flex-col lg:flex-row items-center gap-0.5 lg:gap-3 px-1 lg:px-3.5 py-2 lg:py-2.5 rounded-xl text-[13px] font-semibold text-white/70">
+                    <i class="fa-solid fa-chart-column nav-ico w-4 text-center text-sm lg:text-base"></i>
+                    <span class="hidden lg:inline flex-1 text-left">Usage Stats</span>
+                    <span class="lg:hidden text-[9px] font-bold">Usage</span>
+                </button>
+                <a href="/converter" class="hidden lg:flex lg:w-full items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-semibold text-white/50 hover:bg-white/5 whitespace-nowrap">
+                    <i class="fa-solid fa-arrow-left w-4 text-center"></i>
+                    <span>Back to Converter</span>
+                </a>
+            </nav>
 
-        <div id="dashboard-content" class="hidden flex flex-col gap-4">
-
-        <div class="bg-white border border-[#e7e2d6] rounded-2xl p-1 shadow-sm inline-flex items-center gap-1 self-start">
-            <button id="tab-btn-suggestions" class="bg-[#1d4d90] text-white font-semibold px-3 py-1.5 rounded-xl text-xs transition">
-                <i class="fa-solid fa-lightbulb"></i> Text Suggestions
-            </button>
-            <button id="tab-btn-handwriting" class="text-slate-500 hover:text-slate-800 hover:bg-[#f3ede3] font-semibold px-3 py-1.5 rounded-xl text-xs transition">
-                <i class="fa-solid fa-pen-nib"></i> Handwriting Samples
-            </button>
-            <button id="tab-btn-usage" class="text-slate-500 hover:text-slate-800 hover:bg-[#f3ede3] font-semibold px-3 py-1.5 rounded-xl text-xs transition">
-                <i class="fa-solid fa-chart-column"></i> Usage Stats
-            </button>
-        </div>
-
-        <div id="panel-suggestions" class="flex flex-col gap-3">
-            <div id="suggestions-list" class="flex flex-col gap-3"></div>
-            <p id="suggestions-empty-msg" class="hidden text-center text-sm text-slate-400 py-10">No suggestions here.</p>
-            <p id="suggestions-error-msg" class="hidden text-center text-sm text-rose-600 py-4"></p>
-        </div>
-
-        <div id="panel-handwriting" class="hidden flex-col gap-3">
-            <div id="handwriting-list" class="flex flex-col gap-3"></div>
-            <p id="handwriting-empty-msg" class="hidden text-center text-sm text-slate-400 py-10">No handwriting samples here.</p>
-            <p id="handwriting-error-msg" class="hidden text-center text-sm text-rose-600 py-4"></p>
-        </div>
-
-        <div id="panel-usage" class="hidden flex-col gap-3">
-            <div id="usage-totals" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
-            <div id="usage-list" class="flex flex-col gap-3"></div>
-            <p id="usage-empty-msg" class="hidden text-center text-sm text-slate-400 py-10">No usage recorded yet.</p>
-            <p id="usage-error-msg" class="hidden text-center text-sm text-rose-600 py-4"></p>
-
-            <div class="bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-3 mt-2">
-                <h3 class="font-bold text-sm text-slate-800 flex items-center gap-2"><i class="fa-solid fa-earth-americas text-[#1d4d90]"></i> Where in the world</h3>
-                <div id="geo-continents" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
-                <div id="geo-countries" class="flex flex-col gap-1 mt-1"></div>
-                <p id="geo-empty-msg" class="hidden text-center text-sm text-slate-400 py-6">No location data yet.</p>
+            <div class="hidden lg:flex items-center justify-between px-5 py-4 border-t border-white/10">
+                <span class="text-[11px] text-white/60 flex items-center gap-1.5"><i class="fa-solid fa-circle text-emerald-400 text-[6px]"></i> Logged in</span>
+                <button id="btn-logout" class="text-[11px] font-bold text-white/60 hover:text-white">Log out</button>
             </div>
-        </div>
+        </aside>
 
+        <!-- Main column -->
+        <div class="flex-1 flex flex-col min-w-0">
+
+            <header class="bg-white/90 backdrop-blur-md border-b border-[#e7e2d6] sticky top-0 z-30 px-4 sm:px-6 py-3.5 shadow-sm flex items-center justify-between gap-2">
+                <div>
+                    <h1 id="page-title" class="text-base sm:text-lg font-extrabold text-[#123766]">Text Suggestions</h1>
+                    <p id="page-subtitle" class="text-[11px] text-slate-400">Review community-submitted corrections</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <select id="status-filter" class="bg-[#fbfaf7] border border-[#d8d0c2] text-slate-800 rounded-xl px-2.5 py-1.5 text-xs font-semibold">
+                        <option value="pending" selected>Pending</option>
+                        <option value="approved">Approved</option>
+                        <option value="rejected">Rejected</option>
+                        <option value="">All</option>
+                    </select>
+                    <button id="btn-refresh" class="bg-[#1d4d90] hover:bg-[#123766] text-white font-semibold w-8 h-8 sm:w-auto sm:px-3.5 sm:py-1.5 rounded-xl text-xs flex items-center justify-center gap-1.5 transition">
+                        <i id="refresh-icon" class="fa-solid fa-rotate"></i><span class="hidden sm:inline">Refresh</span>
+                    </button>
+                    <a href="/converter" class="lg:hidden bg-[#fbfaf7] text-slate-500 border border-[#d8d0c2] w-8 h-8 rounded-xl text-xs flex items-center justify-center" title="Back to Converter">
+                        <i class="fa-solid fa-arrow-left"></i>
+                    </a>
+                    <button id="btn-logout-mobile" class="lg:hidden bg-rose-50 text-rose-700 border border-rose-200 w-8 h-8 rounded-xl text-xs flex items-center justify-center">
+                        <i class="fa-solid fa-arrow-right-from-bracket"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Overview KPI strip -->
+            <div id="overview-strip" class="px-4 sm:px-6 pt-4 grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="kpi-card bg-white border border-[#e7e2d6] rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-sm shrink-0"><i class="fa-solid fa-lightbulb"></i></div>
+                    <div class="min-w-0">
+                        <div id="kpi-pending-suggestions" class="text-lg font-extrabold text-slate-800 skeleton rounded w-8 h-5">&nbsp;</div>
+                        <div class="text-[10.5px] text-slate-500 font-semibold truncate">Pending suggestions</div>
+                    </div>
+                </div>
+                <div class="kpi-card bg-white border border-[#e7e2d6] rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center text-sm shrink-0"><i class="fa-solid fa-pen-nib"></i></div>
+                    <div class="min-w-0">
+                        <div id="kpi-pending-handwriting" class="text-lg font-extrabold text-slate-800 skeleton rounded w-8 h-5">&nbsp;</div>
+                        <div class="text-[10.5px] text-slate-500 font-semibold truncate">Pending handwriting</div>
+                    </div>
+                </div>
+                <div class="kpi-card bg-white border border-[#e7e2d6] rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center text-sm shrink-0"><i class="fa-solid fa-arrow-pointer"></i></div>
+                    <div class="min-w-0">
+                        <div id="kpi-total-uses" class="text-lg font-extrabold text-slate-800 skeleton rounded w-10 h-5">&nbsp;</div>
+                        <div class="text-[10.5px] text-slate-500 font-semibold truncate">Total uses (all time)</div>
+                    </div>
+                </div>
+                <div class="kpi-card bg-white border border-[#e7e2d6] rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-sm shrink-0"><i class="fa-solid fa-users"></i></div>
+                    <div class="min-w-0">
+                        <div id="kpi-total-people" class="text-lg font-extrabold text-slate-800 skeleton rounded w-10 h-5">&nbsp;</div>
+                        <div class="text-[10.5px] text-slate-500 font-semibold truncate">Distinct people (est.)</div>
+                    </div>
+                </div>
+            </div>
+
+            <main class="flex-1 w-full px-4 sm:px-6 py-4 flex flex-col gap-4">
+
+                <div id="panel-suggestions" class="flex flex-col gap-3">
+                    <div id="suggestions-list" class="flex flex-col gap-3"></div>
+                    <div id="suggestions-empty-msg" class="hidden flex-col items-center text-center text-sm text-slate-400 py-14 gap-2">
+                        <i class="fa-regular fa-circle-check text-3xl text-slate-300"></i>
+                        <span>No suggestions here.</span>
+                    </div>
+                    <p id="suggestions-error-msg" class="hidden text-center text-sm text-rose-600 py-4"></p>
+                </div>
+
+                <div id="panel-handwriting" class="hidden flex-col gap-3">
+                    <div id="handwriting-list" class="flex flex-col gap-3"></div>
+                    <div id="handwriting-empty-msg" class="hidden flex-col items-center text-center text-sm text-slate-400 py-14 gap-2">
+                        <i class="fa-regular fa-circle-check text-3xl text-slate-300"></i>
+                        <span>No handwriting samples here.</span>
+                    </div>
+                    <p id="handwriting-error-msg" class="hidden text-center text-sm text-rose-600 py-4"></p>
+                </div>
+
+                <div id="panel-usage" class="hidden flex-col gap-4">
+                    <div id="usage-totals" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+
+                    <div id="usage-compare-card" class="hidden bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-3">
+                        <h3 class="font-bold text-sm text-slate-800 flex items-center gap-2"><i class="fa-solid fa-scale-balanced text-[#1d4d90]"></i> Uses by tool</h3>
+                        <div id="usage-compare-bars" class="flex flex-col gap-2.5"></div>
+                    </div>
+
+                    <div id="usage-list" class="flex flex-col gap-3"></div>
+                    <div id="usage-empty-msg" class="hidden flex-col items-center text-center text-sm text-slate-400 py-14 gap-2">
+                        <i class="fa-regular fa-chart-bar text-3xl text-slate-300"></i>
+                        <span>No usage recorded yet.</span>
+                    </div>
+                    <p id="usage-error-msg" class="hidden text-center text-sm text-rose-600 py-4"></p>
+
+                    <div class="bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-3">
+                        <h3 class="font-bold text-sm text-slate-800 flex items-center gap-2"><i class="fa-solid fa-earth-americas text-[#1d4d90]"></i> Where in the world</h3>
+                        <div id="geo-continents" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+                        <div id="geo-countries" class="flex flex-col gap-1 mt-1"></div>
+                        <p id="geo-empty-msg" class="hidden text-center text-sm text-slate-400 py-6">No location data yet.</p>
+                    </div>
+                </div>
+
+            </main>
         </div>
-    </main>
+    </div>
 
     <script>
     const TOKEN_KEY = 'lsd_admin_token';
@@ -114,17 +236,30 @@
         return div.innerHTML;
     }
 
+    // Wraps fetch() for every /api/admin/* call: attaches the token and,
+    // on a 401 (expired/invalid session), logs out automatically instead
+    // of leaving the dashboard stuck on a silent failure.
+    async function adminFetch(url, options = {}) {
+        const headers = Object.assign({}, options.headers, { 'X-Admin-Token': getToken() });
+        const res = await fetch(url, Object.assign({}, options, { headers }));
+        if (res.status === 401) {
+            showLoggedOut();
+            throw new Error('Session expired. Please log in again.');
+        }
+        return res;
+    }
+
     function showLoggedIn() {
-        document.getElementById('login-gate').classList.add('hidden');
-        document.getElementById('logged-in-bar').classList.remove('hidden');
-        document.getElementById('dashboard-content').classList.remove('hidden');
+        document.getElementById('login-screen').classList.add('hidden');
+        document.getElementById('app').classList.remove('hidden');
+        document.getElementById('app').classList.add('lg:flex');
+        loadOverview();
     }
 
     function showLoggedOut() {
         setToken('');
-        document.getElementById('login-gate').classList.remove('hidden');
-        document.getElementById('logged-in-bar').classList.add('hidden');
-        document.getElementById('dashboard-content').classList.add('hidden');
+        document.getElementById('login-screen').classList.remove('hidden');
+        document.getElementById('app').classList.add('hidden');
     }
 
     if (getToken()) {
@@ -132,7 +267,10 @@
         refreshActiveTab();
     }
 
-    document.getElementById('btn-login').addEventListener('click', async () => {
+    document.getElementById('btn-login').addEventListener('click', doLogin);
+    document.getElementById('login-password').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
+
+    async function doLogin() {
         const email = document.getElementById('login-email').value.trim();
         const password = document.getElementById('login-password').value;
         const errorEl = document.getElementById('login-error');
@@ -142,6 +280,9 @@
             errorEl.classList.remove('hidden');
             return;
         }
+        const btn = document.getElementById('btn-login');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Logging in...';
         try {
             const res = await fetch('/api/admin/login', {
                 method: 'POST',
@@ -161,54 +302,109 @@
         } catch (e) {
             errorEl.textContent = 'Network error: ' + e.message;
             errorEl.classList.remove('hidden');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-arrow-right-to-bracket"></i> Log in';
         }
-    });
+    }
 
     document.getElementById('btn-logout').addEventListener('click', showLoggedOut);
+    document.getElementById('btn-logout-mobile').addEventListener('click', showLoggedOut);
 
-    document.getElementById('btn-refresh').addEventListener('click', refreshActiveTab);
+    document.getElementById('btn-refresh').addEventListener('click', () => {
+        const icon = document.getElementById('refresh-icon');
+        icon.classList.add('fa-spin');
+        Promise.resolve(refreshActiveTab()).finally(() => {
+            loadOverview();
+            setTimeout(() => icon.classList.remove('fa-spin'), 400);
+        });
+    });
     document.getElementById('status-filter').addEventListener('change', refreshActiveTab);
 
     function refreshActiveTab() {
-        if (activeTab === 'suggestions') loadSuggestions();
-        else if (activeTab === 'handwriting') loadHandwritingSamples();
-        else loadUsageStats();
+        if (activeTab === 'suggestions') return loadSuggestions();
+        else if (activeTab === 'handwriting') return loadHandwritingSamples();
+        else return loadUsageStats();
     }
 
-    const ACTIVE = ['bg-[#1d4d90]', 'text-white'];
-    const INACTIVE = ['text-slate-500', 'hover:text-slate-800', 'hover:bg-[#f3ede3]'];
-    const tabBtnSuggestions = document.getElementById('tab-btn-suggestions');
-    const tabBtnHandwriting = document.getElementById('tab-btn-handwriting');
-    const tabBtnUsage = document.getElementById('tab-btn-usage');
+    const TAB_META = {
+        suggestions: { title: 'Text Suggestions', subtitle: 'Review community-submitted corrections' },
+        handwriting: { title: 'Handwriting Samples', subtitle: 'Review submitted handwriting transcriptions' },
+        usage: { title: 'Usage Stats', subtitle: 'How the tools are being used, community-wide' },
+    };
+
+    const navLinks = Array.from(document.querySelectorAll('.nav-link'));
     const panelSuggestions = document.getElementById('panel-suggestions');
     const panelHandwriting = document.getElementById('panel-handwriting');
     const panelUsage = document.getElementById('panel-usage');
     const statusFilter = document.getElementById('status-filter');
-    const allTabButtons = [tabBtnSuggestions, tabBtnHandwriting, tabBtnUsage];
-    const allPanels = [panelSuggestions, panelHandwriting, panelUsage];
+    const overviewStrip = document.getElementById('overview-strip');
+    const panelsByTab = { suggestions: panelSuggestions, handwriting: panelHandwriting, usage: panelUsage };
 
-    function activateTab(name, btn, panel, isFlexPanel) {
+    function activateTab(name) {
         activeTab = name;
-        allPanels.forEach(p => {
-            if (p === panel) {
-                p.classList.remove('hidden');
-                if (isFlexPanel) p.classList.add('flex');
+        Object.entries(panelsByTab).forEach(([key, panel]) => {
+            if (key === name) {
+                panel.classList.remove('hidden');
+                panel.classList.add('flex', 'fade-in');
             } else {
-                p.classList.add('hidden');
-                p.classList.remove('flex');
+                panel.classList.add('hidden');
+                panel.classList.remove('flex');
             }
         });
-        allTabButtons.forEach(b => {
-            if (b === btn) { b.classList.remove(...INACTIVE); b.classList.add(...ACTIVE); }
-            else { b.classList.remove(...ACTIVE); b.classList.add(...INACTIVE); }
-        });
+        navLinks.forEach(b => b.classList.toggle('active', b.dataset.tab === name));
         statusFilter.classList.toggle('hidden', name === 'usage');
+        overviewStrip.classList.toggle('hidden', name === 'usage');
+        document.getElementById('page-title').textContent = TAB_META[name].title;
+        document.getElementById('page-subtitle').textContent = TAB_META[name].subtitle;
         refreshActiveTab();
     }
 
-    tabBtnSuggestions.addEventListener('click', () => activateTab('suggestions', tabBtnSuggestions, panelSuggestions, false));
-    tabBtnHandwriting.addEventListener('click', () => activateTab('handwriting', tabBtnHandwriting, panelHandwriting, true));
-    tabBtnUsage.addEventListener('click', () => activateTab('usage', tabBtnUsage, panelUsage, true));
+    navLinks.forEach(btn => btn.addEventListener('click', () => activateTab(btn.dataset.tab)));
+
+    async function loadOverview() {
+        try {
+            const [sugRes, hwRes, usageRes] = await Promise.all([
+                adminFetch('/api/admin/suggestions?status=pending'),
+                adminFetch('/api/admin/handwriting-samples?status=pending'),
+                adminFetch('/api/admin/usage-summary'),
+            ]);
+            const sugData = await sugRes.json().catch(() => ({}));
+            const hwData = await hwRes.json().catch(() => ({}));
+            const usageData = await usageRes.json().catch(() => ({}));
+
+            const pendingSug = (sugData.suggestions || []).length;
+            const pendingHw = (hwData.samples || []).length;
+            const tools = usageData.tools || [];
+            const totalEvents = tools.reduce((s, t) => s + t.events, 0);
+            const totalPeople = tools.reduce((s, t) => s + t.unique_users, 0);
+
+            setKpi('kpi-pending-suggestions', formatNumber(pendingSug));
+            setKpi('kpi-pending-handwriting', formatNumber(pendingHw));
+            setKpi('kpi-total-uses', formatNumber(totalEvents));
+            setKpi('kpi-total-people', formatNumber(totalPeople));
+            setBadge('badge-suggestions', pendingSug);
+            setBadge('badge-handwriting', pendingHw);
+        } catch (e) {
+            // Overview is best-effort; a failure here shouldn't block the active tab.
+        }
+    }
+
+    function setKpi(id, value) {
+        const el = document.getElementById(id);
+        el.textContent = value;
+        el.classList.remove('skeleton', 'rounded', 'w-8', 'w-10', 'h-5');
+    }
+
+    function setBadge(id, count) {
+        const el = document.getElementById(id);
+        if (count > 0) {
+            el.textContent = count > 99 ? '99+' : count;
+            el.classList.remove('hidden');
+        } else {
+            el.classList.add('hidden');
+        }
+    }
 
     async function loadSuggestions() {
         const listEl = document.getElementById('suggestions-list');
@@ -216,15 +412,14 @@
         const errorEl = document.getElementById('suggestions-error-msg');
         listEl.innerHTML = '';
         emptyEl.classList.add('hidden');
+        emptyEl.classList.remove('flex');
         errorEl.classList.add('hidden');
 
         const status = document.getElementById('status-filter').value;
         const qs = status ? `?status=${encodeURIComponent(status)}` : '';
 
         try {
-            const res = await fetch(`/api/admin/suggestions${qs}`, {
-                headers: { 'X-Admin-Token': getToken() }
-            });
+            const res = await adminFetch(`/api/admin/suggestions${qs}`);
             const data = await res.json();
             if (!res.ok) {
                 errorEl.textContent = data.detail || 'Request failed.';
@@ -234,11 +429,12 @@
             const suggestions = data.suggestions || [];
             if (suggestions.length === 0) {
                 emptyEl.classList.remove('hidden');
+                emptyEl.classList.add('flex');
                 return;
             }
             suggestions.forEach(renderSuggestionCard);
         } catch (e) {
-            errorEl.textContent = 'Network error: ' + e.message;
+            errorEl.textContent = e.message || 'Network error.';
             errorEl.classList.remove('hidden');
         }
     }
@@ -246,7 +442,7 @@
     function renderSuggestionCard(s) {
         const listEl = document.getElementById('suggestions-list');
         const card = document.createElement('div');
-        card.className = 'bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-2';
+        card.className = 'bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-2 fade-in';
 
         const statusColor = s.status === 'approved' ? 'text-emerald-700' : s.status === 'rejected' ? 'text-rose-600' : 'text-amber-700';
 
@@ -284,19 +480,20 @@
 
     async function reviewSuggestion(id, approve) {
         try {
-            const res = await fetch(`/api/admin/suggestions/${id}/review`, {
+            const res = await adminFetch(`/api/admin/suggestions/${id}/review`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-Admin-Token': getToken() },
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ approve: approve, note: '' })
             });
             const data = await res.json();
             if (res.ok && data.success) {
                 loadSuggestions();
+                loadOverview();
             } else {
                 alert('Error: ' + (data.detail || 'Could not update suggestion.'));
             }
         } catch (e) {
-            alert('Network error: ' + e.message);
+            alert(e.message || 'Network error.');
         }
     }
 
@@ -306,15 +503,14 @@
         const errorEl = document.getElementById('handwriting-error-msg');
         listEl.innerHTML = '';
         emptyEl.classList.add('hidden');
+        emptyEl.classList.remove('flex');
         errorEl.classList.add('hidden');
 
         const status = document.getElementById('status-filter').value;
         const qs = status ? `?status=${encodeURIComponent(status)}` : '';
 
         try {
-            const res = await fetch(`/api/admin/handwriting-samples${qs}`, {
-                headers: { 'X-Admin-Token': getToken() }
-            });
+            const res = await adminFetch(`/api/admin/handwriting-samples${qs}`);
             const data = await res.json();
             if (!res.ok) {
                 errorEl.textContent = data.detail || 'Request failed.';
@@ -324,11 +520,12 @@
             const samples = data.samples || [];
             if (samples.length === 0) {
                 emptyEl.classList.remove('hidden');
+                emptyEl.classList.add('flex');
                 return;
             }
             samples.forEach(renderHandwritingCard);
         } catch (e) {
-            errorEl.textContent = 'Network error: ' + e.message;
+            errorEl.textContent = e.message || 'Network error.';
             errorEl.classList.remove('hidden');
         }
     }
@@ -336,7 +533,7 @@
     function renderHandwritingCard(s) {
         const listEl = document.getElementById('handwriting-list');
         const card = document.createElement('div');
-        card.className = 'bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-2';
+        card.className = 'bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-2 fade-in';
 
         const statusColor = s.status === 'approved' ? 'text-emerald-700' : s.status === 'rejected' ? 'text-rose-600' : 'text-amber-700';
         const imgUrl = `/api/admin/handwriting-samples/${s.id}/image?token=${encodeURIComponent(getToken())}`;
@@ -372,19 +569,20 @@
 
     async function reviewHandwritingSample(id, approve) {
         try {
-            const res = await fetch(`/api/admin/handwriting-samples/${id}/review`, {
+            const res = await adminFetch(`/api/admin/handwriting-samples/${id}/review`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-Admin-Token': getToken() },
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ approve: approve, note: '' })
             });
             const data = await res.json();
             if (res.ok && data.success) {
                 loadHandwritingSamples();
+                loadOverview();
             } else {
                 alert('Error: ' + (data.detail || 'Could not update sample.'));
             }
         } catch (e) {
-            alert('Network error: ' + e.message);
+            alert(e.message || 'Network error.');
         }
     }
 
@@ -416,20 +614,25 @@
         return `${days}d ago`;
     }
 
+    const TOOL_COLORS = ['#1d4d90', '#d4a53a', '#0e9f6e', '#8b5cf6', '#e0527b', '#0891b2'];
+
     async function loadUsageStats() {
         const totalsEl = document.getElementById('usage-totals');
         const listEl = document.getElementById('usage-list');
         const emptyEl = document.getElementById('usage-empty-msg');
         const errorEl = document.getElementById('usage-error-msg');
+        const compareCard = document.getElementById('usage-compare-card');
+        const compareBars = document.getElementById('usage-compare-bars');
         totalsEl.innerHTML = '';
         listEl.innerHTML = '';
+        compareBars.innerHTML = '';
+        compareCard.classList.add('hidden');
         emptyEl.classList.add('hidden');
+        emptyEl.classList.remove('flex');
         errorEl.classList.add('hidden');
 
         try {
-            const res = await fetch('/api/admin/usage-summary', {
-                headers: { 'X-Admin-Token': getToken() }
-            });
+            const res = await adminFetch('/api/admin/usage-summary');
             const data = await res.json();
             if (!res.ok) {
                 errorEl.textContent = data.detail || 'Request failed.';
@@ -439,6 +642,7 @@
             const tools = data.tools || [];
             if (tools.length === 0) {
                 emptyEl.classList.remove('hidden');
+                emptyEl.classList.add('flex');
                 return;
             }
 
@@ -450,9 +654,27 @@
             renderTotalCard(totalsEl, 'fa-cloud-arrow-up', 'Data uploaded', formatBytes(grandBytes), 'total across all tools');
             renderTotalCard(totalsEl, 'fa-toolbox', 'Tools with activity', tools.length, 'out of 5 tracked');
 
+            const sorted = [...tools].sort((a, b) => b.events - a.events);
+            const maxEvents = Math.max(...sorted.map(t => t.events), 1);
+            if (sorted.length > 1) {
+                compareCard.classList.remove('hidden');
+                sorted.forEach((t, i) => {
+                    const pct = Math.max(4, Math.round((t.events / maxEvents) * 100));
+                    const color = TOOL_COLORS[i % TOOL_COLORS.length];
+                    const row = document.createElement('div');
+                    row.className = 'flex items-center gap-2 text-xs';
+                    row.innerHTML = `
+                        <span class="w-44 shrink-0 text-slate-700 font-semibold truncate" title="${escapeHtml(t.display_name)}">${escapeHtml(t.display_name)}</span>
+                        <span class="flex-1 bg-[#f3f1ea] rounded-full h-2.5 overflow-hidden"><span class="block h-full rounded-full" style="width:${pct}%; background:${color}"></span></span>
+                        <span class="w-20 text-right text-slate-500 shrink-0">${formatNumber(t.events)} uses</span>
+                    `;
+                    compareBars.appendChild(row);
+                });
+            }
+
             tools.forEach(t => renderToolUsageCard(listEl, t));
         } catch (e) {
-            errorEl.textContent = 'Network error: ' + e.message;
+            errorEl.textContent = e.message || 'Network error.';
             errorEl.classList.remove('hidden');
         }
 
@@ -485,9 +707,7 @@
         emptyEl.classList.add('hidden');
 
         try {
-            const res = await fetch('/api/admin/usage-geo', {
-                headers: { 'X-Admin-Token': getToken() }
-            });
+            const res = await adminFetch('/api/admin/usage-geo');
             const data = await res.json();
             if (!res.ok) return;
 
@@ -530,7 +750,7 @@
 
     function renderTotalCard(container, icon, label, value, sub) {
         const card = document.createElement('div');
-        card.className = 'bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-1';
+        card.className = 'bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-1 fade-in';
         card.innerHTML = `
             <div class="text-[#1d4d90] text-sm"><i class="fa-solid ${icon}"></i></div>
             <div class="text-2xl font-bold text-slate-800">${value}</div>
@@ -542,7 +762,7 @@
 
     function renderToolUsageCard(container, t) {
         const card = document.createElement('div');
-        card.className = 'bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-3';
+        card.className = 'bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-3 fade-in';
         card.innerHTML = `
             <div class="flex items-center justify-between">
                 <h3 class="font-bold text-sm text-slate-800">${escapeHtml(t.display_name)}</h3>
@@ -569,8 +789,6 @@
         `;
         container.appendChild(card);
     }
-
-    loadSuggestions();
     </script>
 </body>
 </html>
