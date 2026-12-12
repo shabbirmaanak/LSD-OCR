@@ -28,7 +28,7 @@ document.addEventListener('DOMContentLoaded', () => {
             phoneticOutput.setAttribute('data-placeholder', 'Your transliteration will appear here...');
             phoneticInputLabel.innerHTML = '<i class="fa-solid fa-font text-slate-500"></i> English (Phonetic)';
             phoneticOutputLabel.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles text-emerald-700"></i> Lisanul Dawat Output';
-            phoneticInfoText.querySelector('span').textContent = 'Type English phonetically (e.g. "mane kehjo") - works for WhatsApp-style messages too - and see it transliterated into Lisanul Dawat live. Words shown with a dotted underline are unverified best-guesses — click one to correct it and help grow the shared dictionary.';
+            phoneticInfoText.querySelector('span').textContent = 'Type English phonetically (e.g. "mane kehjo") - works for WhatsApp-style messages too - and see it transliterated into Lisanul Dawat live. A word shown with a dotted underline isn\'t in the dictionary yet, so it\'s left unchanged — click it to add the correct spelling and help grow the shared dictionary.';
         } else {
             phoneticInput.setAttribute('dir', 'rtl');
             phoneticInput.classList.add('font-amiri', 'text-xl');
@@ -38,7 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
             phoneticOutput.setAttribute('data-placeholder', 'Your phonetic guess will appear here...');
             phoneticInputLabel.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles text-slate-500"></i> Lisanul Dawat (Script)';
             phoneticOutputLabel.innerHTML = '<i class="fa-solid fa-font text-emerald-700"></i> English (Phonetic) Output';
-            phoneticInfoText.querySelector('span').textContent = 'Paste or type Lisanul Dawat script - e.g. from an old WhatsApp message - and see a phonetic English guess live. Words shown with a dotted underline are unverified best-guesses — click one to correct it and help grow the shared dictionary.';
+            phoneticInfoText.querySelector('span').textContent = 'Paste or type Lisanul Dawat script - e.g. from an old WhatsApp message - and see the phonetic English spelling live. A word shown with a dotted underline isn\'t in the dictionary yet, so it\'s left unchanged — click it to add the correct spelling and help grow the shared dictionary.';
         }
     }
 

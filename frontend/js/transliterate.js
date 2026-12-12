@@ -1,9 +1,11 @@
 /**
  * Phonetic English -> Lisan al Dawat (LSD) Transliteration Module.
- * Word-dictionary first (16,758-word static dictionary + community-approved via
- * /api/rules/community?preset=phonetic_dictionary), falls back to a best-effort
- * phonetic rule conversion for unknown words (marked unverified).
- * 100% non-AI: dictionary lookup + deterministic letter rules.
+ * Word-dictionary only (16,758-word static dictionary + community-approved via
+ * /api/rules/community?preset=phonetic_dictionary): a word not in the dictionary
+ * is shown exactly as typed (unchanged), marked unverified, rather than guessed
+ * at with letter-by-letter rules - a wrong guess reads as a real answer, while
+ * the original word makes it obvious nothing matched and invites a correction.
+ * 100% non-AI: dictionary lookup only.
  *
  * Spelling-variant handling: people type the same word differently ("chu"/"CHU"/
  * "choo"). Every lookup normalizes the typed word first (lowercase, fold long-vowel
@@ -33,29 +35,6 @@ function normalizePhoneticKey(word) {
     s = s.replace(/(.)\1+/g, "$1"); // collapse doubled/tripled letters
     return s;
 }
-
-// Longest-match-first digraph/letter rules for words not found in any dictionary.
-// Standard Urdu/LSD-style Roman transliteration conventions. This is a best-effort
-// fallback, not a verified source - output from it is flagged "unverified" in the UI.
-const PHONETIC_FALLBACK_RULES = [
-    // Aspirated digraphs
-    ["kh", "کھ"], ["gh", "گھ"], ["jh", "جھ"], ["bh", "بھ"],
-    ["dh", "دھ"], ["th", "تھ"], ["ph", "پھ"], ["rh", "ڑھ"],
-    ["chh", "چھ"],
-    // Other common digraphs
-    ["sh", "ش"], ["zh", "ژ"], ["ch", "چ"],
-    // Long vowels
-    ["aa", "ا"], ["ee", "ی"], ["oo", "و"], ["ai", "ے"], ["au", "او"],
-    // Single consonants
-    ["b", "ب"], ["p", "پ"], ["t", "ت"], ["j", "ج"], ["h", "ہ"],
-    ["d", "د"], ["r", "ر"], ["z", "ز"], ["s", "س"], ["g", "گ"],
-    ["f", "ف"], ["q", "ق"], ["k", "ک"], ["l", "ل"], ["m", "م"],
-    ["n", "ن"], ["w", "و"], ["v", "و"], ["y", "ی"], ["x", "کس"],
-    // Vowels (short, approximate)
-    ["a", ""], ["i", "ی"], ["u", "و"], ["e", "ے"], ["o", "و"]
-];
-
-const _sortedFallbackRules = [...PHONETIC_FALLBACK_RULES].sort((a, b) => b[0].length - a[0].length);
 
 let _communityPhoneticDictionary = {};
 
@@ -110,48 +89,24 @@ function getReverseDictionary() {
     return reverse;
 }
 
-// Best-effort single-character reverse map (Lisanul Dawat/Urdu-style script -> Roman).
-// Lossy by nature (several English letters can produce the same script letter) - this
-// is a fallback for words not already in the dictionary, same philosophy as the forward direction.
-const REVERSE_FALLBACK_CHARS = {
-    "ا": "aa", "آ": "aa", "ب": "b", "پ": "p", "ت": "t", "ٹ": "t", "ث": "s",
-    "ج": "j", "چ": "ch", "ح": "h", "خ": "kh", "د": "d", "ڈ": "d", "ذ": "z",
-    "ر": "r", "ڑ": "r", "ز": "z", "ژ": "zh", "س": "s", "ش": "sh", "ص": "s",
-    "ض": "z", "ط": "t", "ظ": "z", "ع": "", "غ": "gh", "ف": "f", "ق": "q",
-    "ک": "k", "گ": "g", "ل": "l", "م": "m", "ن": "n", "ں": "n", "و": "o",
-    "ہ": "h", "ھ": "h", "ء": "'", "ی": "i", "ے": "e", "ئ": "i", "ؤ": "o"
-};
-
-function phoneticReverseFallbackConvert(word) {
-    let out = "";
-    for (const ch of word) {
-        if (Object.prototype.hasOwnProperty.call(REVERSE_FALLBACK_CHARS, ch)) {
-            out += REVERSE_FALLBACK_CHARS[ch];
-        } else if (/[ً-ْٰ]/.test(ch)) {
-            // Arabic diacritics/harakat - skip, no Roman equivalent in this scheme
-        } else {
-            out += ch; // unknown character (digit, Latin, punctuation) - pass through
-        }
-    }
-    return out;
-}
-
 /**
- * Reverse direction: Lisanul Dawat script -> English phonetic guess.
- * Returns { text, verified }.
+ * Reverse direction: Lisanul Dawat script -> English phonetic spelling.
+ * Returns { text, verified }. A script word not in the dictionary is shown
+ * exactly as typed, rather than guessed at letter-by-letter.
  */
 function transliterateWordReverse(word) {
     const reverseDict = getReverseDictionary();
     if (Object.prototype.hasOwnProperty.call(reverseDict, word)) {
         return { text: reverseDict[word], verified: true };
     }
-    return { text: phoneticReverseFallbackConvert(word), verified: false };
+    return { text: word, verified: false };
 }
 
 /**
  * Transliterates a word. Returns { text, verified }.
  * verified=true means it came from the dictionary (static word list, seed, or
- * community-approved) via a normalized spelling match.
+ * community-approved) via a normalized spelling match. A word not in the
+ * dictionary is shown exactly as typed, rather than guessed at letter-by-letter.
  */
 function transliterateWord(word) {
     const dict = getMergedPhoneticDictionary();
@@ -159,7 +114,7 @@ function transliterateWord(word) {
     if (key && Object.prototype.hasOwnProperty.call(dict, key)) {
         return { text: dict[key], verified: true };
     }
-    return { text: phoneticFallbackConvert(word), verified: false };
+    return { text: word, verified: false };
 }
 
 /**
@@ -196,33 +151,12 @@ function transliterateTextReverse(text) {
             html += escapeHtml(lead) + escapeHtml(converted) + escapeHtml(trail);
         } else {
             html += escapeHtml(lead) +
-                `<span class="phonetic-unverified" data-word="${escapeHtml(converted)}" data-lsd-word="${escapeHtml(core)}" title="Unverified guess - click to correct it">${escapeHtml(converted)}</span>` +
+                `<span class="phonetic-unverified" data-word="${escapeHtml(converted)}" data-lsd-word="${escapeHtml(core)}" title="Not in the dictionary yet - click to add the correct spelling">${escapeHtml(converted)}</span>` +
                 escapeHtml(trail);
         }
     }
 
     return { html, plainText };
-}
-
-function phoneticFallbackConvert(word) {
-    let remaining = word.toLowerCase();
-    let out = "";
-    while (remaining.length > 0) {
-        let matched = false;
-        for (const [src, tgt] of _sortedFallbackRules) {
-            if (remaining.startsWith(src)) {
-                out += tgt;
-                remaining = remaining.slice(src.length);
-                matched = true;
-                break;
-            }
-        }
-        if (!matched) {
-            out += remaining[0]; // Unknown character (digit, punctuation inside a word) - pass through
-            remaining = remaining.slice(1);
-        }
-    }
-    return out;
 }
 
 /**
@@ -260,7 +194,7 @@ function transliterateText(text) {
             html += escapeHtml(lead) + escapeHtml(converted) + escapeHtml(trail);
         } else {
             html += escapeHtml(lead) +
-                `<span class="phonetic-unverified" data-word="${escapeHtml(core)}" title="Unverified guess for '${escapeHtml(core)}' - click to suggest the correct spelling">${escapeHtml(converted)}</span>` +
+                `<span class="phonetic-unverified" data-word="${escapeHtml(core)}" title="'${escapeHtml(core)}' isn't in the dictionary yet - click to suggest the correct spelling">${escapeHtml(converted)}</span>` +
                 escapeHtml(trail);
         }
     }
