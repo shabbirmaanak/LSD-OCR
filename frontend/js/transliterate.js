@@ -21,7 +21,9 @@ const PHONETIC_SEED_DICTIONARY = {
     "rasul": "رسول",
     "rasulullah": "رسول الله",
     "salam": "سلام",
-    "salaam": "سلام"
+    "salaam": "سلام",
+    "ekdum": "ايكدم",
+    "ekdam": "ايكدم"
 };
 
 function normalizePhoneticKey(word) {
