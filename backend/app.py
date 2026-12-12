@@ -198,6 +198,31 @@ class SuggestionRequest(BaseModel):
     preset: Optional[str] = "alkanz_normal"
 
 
+class FeedbackRequest(BaseModel):
+    tool: str
+    message: str
+    contact: Optional[str] = ""
+
+
+class FeedbackStatusRequest(BaseModel):
+    status: str
+
+
+FEEDBACK_TOOL_LABELS = {
+    "awraq": "Awraq Booklet Converter",
+    "converter": "Document & OCR Converter",
+    "pagination": "Insert Page Numbers",
+    "doubletap": "Double-Tap Letter Fix",
+    "office": "PDF & Office Converter (coming soon)",
+    "phonetic": "Phonetic Typing (coming soon)",
+    "lisanly": "Lisanly (external tool)",
+    "general": "General feedback / whole website",
+    "new_idea": "A new tool idea",
+}
+
+FEEDBACK_STATUSES = {"new", "read", "archived"}
+
+
 class ReviewRequest(BaseModel):
     approve: bool
     note: Optional[str] = ""
@@ -281,6 +306,45 @@ async def admin_usage_geo(x_admin_token: Optional[str] = Header(default=None)):
         "countries": db.get_usage_by_country(),
         "continents": db.get_usage_by_continent(),
     })
+
+
+@app.post("/api/feedback")
+async def submit_feedback(req: FeedbackRequest):
+    """Public endpoint: anyone can leave an idea/opinion about an existing or upcoming tool."""
+    if req.tool not in FEEDBACK_TOOL_LABELS:
+        raise HTTPException(status_code=400, detail="Please choose which tool this feedback is about.")
+    message = req.message.strip()
+    if not message:
+        raise HTTPException(status_code=400, detail="Please write your feedback before sending.")
+    if len(message) > 4000:
+        raise HTTPException(status_code=400, detail="Feedback is too long (4000 characters max).")
+    if not db.is_configured():
+        raise HTTPException(status_code=503, detail="Feedback storage is not configured on this server yet.")
+
+    feedback_id = db.add_feedback(tool=req.tool, message=message, contact=(req.contact or "").strip())
+    if feedback_id is None:
+        raise HTTPException(status_code=500, detail="Could not save feedback.")
+    return JSONResponse(content={"success": True, "id": feedback_id})
+
+
+@app.get("/api/admin/feedback")
+async def admin_list_feedback(status: Optional[str] = None, x_admin_token: Optional[str] = Header(default=None)):
+    require_admin(x_admin_token)
+    rows = db.list_feedback(status)
+    for row in rows:
+        row["tool_label"] = FEEDBACK_TOOL_LABELS.get(row["tool"], row["tool"])
+    return JSONResponse(content={"success": True, "feedback": rows})
+
+
+@app.post("/api/admin/feedback/{feedback_id}/status")
+async def admin_update_feedback_status(feedback_id: int, req: FeedbackStatusRequest, x_admin_token: Optional[str] = Header(default=None)):
+    require_admin(x_admin_token)
+    if req.status not in FEEDBACK_STATUSES:
+        raise HTTPException(status_code=400, detail="Invalid status.")
+    ok = db.update_feedback_status(feedback_id, req.status)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Feedback not found or could not be updated.")
+    return JSONResponse(content={"success": True})
 
 
 @app.post("/api/admin/suggestions/{suggestion_id}/review")

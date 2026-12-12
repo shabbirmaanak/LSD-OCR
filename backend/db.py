@@ -156,6 +156,16 @@ def init_schema() -> bool:
             created_at TEXT NOT NULL
         )
     """)
+    client.execute("""
+        CREATE TABLE IF NOT EXISTS feedback_submissions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tool TEXT NOT NULL,
+            message TEXT NOT NULL,
+            contact TEXT,
+            status TEXT NOT NULL DEFAULT 'new',
+            submitted_at TEXT NOT NULL
+        )
+    """)
     return True
 
 
@@ -429,6 +439,55 @@ def get_usage_by_continent() -> List[Dict[str, Any]]:
         return []
     cols = ["continent", "events", "unique_users"]
     return [dict(zip(cols, row)) for row in rs.rows]
+
+
+def add_feedback(tool: str, message: str, contact: str = "") -> Optional[int]:
+    client = _get_client()
+    if client is None:
+        return None
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    rs = client.execute(
+        "INSERT INTO feedback_submissions (tool, message, contact, status, submitted_at) "
+        "VALUES (?, ?, ?, 'new', ?) RETURNING id",
+        [tool, message, contact, now],
+    )
+    try:
+        return rs.rows[0][0]
+    except Exception:
+        return None
+
+
+def list_feedback(status: Optional[str] = None) -> List[Dict[str, Any]]:
+    client = _get_client()
+    if client is None:
+        return []
+    if status:
+        rs = client.execute(
+            "SELECT id, tool, message, contact, status, submitted_at "
+            "FROM feedback_submissions WHERE status = ? ORDER BY submitted_at DESC",
+            [status],
+        )
+    else:
+        rs = client.execute(
+            "SELECT id, tool, message, contact, status, submitted_at "
+            "FROM feedback_submissions ORDER BY submitted_at DESC"
+        )
+    cols = ["id", "tool", "message", "contact", "status", "submitted_at"]
+    return [dict(zip(cols, row)) for row in rs.rows]
+
+
+def update_feedback_status(feedback_id: int, status: str) -> bool:
+    client = _get_client()
+    if client is None:
+        return False
+    existing = client.execute("SELECT id FROM feedback_submissions WHERE id = ?", [feedback_id])
+    if not existing.rows:
+        return False
+    client.execute(
+        "UPDATE feedback_submissions SET status = ? WHERE id = ?",
+        [status, feedback_id],
+    )
+    return True
 
 
 def is_configured() -> bool:

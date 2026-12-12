@@ -100,6 +100,12 @@
                     <span class="lg:hidden text-[9px] font-bold">Writing</span>
                     <span id="badge-handwriting" class="badge-count hidden bg-[#d4a53a] text-[#123766] absolute top-0 right-2 lg:static">0</span>
                 </button>
+                <button data-tab="feedback" class="nav-link flex-1 lg:flex-none lg:w-full flex flex-col lg:flex-row items-center gap-0.5 lg:gap-3 px-1 lg:px-3.5 py-2 lg:py-2.5 rounded-xl text-[13px] font-semibold text-white/70 relative">
+                    <i class="fa-solid fa-comment-dots nav-ico w-4 text-center text-sm lg:text-base"></i>
+                    <span class="hidden lg:inline flex-1 text-left">Feedback</span>
+                    <span class="lg:hidden text-[9px] font-bold">Feedback</span>
+                    <span id="badge-feedback" class="badge-count hidden bg-[#d4a53a] text-[#123766] absolute top-0 right-2 lg:static">0</span>
+                </button>
                 <button data-tab="usage" class="nav-link flex-1 lg:flex-none lg:w-full flex flex-col lg:flex-row items-center gap-0.5 lg:gap-3 px-1 lg:px-3.5 py-2 lg:py-2.5 rounded-xl text-[13px] font-semibold text-white/70">
                     <i class="fa-solid fa-chart-column nav-ico w-4 text-center text-sm lg:text-base"></i>
                     <span class="hidden lg:inline flex-1 text-left">Usage Stats</span>
@@ -145,12 +151,19 @@
             </header>
 
             <!-- Overview KPI strip -->
-            <div id="overview-strip" class="px-4 sm:px-6 pt-4 grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div id="overview-strip" class="px-4 sm:px-6 pt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 <div class="kpi-card bg-white border border-[#e7e2d6] rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
                     <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-sm shrink-0"><i class="fa-solid fa-lightbulb"></i></div>
                     <div class="min-w-0">
                         <div id="kpi-pending-suggestions" class="text-lg font-extrabold text-slate-800 skeleton rounded w-8 h-5">&nbsp;</div>
                         <div class="text-[10.5px] text-slate-500 font-semibold truncate">Pending suggestions</div>
+                    </div>
+                </div>
+                <div class="kpi-card bg-white border border-[#e7e2d6] rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-sm shrink-0"><i class="fa-solid fa-comment-dots"></i></div>
+                    <div class="min-w-0">
+                        <div id="kpi-new-feedback" class="text-lg font-extrabold text-slate-800 skeleton rounded w-8 h-5">&nbsp;</div>
+                        <div class="text-[10.5px] text-slate-500 font-semibold truncate">New feedback</div>
                     </div>
                 </div>
                 <div class="kpi-card bg-white border border-[#e7e2d6] rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
@@ -194,6 +207,15 @@
                         <span>No handwriting samples here.</span>
                     </div>
                     <p id="handwriting-error-msg" class="hidden text-center text-sm text-rose-600 py-4"></p>
+                </div>
+
+                <div id="panel-feedback" class="hidden flex-col gap-3">
+                    <div id="feedback-list" class="flex flex-col gap-3"></div>
+                    <div id="feedback-empty-msg" class="hidden flex-col items-center text-center text-sm text-slate-400 py-14 gap-2">
+                        <i class="fa-regular fa-comment text-3xl text-slate-300"></i>
+                        <span>No feedback here.</span>
+                    </div>
+                    <p id="feedback-error-msg" class="hidden text-center text-sm text-rose-600 py-4"></p>
                 </div>
 
                 <div id="panel-usage" class="hidden flex-col gap-4">
@@ -324,22 +346,31 @@
     function refreshActiveTab() {
         if (activeTab === 'suggestions') return loadSuggestions();
         else if (activeTab === 'handwriting') return loadHandwritingSamples();
+        else if (activeTab === 'feedback') return loadFeedback();
         else return loadUsageStats();
     }
 
     const TAB_META = {
         suggestions: { title: 'Text Suggestions', subtitle: 'Review community-submitted corrections' },
         handwriting: { title: 'Handwriting Samples', subtitle: 'Review submitted handwriting transcriptions' },
+        feedback: { title: 'Feedback', subtitle: 'Ideas and opinions people left about the tools' },
         usage: { title: 'Usage Stats', subtitle: 'How the tools are being used, community-wide' },
+    };
+
+    const STATUS_OPTIONS_BY_TAB = {
+        suggestions: [['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['', 'All']],
+        handwriting: [['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['', 'All']],
+        feedback: [['new', 'New'], ['read', 'Read'], ['archived', 'Archived'], ['', 'All']],
     };
 
     const navLinks = Array.from(document.querySelectorAll('.nav-link'));
     const panelSuggestions = document.getElementById('panel-suggestions');
     const panelHandwriting = document.getElementById('panel-handwriting');
+    const panelFeedback = document.getElementById('panel-feedback');
     const panelUsage = document.getElementById('panel-usage');
     const statusFilter = document.getElementById('status-filter');
     const overviewStrip = document.getElementById('overview-strip');
-    const panelsByTab = { suggestions: panelSuggestions, handwriting: panelHandwriting, usage: panelUsage };
+    const panelsByTab = { suggestions: panelSuggestions, handwriting: panelHandwriting, feedback: panelFeedback, usage: panelUsage };
 
     function activateTab(name) {
         activeTab = name;
@@ -355,6 +386,11 @@
         navLinks.forEach(b => b.classList.toggle('active', b.dataset.tab === name));
         statusFilter.classList.toggle('hidden', name === 'usage');
         overviewStrip.classList.toggle('hidden', name === 'usage');
+        if (STATUS_OPTIONS_BY_TAB[name]) {
+            statusFilter.innerHTML = STATUS_OPTIONS_BY_TAB[name]
+                .map(([value, label], i) => `<option value="${value}"${i === 0 ? ' selected' : ''}>${label}</option>`)
+                .join('');
+        }
         document.getElementById('page-title').textContent = TAB_META[name].title;
         document.getElementById('page-subtitle').textContent = TAB_META[name].subtitle;
         refreshActiveTab();
@@ -364,27 +400,32 @@
 
     async function loadOverview() {
         try {
-            const [sugRes, hwRes, usageRes] = await Promise.all([
+            const [sugRes, hwRes, fbRes, usageRes] = await Promise.all([
                 adminFetch('/api/admin/suggestions?status=pending'),
                 adminFetch('/api/admin/handwriting-samples?status=pending'),
+                adminFetch('/api/admin/feedback?status=new'),
                 adminFetch('/api/admin/usage-summary'),
             ]);
             const sugData = await sugRes.json().catch(() => ({}));
             const hwData = await hwRes.json().catch(() => ({}));
+            const fbData = await fbRes.json().catch(() => ({}));
             const usageData = await usageRes.json().catch(() => ({}));
 
             const pendingSug = (sugData.suggestions || []).length;
             const pendingHw = (hwData.samples || []).length;
+            const newFeedback = (fbData.feedback || []).length;
             const tools = usageData.tools || [];
             const totalEvents = tools.reduce((s, t) => s + t.events, 0);
             const totalPeople = tools.reduce((s, t) => s + t.unique_users, 0);
 
             setKpi('kpi-pending-suggestions', formatNumber(pendingSug));
             setKpi('kpi-pending-handwriting', formatNumber(pendingHw));
+            setKpi('kpi-new-feedback', formatNumber(newFeedback));
             setKpi('kpi-total-uses', formatNumber(totalEvents));
             setKpi('kpi-total-people', formatNumber(totalPeople));
             setBadge('badge-suggestions', pendingSug);
             setBadge('badge-handwriting', pendingHw);
+            setBadge('badge-feedback', newFeedback);
         } catch (e) {
             // Overview is best-effort; a failure here shouldn't block the active tab.
         }
@@ -580,6 +621,86 @@
                 loadOverview();
             } else {
                 alert('Error: ' + (data.detail || 'Could not update sample.'));
+            }
+        } catch (e) {
+            alert(e.message || 'Network error.');
+        }
+    }
+
+    async function loadFeedback() {
+        const listEl = document.getElementById('feedback-list');
+        const emptyEl = document.getElementById('feedback-empty-msg');
+        const errorEl = document.getElementById('feedback-error-msg');
+        listEl.innerHTML = '';
+        emptyEl.classList.add('hidden');
+        emptyEl.classList.remove('flex');
+        errorEl.classList.add('hidden');
+
+        const status = document.getElementById('status-filter').value;
+        const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+
+        try {
+            const res = await adminFetch(`/api/admin/feedback${qs}`);
+            const data = await res.json();
+            if (!res.ok) {
+                errorEl.textContent = data.detail || 'Request failed.';
+                errorEl.classList.remove('hidden');
+                return;
+            }
+            const feedback = data.feedback || [];
+            if (feedback.length === 0) {
+                emptyEl.classList.remove('hidden');
+                emptyEl.classList.add('flex');
+                return;
+            }
+            feedback.forEach(renderFeedbackCard);
+        } catch (e) {
+            errorEl.textContent = e.message || 'Network error.';
+            errorEl.classList.remove('hidden');
+        }
+    }
+
+    function renderFeedbackCard(f) {
+        const listEl = document.getElementById('feedback-list');
+        const card = document.createElement('div');
+        card.className = 'bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-2 fade-in';
+
+        const statusColor = f.status === 'archived' ? 'text-slate-400' : f.status === 'read' ? 'text-sky-700' : 'text-amber-700';
+
+        card.innerHTML = `
+            <div class="flex items-center justify-between text-xs text-slate-500">
+                <span>#${f.id} · ${timeAgo(f.submitted_at)}</span>
+                <span class="font-bold ${statusColor} uppercase">${f.status}</span>
+            </div>
+            <div class="text-[11px] font-bold text-[#1d4d90] bg-[#eef4fb] rounded-lg px-2 py-1 w-fit">${escapeHtml(f.tool_label || f.tool)}</div>
+            <div class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(f.message)}</div>
+            ${f.contact ? `<div class="text-xs text-slate-500"><i class="fa-solid fa-reply"></i> Contact: ${escapeHtml(f.contact)}</div>` : ''}
+            <div class="flex items-center gap-2 pt-1">
+                ${f.status !== 'read' ? `<button class="btn-mark-read bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-semibold px-3 py-1.5 rounded-xl text-xs" data-id="${f.id}"><i class="fa-solid fa-check"></i> Mark read</button>` : ''}
+                ${f.status !== 'archived' ? `<button class="btn-archive bg-stone-50 hover:bg-stone-100 text-slate-500 border border-stone-200 font-semibold px-3 py-1.5 rounded-xl text-xs" data-id="${f.id}"><i class="fa-solid fa-box-archive"></i> Archive</button>` : `<button class="btn-restore bg-stone-50 hover:bg-stone-100 text-slate-500 border border-stone-200 font-semibold px-3 py-1.5 rounded-xl text-xs" data-id="${f.id}"><i class="fa-solid fa-arrow-rotate-left"></i> Restore</button>`}
+            </div>
+        `;
+
+        card.querySelector('.btn-mark-read')?.addEventListener('click', () => updateFeedbackStatus(f.id, 'read'));
+        card.querySelector('.btn-archive')?.addEventListener('click', () => updateFeedbackStatus(f.id, 'archived'));
+        card.querySelector('.btn-restore')?.addEventListener('click', () => updateFeedbackStatus(f.id, 'new'));
+
+        listEl.appendChild(card);
+    }
+
+    async function updateFeedbackStatus(id, status) {
+        try {
+            const res = await adminFetch(`/api/admin/feedback/${id}/status`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status })
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                loadFeedback();
+                loadOverview();
+            } else {
+                alert('Error: ' + (data.detail || 'Could not update feedback.'));
             }
         } catch (e) {
             alert(e.message || 'Network error.');
