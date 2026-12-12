@@ -1,12 +1,19 @@
 /**
  * Phonetic English -> Lisan al Dawat (LSD) Transliteration Module.
- * Word-dictionary first (seed + community-approved via /api/rules/community?preset=phonetic_dictionary),
- * falls back to a best-effort phonetic rule conversion for unknown words (marked unverified).
+ * Word-dictionary first (16,758-word static dictionary + community-approved via
+ * /api/rules/community?preset=phonetic_dictionary), falls back to a best-effort
+ * phonetic rule conversion for unknown words (marked unverified).
  * 100% non-AI: dictionary lookup + deterministic letter rules.
+ *
+ * Spelling-variant handling: people type the same word differently ("chu"/"CHU"/
+ * "choo"). Every lookup normalizes the typed word first (lowercase, fold long-vowel
+ * digraphs aa/ee/oo down to a/i/u, collapse doubled letters) before matching, and the
+ * static dictionary's keys were normalized the same way when it was built - see
+ * scripts/build_phonetic_dictionary.py.
  */
 
 // Small, deliberately conservative seed dictionary. Only entries we're confident about.
-// Everything else should be grown via the community "Add Word" -> admin review pipeline.
+// Kept as a tiny override on top of the big static dictionary below.
 const PHONETIC_SEED_DICTIONARY = {
     "mane": "منے",
     "kehjo": "کھجو",
@@ -16,6 +23,14 @@ const PHONETIC_SEED_DICTIONARY = {
     "salam": "سلام",
     "salaam": "سلام"
 };
+
+function normalizePhoneticKey(word) {
+    if (!word) return "";
+    let s = word.toLowerCase().replace(/[^a-z]/g, "");
+    s = s.replace(/aa/g, "a").replace(/ee/g, "i").replace(/oo/g, "u");
+    s = s.replace(/(.)\1+/g, "$1"); // collapse doubled/tripled letters
+    return s;
+}
 
 // Longest-match-first digraph/letter rules for words not found in any dictionary.
 // Standard Urdu/LSD-style Roman transliteration conventions. This is a best-effort
@@ -47,18 +62,48 @@ function setCommunityPhoneticDictionary(dict) {
 }
 
 function getMergedPhoneticDictionary() {
-    // Community-approved entries take precedence over the seed dictionary.
-    return Object.assign({}, PHONETIC_SEED_DICTIONARY, _communityPhoneticDictionary);
+    // Precedence, lowest to highest: the big static word list (16,758 words, normalized
+    // keys) -> the tiny hand-picked seed dictionary -> community-approved corrections.
+    // All keys are normalized so spelling variants ("chu"/"CHU"/"choo") share one entry.
+    const merged = {};
+    const staticData = window.PHONETIC_DICTIONARY_DATA || {};
+    for (const key in staticData) {
+        if (Object.prototype.hasOwnProperty.call(staticData, key)) {
+            merged[key] = staticData[key];
+        }
+    }
+    for (const word in PHONETIC_SEED_DICTIONARY) {
+        if (Object.prototype.hasOwnProperty.call(PHONETIC_SEED_DICTIONARY, word)) {
+            merged[normalizePhoneticKey(word)] = PHONETIC_SEED_DICTIONARY[word];
+        }
+    }
+    for (const word in _communityPhoneticDictionary) {
+        if (Object.prototype.hasOwnProperty.call(_communityPhoneticDictionary, word)) {
+            merged[normalizePhoneticKey(word)] = _communityPhoneticDictionary[word];
+        }
+    }
+    return merged;
 }
 
 function getReverseDictionary() {
-    // Inverts the same shared dictionary (lsd spelling -> english word) so corrections
-    // added in either direction benefit both. Last write wins on duplicate LSD spellings.
-    const forward = getMergedPhoneticDictionary();
+    // Lisan al-Dawat script -> canonical Roman spelling. The big static word list
+    // already carries one canonical Roman spelling per script word (the most common
+    // one seen in real books); community corrections (lsd spelling -> english word)
+    // override it on a match. Last write wins on duplicate LSD spellings.
     const reverse = {};
-    for (const englishWord in forward) {
-        if (!Object.prototype.hasOwnProperty.call(forward, englishWord)) continue;
-        reverse[forward[englishWord]] = englishWord;
+    const staticReverse = window.PHONETIC_REVERSE_DATA || {};
+    for (const lsdWord in staticReverse) {
+        if (Object.prototype.hasOwnProperty.call(staticReverse, lsdWord)) {
+            reverse[lsdWord] = staticReverse[lsdWord];
+        }
+    }
+    for (const englishWord in PHONETIC_SEED_DICTIONARY) {
+        if (!Object.prototype.hasOwnProperty.call(PHONETIC_SEED_DICTIONARY, englishWord)) continue;
+        reverse[PHONETIC_SEED_DICTIONARY[englishWord]] = englishWord;
+    }
+    for (const englishWord in _communityPhoneticDictionary) {
+        if (!Object.prototype.hasOwnProperty.call(_communityPhoneticDictionary, englishWord)) continue;
+        reverse[_communityPhoneticDictionary[englishWord]] = englishWord;
     }
     return reverse;
 }
@@ -99,6 +144,20 @@ function transliterateWordReverse(word) {
         return { text: reverseDict[word], verified: true };
     }
     return { text: phoneticReverseFallbackConvert(word), verified: false };
+}
+
+/**
+ * Transliterates a word. Returns { text, verified }.
+ * verified=true means it came from the dictionary (static word list, seed, or
+ * community-approved) via a normalized spelling match.
+ */
+function transliterateWord(word) {
+    const dict = getMergedPhoneticDictionary();
+    const key = normalizePhoneticKey(word);
+    if (key && Object.prototype.hasOwnProperty.call(dict, key)) {
+        return { text: dict[key], verified: true };
+    }
+    return { text: phoneticFallbackConvert(word), verified: false };
 }
 
 /**
@@ -162,19 +221,6 @@ function phoneticFallbackConvert(word) {
         }
     }
     return out;
-}
-
-/**
- * Transliterates a word. Returns { text, verified }.
- * verified=true means it came from the dictionary (seed or community-approved).
- */
-function transliterateWord(word) {
-    const dict = getMergedPhoneticDictionary();
-    const key = word.toLowerCase();
-    if (Object.prototype.hasOwnProperty.call(dict, key)) {
-        return { text: dict[key], verified: true };
-    }
-    return { text: phoneticFallbackConvert(word), verified: false };
 }
 
 /**
