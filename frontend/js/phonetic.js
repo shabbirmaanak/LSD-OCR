@@ -55,7 +55,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const res = await fetch(`/api/rules/community?preset=${encodeURIComponent(PHONETIC_PRESET)}`);
             const data = await res.json();
             if (data.success) {
-                window.PhoneticTransliterate.setCommunityPhoneticDictionary(data.rules || {});
+                window.PhoneticTransliterate.setCommunityPhoneticDictionary(data.rules || {}, data.unreviewed || []);
                 renderPhoneticOutput();
             }
         } catch (e) {
@@ -107,10 +107,10 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Click an unverified word to open the Add/Correct modal prefilled
+    // Click an unverified or community-added (unreviewed) word to open the Add/Correct modal prefilled
     if (phoneticOutput) {
         phoneticOutput.addEventListener('click', (e) => {
-            const span = e.target.closest('.phonetic-unverified');
+            const span = e.target.closest('.phonetic-unverified, .phonetic-community');
             if (!span) return;
             if (direction === 'en-to-lsd') {
                 // forward: data-word is the English core, span text is the guessed LSD
@@ -168,12 +168,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
                 const data = await res.json();
                 if (data.success) {
-                    statusMsg.textContent = "Thanks! Submitted for review.";
+                    statusMsg.textContent = "Thanks! It's live now — may be reviewed later.";
                     statusMsg.className = "text-xs text-emerald-700";
                     statusMsg.classList.remove('hidden');
                     setTimeout(() => {
                         closePhoneticModal();
-                        if (window.showToast) window.showToast("Word submitted for review — thank you!", "success");
+                        if (window.showToast) window.showToast("Word added — it's live now, thank you!", "success");
                     }, 1000);
                 } else {
                     statusMsg.textContent = "Error: " + (data.detail || "Could not submit.");

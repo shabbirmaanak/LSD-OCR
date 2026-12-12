@@ -244,33 +244,53 @@ async def admin_login(req: AdminLoginRequest):
     return JSONResponse(content={"success": True, "token": issue_session_token()})
 
 
+AUTO_LIVE_PRESETS = {"phonetic_dictionary"}
+
+
 @app.get("/api/rules/community")
 async def get_community_rules(preset: str = "alkanz_normal"):
-    """Returns admin-approved community correction rules for a preset, for the client to merge in."""
+    """Returns community correction rules for a preset, for the client to merge in.
+    For presets in AUTO_LIVE_PRESETS, also returns which of those entries are still
+    at 'community' trust (live immediately on submission, not yet admin-reviewed),
+    so the client can mark them differently from the fully-trusted dictionary."""
     try:
         rules = db.get_approved_rules(preset)
+        unreviewed = db.get_unreviewed_rule_sources(preset) if preset in AUTO_LIVE_PRESETS else []
     except Exception as e:
         print(f"Error fetching community rules: {e}")
         rules = {}
-    return JSONResponse(content={"success": True, "preset": preset, "rules": rules})
+        unreviewed = []
+    return JSONResponse(content={"success": True, "preset": preset, "rules": rules, "unreviewed": unreviewed})
 
 
 @app.post("/api/suggestions")
 async def submit_suggestion(req: SuggestionRequest):
-    """Public endpoint: anyone can submit a correction suggestion for admin review."""
+    """Public endpoint: anyone can submit a correction suggestion. For most presets this
+    only takes effect once an admin reviews it. For AUTO_LIVE_PRESETS (currently just the
+    phonetic dictionary - low risk, high volume, and waiting for review would make the
+    feature useless) it also goes live immediately at 'community' trust, still logged
+    here for admin review/revert later."""
     if not req.original_snippet.strip() or not req.corrected_snippet.strip():
         raise HTTPException(status_code=400, detail="Both original and corrected text are required.")
     if not db.is_configured():
         raise HTTPException(status_code=503, detail="Suggestion storage is not configured on this server yet.")
 
+    original = req.original_snippet.strip()
+    corrected = req.corrected_snippet.strip()
+    preset = req.preset or "alkanz_normal"
+
     suggestion_id = db.add_suggestion(
-        original_snippet=req.original_snippet.strip(),
-        corrected_snippet=req.corrected_snippet.strip(),
+        original_snippet=original,
+        corrected_snippet=corrected,
         context=(req.context or "").strip(),
-        preset=req.preset or "alkanz_normal",
+        preset=preset,
     )
     if suggestion_id is None:
         raise HTTPException(status_code=500, detail="Could not save suggestion.")
+
+    if preset in AUTO_LIVE_PRESETS:
+        db.auto_insert_community_rule(original, corrected, preset, suggestion_id)
+
     return JSONResponse(content={"success": True, "id": suggestion_id})
 
 

@@ -162,6 +162,17 @@ html, body {
     margin-inline-start: 3px;
 }
 
+/* Community-added phonetic words - live immediately, not yet admin-reviewed */
+.phonetic-community {
+    border-bottom: 2px dashed var(--sapphire);
+    cursor: pointer;
+    background-color: rgba(29, 77, 144, 0.08);
+    border-radius: 2px;
+}
+.phonetic-community:hover {
+    background-color: rgba(29, 77, 144, 0.16);
+}
+
 /* Gilt-to-sapphire top border that sweeps in on hover, used on the
    landing page's tool cards. */
 .tool-card {

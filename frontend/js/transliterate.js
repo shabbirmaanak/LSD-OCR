@@ -37,9 +37,13 @@ function normalizePhoneticKey(word) {
 }
 
 let _communityPhoneticDictionary = {};
+// Normalized keys (English side) of community entries still awaiting admin review -
+// live already, but shown with a different marker than the trusted dictionary.
+let _communityUnreviewedKeys = new Set();
 
-function setCommunityPhoneticDictionary(dict) {
+function setCommunityPhoneticDictionary(dict, unreviewedWords) {
     _communityPhoneticDictionary = dict || {};
+    _communityUnreviewedKeys = new Set((unreviewedWords || []).map(normalizePhoneticKey));
 }
 
 function getMergedPhoneticDictionary() {
@@ -89,32 +93,48 @@ function getReverseDictionary() {
     return reverse;
 }
 
+function _getUnreviewedLsdWords() {
+    // Script words whose English source is still at 'community' trust - derived from
+    // the community dictionary plus the set of unreviewed English keys.
+    const lsdWords = new Set();
+    for (const englishWord in _communityPhoneticDictionary) {
+        if (!Object.prototype.hasOwnProperty.call(_communityPhoneticDictionary, englishWord)) continue;
+        if (_communityUnreviewedKeys.has(normalizePhoneticKey(englishWord))) {
+            lsdWords.add(_communityPhoneticDictionary[englishWord]);
+        }
+    }
+    return lsdWords;
+}
+
 /**
  * Reverse direction: Lisanul Dawat script -> English phonetic spelling.
- * Returns { text, verified }. A script word not in the dictionary is shown
- * exactly as typed, rather than guessed at letter-by-letter.
+ * Returns { text, trust } where trust is 'dictionary' (the curated word list -
+ * fully trusted), 'community' (added by someone, live immediately, not yet
+ * admin-reviewed) or 'none' (not found - shown exactly as typed).
  */
 function transliterateWordReverse(word) {
     const reverseDict = getReverseDictionary();
     if (Object.prototype.hasOwnProperty.call(reverseDict, word)) {
-        return { text: reverseDict[word], verified: true };
+        const trust = _getUnreviewedLsdWords().has(word) ? "community" : "dictionary";
+        return { text: reverseDict[word], trust };
     }
-    return { text: word, verified: false };
+    return { text: word, trust: "none" };
 }
 
 /**
- * Transliterates a word. Returns { text, verified }.
- * verified=true means it came from the dictionary (static word list, seed, or
- * community-approved) via a normalized spelling match. A word not in the
- * dictionary is shown exactly as typed, rather than guessed at letter-by-letter.
+ * Transliterates a word. Returns { text, trust } where trust is 'dictionary' (the
+ * curated word list or an admin-reviewed community correction - fully trusted),
+ * 'community' (someone just added it, live immediately, not yet admin-reviewed)
+ * or 'none' (not in the dictionary - shown exactly as typed, not guessed at).
  */
 function transliterateWord(word) {
     const dict = getMergedPhoneticDictionary();
     const key = normalizePhoneticKey(word);
     if (key && Object.prototype.hasOwnProperty.call(dict, key)) {
-        return { text: dict[key], verified: true };
+        const trust = _communityUnreviewedKeys.has(key) ? "community" : "dictionary";
+        return { text: dict[key], trust };
     }
-    return { text: word, verified: false };
+    return { text: word, trust: "none" };
 }
 
 /**
@@ -144,11 +164,15 @@ function transliterateTextReverse(text) {
             continue;
         }
 
-        const { text: converted, verified } = transliterateWordReverse(core);
+        const { text: converted, trust } = transliterateWordReverse(core);
         plainText += lead + converted + trail;
 
-        if (verified) {
+        if (trust === "dictionary") {
             html += escapeHtml(lead) + escapeHtml(converted) + escapeHtml(trail);
+        } else if (trust === "community") {
+            html += escapeHtml(lead) +
+                `<span class="phonetic-community" data-word="${escapeHtml(converted)}" data-lsd-word="${escapeHtml(core)}" title="Added by the community, not yet reviewed - click to confirm or correct it">${escapeHtml(converted)}</span>` +
+                escapeHtml(trail);
         } else {
             html += escapeHtml(lead) +
                 `<span class="phonetic-unverified" data-word="${escapeHtml(converted)}" data-lsd-word="${escapeHtml(core)}" title="Not in the dictionary yet - click to add the correct spelling">${escapeHtml(converted)}</span>` +
@@ -187,11 +211,15 @@ function transliterateText(text) {
             continue;
         }
 
-        const { text: converted, verified } = transliterateWord(core);
+        const { text: converted, trust } = transliterateWord(core);
         plainText += lead + converted + trail;
 
-        if (verified) {
+        if (trust === "dictionary") {
             html += escapeHtml(lead) + escapeHtml(converted) + escapeHtml(trail);
+        } else if (trust === "community") {
+            html += escapeHtml(lead) +
+                `<span class="phonetic-community" data-word="${escapeHtml(core)}" title="'${escapeHtml(core)}' was added by the community, not yet reviewed - click to confirm or correct it">${escapeHtml(converted)}</span>` +
+                escapeHtml(trail);
         } else {
             html += escapeHtml(lead) +
                 `<span class="phonetic-unverified" data-word="${escapeHtml(core)}" title="'${escapeHtml(core)}' isn't in the dictionary yet - click to suggest the correct spelling">${escapeHtml(converted)}</span>` +
