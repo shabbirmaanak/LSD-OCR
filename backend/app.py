@@ -26,6 +26,7 @@ from backend.awraq_engine import generate_awraq_sets, MIN_PAGES_PER_SET, MAX_PAG
 from backend.paginator import add_page_numbers_any, SUPPORTED_EXTENSIONS as PAGINATOR_EXTENSIONS
 from backend import db
 from backend import geoip
+from backend import phonetic_engine
 
 app = FastAPI(
     title="Lisan al Dawat Alkanz Unicode Document Converter",
@@ -45,6 +46,10 @@ async def on_startup():
         db.init_schema()
     except Exception as e:
         print(f"DB schema init skipped/failed: {e}")
+    try:
+        phonetic_engine.preload()
+    except Exception as e:
+        print(f"Phonetic dictionary preload skipped/failed: {e}")
 
 
 def hash_password(password: str, salt: Optional[bytes] = None) -> str:
@@ -289,9 +294,36 @@ async def submit_suggestion(req: SuggestionRequest):
         raise HTTPException(status_code=500, detail="Could not save suggestion.")
 
     if preset in AUTO_LIVE_PRESETS:
-        db.auto_insert_community_rule(original, corrected, preset, suggestion_id)
+        if preset == "phonetic_dictionary":
+            # Phonetic words are stored as two rows - a forward lookup (normalized
+            # English key -> LSD word) and a reverse lookup (LSD word -> canonical
+            # English spelling) - so both typing directions work immediately.
+            key = phonetic_engine.normalize_key(original)
+            db.auto_insert_community_rule(key, corrected, "phonetic_forward", suggestion_id)
+            db.auto_insert_community_rule(corrected, original, "phonetic_reverse", suggestion_id)
+        else:
+            db.auto_insert_community_rule(original, corrected, preset, suggestion_id)
 
     return JSONResponse(content={"success": True, "id": suggestion_id})
+
+
+class PhoneticConvertRequest(BaseModel):
+    text: str
+    direction: Optional[str] = "forward"
+
+
+@app.post("/api/phonetic/convert")
+async def phonetic_convert(req: PhoneticConvertRequest):
+    """Server-side phonetic transliteration: the dictionary (base + community)
+    lives only in Turso, never sent to the browser. The client sends what's being
+    typed and gets back only the converted result."""
+    if len(req.text) > 20000:
+        raise HTTPException(status_code=400, detail="Text is too long.")
+    if req.direction == "reverse":
+        result = phonetic_engine.convert_text_reverse(req.text)
+    else:
+        result = phonetic_engine.convert_text(req.text)
+    return JSONResponse(content={"success": True, "html": result["html"], "plainText": result["plainText"]})
 
 
 @app.get("/api/admin/suggestions")

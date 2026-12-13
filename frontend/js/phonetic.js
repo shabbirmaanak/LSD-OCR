@@ -1,7 +1,10 @@
 /**
  * Phonetic Typing Page Controller.
- * Wires the live transliteration and the Add/Correct Word flow into the
- * shared suggestions pipeline (preset = "phonetic_dictionary").
+ * The dictionary (16,758-word base + community additions) lives only in our
+ * database - nothing is shipped to the browser in bulk. As you type, this sends
+ * the text to /api/phonetic/convert (debounced, with stale-request cancellation)
+ * and renders back only the converted result. Wires the Add/Correct Word flow
+ * into the shared suggestions pipeline (preset = "phonetic_dictionary").
  */
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -50,25 +53,50 @@ document.addEventListener('DOMContentLoaded', () => {
     const lsdField = document.getElementById('phonetic-word-lsd');
     const statusMsg = document.getElementById('phonetic-word-status-msg');
 
-    async function loadCommunityPhoneticDictionary() {
-        try {
-            const res = await fetch(`/api/rules/community?preset=${encodeURIComponent(PHONETIC_PRESET)}`);
-            const data = await res.json();
-            if (data.success) {
-                window.PhoneticTransliterate.setCommunityPhoneticDictionary(data.rules || {}, data.unreviewed || []);
-                renderPhoneticOutput();
-            }
-        } catch (e) {
-            console.error("Error loading phonetic dictionary:", e);
-        }
-    }
+    // Debounced server-side conversion: the dictionary lives only in our database,
+    // never sent to the browser. We send what's being typed and render back only
+    // the converted result. Debouncing avoids a request per keystroke; the abort
+    // controller cancels a stale in-flight request so an older response can't
+    // overwrite a newer one if replies arrive out of order.
+    let renderDebounceTimer = null;
+    let renderAbortController = null;
 
     function renderPhoneticOutput() {
         if (!phoneticInput || !phoneticOutput) return;
-        const { html } = direction === 'en-to-lsd'
-            ? window.PhoneticTransliterate.transliterateText(phoneticInput.value)
-            : window.PhoneticTransliterate.transliterateTextReverse(phoneticInput.value);
-        phoneticOutput.innerHTML = html;
+        if (renderDebounceTimer) clearTimeout(renderDebounceTimer);
+        if (!phoneticInput.value) {
+            if (renderAbortController) renderAbortController.abort();
+            phoneticOutput.innerHTML = '';
+            return;
+        }
+        renderDebounceTimer = setTimeout(doRenderPhoneticOutput, 120);
+    }
+
+    async function doRenderPhoneticOutput() {
+        const text = phoneticInput.value;
+        if (!text) {
+            phoneticOutput.innerHTML = '';
+            return;
+        }
+        if (renderAbortController) renderAbortController.abort();
+        renderAbortController = new AbortController();
+        try {
+            const res = await fetch('/api/phonetic/convert', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    text,
+                    direction: direction === 'en-to-lsd' ? 'forward' : 'reverse'
+                }),
+                signal: renderAbortController.signal
+            });
+            const data = await res.json();
+            if (data.success) {
+                phoneticOutput.innerHTML = data.html;
+            }
+        } catch (e) {
+            if (e.name !== 'AbortError') console.error("Error converting phonetic text:", e);
+        }
     }
 
     if (phoneticInput) {
@@ -191,5 +219,4 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    loadCommunityPhoneticDictionary();
 });

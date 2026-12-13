@@ -12,9 +12,11 @@ import base64
 import os
 import time
 import urllib.parse
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import requests
+
+from backend.phonetic_normalize import normalize_key as _normalize_phonetic_key
 
 TURSO_DATABASE_URL = os.environ.get("TURSO_DATABASE_URL", "")
 TURSO_AUTH_TOKEN = os.environ.get("TURSO_AUTH_TOKEN", "")
@@ -227,10 +229,11 @@ def get_suggestion(suggestion_id: int) -> Optional[Dict[str, Any]]:
 
 def auto_insert_community_rule(source_pattern: str, target_pattern: str, preset: str, source_suggestion_id: Optional[int]) -> bool:
     """Makes a just-submitted suggestion live immediately, at 'community' trust -
-    used only for low-risk presets (phonetic_dictionary) where waiting for admin
-    review would be too slow to be useful. Never downgrades an already-'reviewed'
-    entry for the same source_pattern (a resubmission of an already-approved word
-    is a no-op, not a demotion)."""
+    used only for low-risk presets (phonetic_forward/phonetic_reverse, one call each
+    for a phonetic word) where waiting for admin review would be too slow to be
+    useful. Never overrides an already-'base' (bulk dictionary) or 'reviewed' entry
+    for the same source_pattern - correcting an existing trusted word needs an
+    admin's explicit approval; only a genuinely new key goes live immediately."""
     client = _get_client()
     if client is None:
         return False
@@ -238,11 +241,13 @@ def auto_insert_community_rule(source_pattern: str, target_pattern: str, preset:
     client.execute(
         "INSERT INTO approved_rules (source_pattern, target_pattern, preset, added_at, source_suggestion_id, trust_level) "
         "VALUES (?, ?, ?, ?, ?, 'community') "
-        "ON CONFLICT(source_pattern, preset) DO UPDATE SET target_pattern = excluded.target_pattern, added_at = excluded.added_at "
+        "ON CONFLICT(source_pattern, preset) DO UPDATE SET target_pattern = excluded.target_pattern, added_at = excluded.added_at, "
+        "source_suggestion_id = excluded.source_suggestion_id "
         "WHERE approved_rules.trust_level = 'community'",
         [source_pattern, target_pattern, preset, now, source_suggestion_id],
     )
     _invalidate_rules_cache()
+    _invalidate_phonetic_cache()
     return True
 
 
@@ -268,18 +273,37 @@ def review_suggestion(suggestion_id: int, approve: bool, reviewer_note: str = ""
 
     preset = suggestion["preset"] or "alkanz_normal"
 
+    if preset == "phonetic_dictionary":
+        # Phonetic words aren't stored under this preset name - they're split into a
+        # forward row (normalized English key -> LSD word) and a reverse row (LSD word
+        # -> canonical English spelling), under 'phonetic_forward'/'phonetic_reverse'.
+        # Approve/reject both together so the two directions never drift apart.
+        english = suggestion["original_snippet"]
+        lsd = suggestion["corrected_snippet"]
+        key = _normalize_phonetic_key(english)
+        if approve:
+            for src, tgt, p in ((key, lsd, "phonetic_forward"), (lsd, english, "phonetic_reverse")):
+                client.execute(
+                    "INSERT INTO approved_rules (source_pattern, target_pattern, preset, added_at, source_suggestion_id, trust_level) "
+                    "VALUES (?, ?, ?, ?, ?, 'reviewed') "
+                    "ON CONFLICT(source_pattern, preset) DO UPDATE SET target_pattern = excluded.target_pattern, added_at = excluded.added_at, trust_level = 'reviewed', source_suggestion_id = excluded.source_suggestion_id",
+                    [src, tgt, p, now, suggestion_id],
+                )
+        else:
+            client.execute(
+                "DELETE FROM approved_rules WHERE source_suggestion_id = ? AND preset IN ('phonetic_forward', 'phonetic_reverse') AND trust_level = 'community'",
+                [suggestion_id],
+            )
+        _invalidate_rules_cache()
+        _invalidate_phonetic_cache()
+        return True
+
     if approve:
         client.execute(
             "INSERT INTO approved_rules (source_pattern, target_pattern, preset, added_at, source_suggestion_id, trust_level) "
             "VALUES (?, ?, ?, ?, ?, 'reviewed') "
             "ON CONFLICT(source_pattern, preset) DO UPDATE SET target_pattern = excluded.target_pattern, added_at = excluded.added_at, trust_level = 'reviewed'",
             [suggestion["original_snippet"], suggestion["corrected_snippet"], preset, now, suggestion_id],
-        )
-        _invalidate_rules_cache()
-    elif preset == "phonetic_dictionary":
-        client.execute(
-            "DELETE FROM approved_rules WHERE source_pattern = ? AND preset = ? AND trust_level = 'community'",
-            [suggestion["original_snippet"], preset],
         )
         _invalidate_rules_cache()
 
@@ -335,6 +359,51 @@ def get_unreviewed_rule_sources(preset: str) -> List[str]:
     except Exception as e:
         print(f"Error loading unreviewed rules: {e}")
         return []
+
+
+_phonetic_cache: Dict[str, Dict[str, Any]] = {"data": {}, "fetched_at": {}}
+_PHONETIC_CACHE_TTL_SECONDS = 120
+
+
+def _invalidate_phonetic_cache() -> None:
+    # A per-preset timestamp (not one shared across presets): invalidating must
+    # force BOTH phonetic_forward and phonetic_reverse to re-fetch, since a single
+    # shared timestamp would let fetching one preset "refresh" the other's stale
+    # cached data without actually re-querying it.
+    _phonetic_cache["fetched_at"] = {}
+
+
+def get_phonetic_dictionary_bulk(preset: str) -> Dict[str, Tuple[str, str]]:
+    """Returns {source_pattern: (target_pattern, trust_level)} for the full phonetic
+    dictionary under a preset ('phonetic_forward' or 'phonetic_reverse') - the base
+    16,758-word dictionary plus any community/reviewed additions, all in one place
+    (nothing is shipped to the browser as a static file; the server holds the only
+    copy and looks words up itself). Cached in-process since this can be tens of
+    thousands of rows: invalidated immediately on any submission/review so this
+    instance sees its own change right away, and expires on its own for other warm
+    instances within PHONETIC_CACHE_TTL_SECONDS."""
+    now = time.time()
+    fetched_at = _phonetic_cache["fetched_at"].get(preset, 0.0)
+    if now - fetched_at < _PHONETIC_CACHE_TTL_SECONDS and preset in _phonetic_cache["data"]:
+        return _phonetic_cache["data"][preset]
+
+    client = _get_client()
+    if client is None:
+        return {}
+
+    try:
+        rs = client.execute(
+            "SELECT source_pattern, target_pattern, trust_level FROM approved_rules WHERE preset = ?",
+            [preset],
+        )
+        mapping = {row[0]: (row[1], row[2]) for row in rs.rows}
+    except Exception as e:
+        print(f"Error loading phonetic dictionary ({preset}): {e}")
+        mapping = {}
+
+    _phonetic_cache["data"][preset] = mapping
+    _phonetic_cache["fetched_at"][preset] = now
+    return mapping
 
 
 def add_handwriting_sample(image_bytes: bytes, image_mime: str, transcription: str, context: str = "") -> Optional[int]:
