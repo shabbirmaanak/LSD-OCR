@@ -1,0 +1,63 @@
+{
+  "manifest_version": 3,
+  "name": "Lisanly: Lisan al-Dawat spell checker",
+  "short_name": "Lisanly",
+  "version": "0.1.6",
+  "description": "Underlines Lisan al-Dawat spelling mistakes as you type, on any website, with one-click fixes. Free.",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Lisanly",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "all_frames": true,
+      "match_about_blank": true,
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://lisanly.vercel.app/*"
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "lisanly@lisanly.app",
+      "strict_min_version": "121.0"
+    }
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "fonts/kanz-al-lulu.woff2"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ]
+}

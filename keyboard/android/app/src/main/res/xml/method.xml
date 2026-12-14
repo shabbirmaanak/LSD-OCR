@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.lisanly.keyboard.SetupActivity"
+    android:supportsSwitchingToNextInputMethod="true">
+    <subtype
+        android:label="@string/subtype_lisan"
+        android:imeSubtypeLocale="ur_IN"
+        android:languageTag="ur-IN"
+        android:imeSubtypeMode="keyboard" />
+</input-method>

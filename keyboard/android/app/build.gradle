@@ -1,0 +1,42 @@
+plugins { id "com.android.application" }
+
+android {
+    namespace "com.lisanly.keyboard"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.lisanly.keyboard"
+        minSdk 24
+        targetSdk 35
+        versionCode 2
+        versionName "1.0.0"
+    }
+
+    signingConfigs {
+        // Test builds only (screenshots on the emulator). Public releases are signed with the
+        // private Lisanly key, which is NOT in this repo: see keyboard/release/README.md.
+        preview {
+            storeFile file("lisanly-preview.jks")
+            storePassword "lisanly-preview"
+            keyAlias "lisanly-preview"
+            keyPassword "lisanly-preview"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // left unsigned here; keyboard/release/sign.sh signs it with the private key
+        }
+        debug {
+            signingConfig signingConfigs.preview
+        }
+    }
+
+    buildFeatures { buildConfig true }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

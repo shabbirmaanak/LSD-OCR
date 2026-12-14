@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lisanly Keyboard</string>
+    <string name="ime_name">Lisanly</string>
+    <string name="subtype_lisan">Lisan al-Dawat</string>
+</resources>

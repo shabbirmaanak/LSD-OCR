@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lisanly</title>
+<style>
+@font-face{font-family:"Kanz al Lulu";src:url(fonts/kanz-al-lulu.woff2) format("woff2")}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1322);--ink:light-dark(#141a2b,#e6eaf4);--mut:light-dark(#5b6378,#9aa3ba);--line:light-dark(#dfe3ec,#273049);--panel:light-dark(#f5f7fb,#151d31);--lap:#1d3f8f;--err:light-dark(#c8372d,#ff7a6e);--var:light-dark(#0d7a73,#4fd1c5)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;width:320px;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;align-items:center;gap:10px;padding:14px 16px;background:var(--lap);color:#fff}
+header svg{width:28px;height:28px;flex:none}
+header b{font-size:17px}
+header small{display:block;color:#cdd7f5;font-size:12px}
+main{padding:12px 16px 16px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.row label{flex:1;cursor:pointer}
+.row small{display:block;color:var(--mut);font-size:12px}
+input[type=checkbox]{appearance:none;width:40px;height:24px;border-radius:12px;background:#b9c0cf;position:relative;cursor:pointer;flex:none;margin:0}
+input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .15s}
+input[type=checkbox]:checked{background:var(--var)}
+input[type=checkbox]:checked::after{left:19px}
+input[type=checkbox]:disabled{opacity:.5}
+#status{margin:0 0 4px;font-size:13px;color:var(--mut)}
+#status.ok::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--var);margin-right:6px}
+#status.bad{color:var(--err)}
+h2{font-size:13px;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+#mine{display:flex;flex-wrap:wrap;gap:6px;direction:rtl}
+#mine span{display:inline-flex;align-items:center;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:0 4px 0 10px;font:20px/1.6 "Kanz al Lulu","Noto Naskh Arabic",serif}
+#mine button{border:0;background:none;color:var(--mut);font:16px/1 system-ui;cursor:pointer;padding:4px}
+#none{color:var(--mut);margin:0}
+.ex{display:inline-block;margin-right:10px;white-space:nowrap}
+.code{font-family:"Noto Naskh Arabic",Arial,sans-serif;font-size:1.1em;letter-spacing:.06em}
+.ar{font-family:"Kanz al Lulu","Noto Naskh Arabic",serif;font-size:1.35em;line-height:1}
+a{color:var(--lap)}
+@media (prefers-color-scheme:dark){a{color:#8fb0ff}}
+footer{margin-top:14px;font-size:12px;color:var(--mut)}
+</style>
+</head>
+<body>
+<header>
+  <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#fff"/><path d="M7 20c3 3 6 3 9 0s6-3 9 0" fill="none" stroke="#c8372d" stroke-width="2.6" stroke-linecap="round"/><path d="M10 9h12M10 14h8" stroke="#1d3f8f" stroke-width="2.6" stroke-linecap="round"/></svg>
+  <div><b>Lisanly</b><small>Lisan al-Dawat spell checker</small></div>
+</header>
+<main>
+  <p id="status">Connecting…</p>
+  <div class="row"><label for="en">Check my writing<small>On every website</small></label><input type="checkbox" id="en"></div>
+  <div class="row"><label for="font">Kanz al-Lulu font in text boxes<small>See Lisan letters properly while you type. Only on your screen.</small></label><input type="checkbox" id="font"></div>
+  <div class="row"><label for="panel">Floating preview panel<small>Shows what you type, live, in Kanz al-Lulu. Drag it anywhere.</small></label><input type="checkbox" id="panel"></div>
+  <div class="row"><label for="kanz">Kanz keyboard codes<small>Fixes old Kanz keys as you type or paste: <span class="ex" dir="ltr"><bdi class="code">ثث</bdi> → <bdi class="ar">پ</bdi></span> <span class="ex" dir="ltr"><bdi class="code">حح</bdi> → <bdi class="ar">چ</bdi></span> <span class="ex" dir="ltr"><bdi class="code">سس</bdi> → <bdi class="ar">ے</bdi></span></small></label><input type="checkbox" id="kanz"></div>
+  <div class="row" id="siteRow"><label for="site">Check on <span id="host">this site</span></label><input type="checkbox" id="site"></div>
+  <h2>My words</h2>
+  <div id="mine"></div>
+  <p id="none">Words you add with “Add to my words” show here.</p>
+  <footer>Lisanly checks only text that has Lisan al-Dawat letters in it, and does not store it. <a href="https://lisanly.vercel.app" target="_blank" rel="noopener">Open the website</a></footer>
+</main>
+<script src="popup.js"></script>
+</body>
+</html>

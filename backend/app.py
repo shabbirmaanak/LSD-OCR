@@ -1259,3 +1259,13 @@ async def read_pagination():
     if os.path.exists(pagination_file):
         return FileResponse(pagination_file)
     return {"message": "Pagination page not found."}
+
+
+@app.get("/lisanly")
+async def read_lisanly():
+    # Dev-only route (local uvicorn): in production vercel.json routes this page,
+    # and /api/lisanly/* is served by the Node functions in api/lisanly-*.js, not this app.
+    lisanly_file = os.path.join(frontend_dir, "lisanly.html")
+    if os.path.exists(lisanly_file):
+        return FileResponse(lisanly_file)
+    return {"message": "Lisanly page not found."}

@@ -18,6 +18,18 @@
       "use": "@vercel/node"
     },
     {
+      "src": "api/lisanly-check.cjs",
+      "use": "@vercel/node"
+    },
+    {
+      "src": "api/lisanly-quote.cjs",
+      "use": "@vercel/node"
+    },
+    {
+      "src": "api/lisanly-suggest.cjs",
+      "use": "@vercel/node"
+    },
+    {
       "src": "frontend/**",
       "use": "@vercel/static"
     }
@@ -40,12 +52,28 @@
       "dest": "/api/pagination-blob-auth.js"
     },
     {
+      "src": "/api/lisanly/check",
+      "dest": "/api/lisanly-check.cjs"
+    },
+    {
+      "src": "/api/lisanly/quote",
+      "dest": "/api/lisanly-quote.cjs"
+    },
+    {
+      "src": "/api/lisanly/suggest",
+      "dest": "/api/lisanly-suggest.cjs"
+    },
+    {
       "src": "/api/(.*)",
       "dest": "/backend/app.py"
     },
     {
       "src": "/admin",
       "dest": "/frontend/admin.html"
+    },
+    {
+      "src": "/lisanly",
+      "dest": "/frontend/lisanly.html"
     },
     {
       "src": "/converter",
