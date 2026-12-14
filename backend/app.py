@@ -219,7 +219,7 @@ FEEDBACK_TOOL_LABELS = {
     "pagination": "Insert Page Numbers",
     "doubletap": "Double-Tap Letter Fix",
     "office": "PDF & Office Converter (coming soon)",
-    "phonetic": "Phonetic Typing (coming soon)",
+    "phonetic": "Phonetic Typing",
     "lisanly": "Lisanly (external tool)",
     "general": "General feedback / whole website",
     "new_idea": "A new tool idea",
