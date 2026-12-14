@@ -1,0 +1,191 @@
+"""
+Seeds the Phonetic typing tool's dictionary from Lisanly's own word list: for every
+Lisan al-Dawat word Lisanly already knows, guesses one plausible English spelling
+(backend/lisan_translit.py) and loads it into approved_rules at trust_level=
+'community' - same as a live, unreviewed suggestion someone typed in by hand. It
+shows with the "not yet reviewed, click to correct" marker already built into the
+phonetic tool, never as if it were verified, and the admin review page is how these
+turn into real ('reviewed') entries over time.
+
+This is meant to be re-run as Lisanly's dictionary grows (new words added there show
+up here too), not a one-off: it only ever adds rows for a (source_pattern, preset)
+pair that does not exist yet (ON CONFLICT ... DO NOTHING), so it never overwrites a
+'base' or 'reviewed' row, and never overwrites a 'community' row either - including
+one this same script added on an earlier run, or one a real person submitted by hand.
+A real correction, submitted through the normal "Suggest a fix" flow, always wins; if
+this job runs again, it simply leaves that word alone and only fills in gaps.
+
+Reads words from a temporary, secret-gated endpoint (api/lisanly-words-dump.cjs) -
+not from Lisanly's database directly, so this never needs Lisanly's own DB
+credentials, only LSD-OCR's own (for the final write) and the one-time seed secret
+(for the read).
+
+Usage:
+    TURSO_DATABASE_URL=... TURSO_AUTH_TOKEN=... \\
+    python3 scripts/seed_phonetic_from_lisanly.py \\
+        --base https://tools.iqrapedia.in --secret <LISANLY_SEED_SECRET> \\
+        [--dry-run] [--sample 30] [--limit N]
+
+--dry-run prints stats and a sample of (lisan word, freq, guessed spelling) triples
+without writing anything, so guess quality can be checked before committing to the
+full run. --limit caps how many words are read (for a quick dry run); omit it for a
+real run to go through the whole list.
+"""
+import argparse
+import os
+import sys
+import time
+import urllib.parse
+
+import requests
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
+from lisan_translit import candidate  # noqa: E402
+from phonetic_normalize import normalize_key  # noqa: E402
+
+PAGE_SIZE = 2000
+BATCH_SIZE = 100
+
+
+def fetch_words(base, secret, limit=None):
+    """Yields (word, freq) pairs, highest freq first, as Lisanly's words table has them."""
+    offset, total, seen = 0, None, 0
+    while total is None or offset < total:
+        page = min(PAGE_SIZE, (limit - seen)) if limit else PAGE_SIZE
+        if limit and page <= 0:
+            return
+        resp = requests.get(
+            base.rstrip("/") + "/api/lisanly/words-dump",
+            params={"limit": page, "offset": offset},
+            headers={"x-seed-secret": secret},
+            timeout=30,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        total = data["total"]
+        rows = data["words"]
+        if not rows:
+            return
+        for word, freq in rows:
+            yield word, freq or 0
+            seen += 1
+        offset += len(rows)
+
+
+def build_dictionaries(words):
+    """forward: normalized guessed key -> best (highest-freq) Lisan word.
+    reverse: Lisan word -> its own guessed Roman spelling."""
+    forward = {}  # key -> (lisan, freq)
+    reverse = {}
+    samples = []
+    skipped = 0
+    for lisan, freq in words:
+        guess = candidate(lisan)
+        if not guess:
+            skipped += 1
+            continue
+        key = normalize_key(guess)
+        if not key:
+            skipped += 1
+            continue
+        if key not in forward or freq > forward[key][1]:
+            forward[key] = (lisan, freq)
+        reverse.setdefault(lisan, guess)
+        if len(samples) < 2000:
+            samples.append((lisan, freq, guess, key))
+    return forward, reverse, samples, skipped
+
+
+class _TursoClient:
+    def __init__(self, database_url, auth_token):
+        parsed = urllib.parse.urlparse(database_url)
+        scheme = "https" if parsed.scheme in ("libsql", "wss", "https") else "http"
+        self._url = f"{scheme}://{parsed.netloc}/v1/execute"
+        self._headers = {"Authorization": f"Bearer {auth_token}"} if auth_token else {}
+
+    def execute(self, sql, args, retries=4):
+        wire_args = [{"type": "text", "value": str(a)} for a in args]
+        body = {"stmt": {"sql": sql, "args": wire_args, "named_args": [], "want_rows": False}}
+        last_exc = None
+        for attempt in range(retries):
+            try:
+                resp = requests.post(self._url, json=body, headers=self._headers, timeout=60)
+                if resp.ok:
+                    return resp.json()
+                if resp.status_code in (502, 503, 504) and attempt < retries - 1:
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                raise RuntimeError(f"Turso request failed ({resp.status_code}): {resp.text[:500]}")
+            except requests.exceptions.RequestException as e:
+                last_exc = e
+                if attempt < retries - 1:
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                raise
+        raise last_exc or RuntimeError("Turso request failed after retries")
+
+
+def seed(client, preset, pairs):
+    """pairs: {source_pattern: target_pattern}. Only fills gaps; never overwrites a row
+    that already exists for this (source_pattern, preset), at any trust level."""
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    items = list(pairs.items())
+    total = len(items)
+    added = 0
+    for i in range(0, total, BATCH_SIZE):
+        chunk = items[i:i + BATCH_SIZE]
+        values_sql = ", ".join(["(?, ?, ?, ?, 'community')"] * len(chunk))
+        args = []
+        for src, tgt in chunk:
+            args.extend([src, tgt, preset, now])
+        sql = (
+            "INSERT INTO approved_rules (source_pattern, target_pattern, preset, added_at, trust_level) "
+            f"VALUES {values_sql} "
+            "ON CONFLICT(source_pattern, preset) DO NOTHING"
+        )
+        client.execute(sql, args)
+        added += len(chunk)
+        print(f"  {preset}: {min(i + BATCH_SIZE, total)}/{total}")
+    return added
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--base", required=True, help="site base URL, e.g. https://tools.iqrapedia.in")
+    ap.add_argument("--secret", required=True, help="LISANLY_SEED_SECRET value")
+    ap.add_argument("--limit", type=int, default=None, help="cap how many words to read (omit for all)")
+    ap.add_argument("--dry-run", action="store_true", help="print stats/samples only, write nothing")
+    ap.add_argument("--sample", type=int, default=30, help="how many sample guesses to print")
+    args = ap.parse_args()
+
+    print("Fetching words from Lisanly (via the seed proxy)...")
+    words = list(fetch_words(args.base, args.secret, args.limit))
+    print(f"fetched {len(words)} words")
+
+    forward, reverse, samples, skipped = build_dictionaries(words)
+    print(f"forward (guessed-roman -> lisan) candidate entries: {len(forward)}")
+    print(f"reverse (lisan -> guessed-roman) candidate entries: {len(reverse)}")
+    print(f"skipped (no usable guess): {skipped}")
+
+    if args.dry_run:
+        print(f"\n--- sample of {min(args.sample, len(samples))} guesses (lisan, freq, guess, normalized) ---")
+        step = max(1, len(samples) // max(1, args.sample))
+        for lisan, freq, guess, key in samples[::step][:args.sample]:
+            print(f"  {lisan}  (freq {freq})  ->  {guess}   [key: {key}]")
+        print("\nDry run only - nothing written. Re-run without --dry-run to write to approved_rules.")
+        return
+
+    database_url = os.environ["TURSO_DATABASE_URL"]
+    auth_token = os.environ["TURSO_AUTH_TOKEN"]
+    client = _TursoClient(database_url, auth_token)
+
+    print("\nSeeding forward dictionary (community trust)...")
+    fwd_added = seed(client, "phonetic_forward", {k: v[0] for k, v in forward.items()})
+    print("Seeding reverse dictionary (community trust)...")
+    rev_added = seed(client, "phonetic_reverse", reverse)
+    print(f"\nDone. forward rows attempted: {fwd_added}, reverse rows attempted: {rev_added} "
+          f"(existing rows for any word were left untouched).")
+
+
+if __name__ == "__main__":
+    main()
