@@ -45,6 +45,14 @@ public class LisanlyIME extends InputMethodService implements KeyboardView.Liste
     private List<int[]> previewIssues = Collections.emptyList();
     private String lastMarked = "";
 
+    // Quran ayat / Qasida bayt / other Lisanly quote being typed
+    private List<Suggest.Item> wordItems = Collections.emptyList();
+    private Suggest.QuoteResult quote;
+    private int quoteBase = -1;
+    private boolean quoteShown;
+    private String lastQuoteQuery;
+    private final Runnable quoteLookup = this::quoteLookupNow;
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -211,7 +219,9 @@ public class LisanlyIME extends InputMethodService implements KeyboardView.Liste
     @Override
     public void onSuggestion(int index) {
         InputConnection ic = getCurrentInputConnection();
-        if (ic == null || index >= shown.size()) return;
+        if (ic == null) return;
+        if (quoteShown) { insertQuote(ic, index); return; }
+        if (index >= shown.size()) return;
         String pick = shown.get(index).text;
         if (fixStart >= 0) { // replace a word earlier in the text, then go back to where you were typing
             int a = fixStart, b = fixEnd, back = cursor + pick.length() - (b - a);
@@ -236,6 +246,25 @@ public class LisanlyIME extends InputMethodService implements KeyboardView.Liste
         refresh(150);
     }
 
+    /** Puts in the full ayat/bayt text (with its reference) in place of what was typed of it. */
+    private void insertQuote(InputConnection ic, int index) {
+        if (quote == null || index >= quote.matches.size()) return;
+        int a = quoteBase + quote.start, b = quoteBase + quote.end;
+        CharSequence before = a >= 0 && cursor >= a ? ic.getTextBeforeCursor(cursor - a, 0) : null;
+        if (cursor != b || before == null || !before.toString().equals(quote.typed)) { clearStrip(); refresh(0); return; }
+        Suggest.QuoteMatch m = quote.matches.get(index);
+        String w = m.insert != null && !m.insert.isEmpty() ? m.insert : m.text;
+        ic.beginBatchEdit();
+        ic.setComposingRegion(a, b);
+        ic.setComposingText(w, 1);
+        ic.finishComposingText();
+        int end = a + w.length();
+        ic.setSelection(end, end);
+        ic.endBatchEdit();
+        clearStrip();
+        refresh(150);
+    }
+
     // ---------- suggestions ----------
 
     @Override
@@ -255,9 +284,60 @@ public class LisanlyIME extends InputMethodService implements KeyboardView.Liste
 
     private void clearStrip() {
         fixStart = fixEnd = -1;
-        shown = Collections.emptyList();
+        shown = wordItems = Collections.emptyList();
         target = "";
+        quote = null; quoteBase = -1; quoteShown = false; lastQuoteQuery = null;
+        handler.removeCallbacks(quoteLookup);
         if (view != null) view.setSuggestions(shown);
+    }
+
+    /** Chooses what the strip shows: the best Quran ayat / Qasida bayt match, if one is live, else the word suggestions. */
+    private void updateStripDisplay() {
+        if (quote != null && !quote.matches.isEmpty()) {
+            Suggest.QuoteMatch m = quote.matches.get(0);
+            String preview = m.text == null ? "" : m.text.trim().replace('\n', ' ');
+            if (preview.length() > 44) preview = preview.substring(0, 44).trim() + "…";
+            String ref = m.ref == null ? "" : m.ref;
+            String label = preview.isEmpty() ? ref : ref + "  —  " + preview;
+            shown = Collections.singletonList(new Suggest.Item(label, "quote", null));
+            quoteShown = true;
+        } else {
+            shown = wordItems;
+            quoteShown = false;
+        }
+        if (view != null) view.setSuggestions(shown);
+    }
+
+    /** Asks the server, after a pause, whether the text just before the cursor is a known Quran ayat or Qasida bayt. */
+    private void scheduleQuote(InputConnection ic) {
+        CharSequence cs = ic.getTextBeforeCursor(600, 0);
+        String t = cs == null ? "" : cs.toString();
+        if (t.equals(lastQuoteQuery)) return;
+        lastQuoteQuery = t;
+        handler.removeCallbacks(quoteLookup);
+        if (t.trim().length() < 8) {
+            if (quote != null) { quote = null; quoteBase = -1; updateStripDisplay(); }
+            return;
+        }
+        handler.postDelayed(quoteLookup, 500);
+    }
+
+    private void quoteLookupNow() {
+        if (view == null) return;
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null || !suggestionsOn) return;
+        final String t = lastQuoteQuery;
+        final int end = cursor;
+        suggest.quote(Prefs.api(this), t, r -> {
+            if (t == null || !t.equals(lastQuoteQuery)) return; // a newer snippet is already waiting
+            if (r == null || r.matches.isEmpty()) {
+                if (quote != null) { quote = null; quoteBase = -1; updateStripDisplay(); }
+                return;
+            }
+            quote = r;
+            quoteBase = end - t.length();
+            updateStripDisplay();
+        });
     }
 
     @Override
@@ -371,6 +451,7 @@ public class LisanlyIME extends InputMethodService implements KeyboardView.Liste
         InputConnection ic = getCurrentInputConnection();
         updatePreview(ic);
         if (!suggestionsOn || ic == null) { clearStrip(); return; }
+        scheduleQuote(ic);
         CharSequence sel = ic.getSelectedText(0);
         if (sel != null && sel.length() > 0) { clearStrip(); return; }
         CharSequence cs = ic.getTextBeforeCursor(64, 0);
@@ -387,7 +468,13 @@ public class LisanlyIME extends InputMethodService implements KeyboardView.Liste
                 if (p.find()) { word = p.group(1); previous = true; } // just finished a word: is it right?
             }
         }
-        if (word == null || word.isEmpty() || word.length() > 40) { clearStrip(); return; }
+        if (word == null || word.isEmpty() || word.length() > 40) {
+            target = "";
+            fixStart = fixEnd = -1;
+            wordItems = Collections.emptyList();
+            updateStripDisplay();
+            return;
+        }
         final String w = word;
         final boolean prev = previous;
         suggest.lookup(Prefs.api(this), w, prev, r -> {
@@ -404,8 +491,8 @@ public class LisanlyIME extends InputMethodService implements KeyboardView.Liste
             }
             target = w;
             targetIsPrevious = prev;
-            shown = items;
-            view.setSuggestions(items);
+            wordItems = items;
+            updateStripDisplay();
         });
     }
 }

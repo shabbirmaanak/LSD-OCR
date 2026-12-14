@@ -40,6 +40,23 @@ final class Suggest {
 
     interface Callback { void onResult(Result r); }
 
+    /** A Quran ayat, Qasida bayt or other Lisanly quote matching what was just typed. */
+    static final class QuoteMatch {
+        final String text, ref, insert, src;
+        QuoteMatch(String text, String ref, String insert, String src) {
+            this.text = text; this.ref = ref; this.insert = insert; this.src = src;
+        }
+    }
+
+    static final class QuoteResult {
+        final int start, end; final String typed; final List<QuoteMatch> matches; final int more;
+        QuoteResult(int start, int end, String typed, List<QuoteMatch> matches, int more) {
+            this.start = start; this.end = end; this.typed = typed; this.matches = matches; this.more = more;
+        }
+    }
+
+    interface QuoteCallback { void onQuote(QuoteResult r); }
+
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, Result> cache = new LinkedHashMap<String, Result>(64, 0.75f, true) {
@@ -48,7 +65,39 @@ final class Suggest {
     private volatile int generation = 0;
     private volatile boolean noSuggestEndpoint = false;
 
-    void cancel() { generation++; checkGen++; }
+    private final ExecutorService quotePool = Executors.newSingleThreadExecutor();
+    private volatile int quoteGen = 0;
+
+    void cancel() { generation++; checkGen++; quoteGen++; }
+
+    /** Finds the Quran ayat / Qasida bayt / other Lisanly quote being typed, from the text before the cursor. */
+    void quote(final String base, final String snippet, final QuoteCallback cb) {
+        final int gen = ++quoteGen;
+        if (snippet == null || snippet.trim().length() < 8) { cb.onQuote(null); return; }
+        quotePool.execute(() -> {
+            if (gen != quoteGen) return;
+            try {
+                int[] code = new int[1];
+                String res = post(base + "/api/lisanly/quote", new JSONObject().put("text", snippet).toString(), code);
+                if (code[0] != 200) { main.post(() -> { if (gen == quoteGen) cb.onQuote(null); }); return; }
+                JSONObject j = new JSONObject(res);
+                JSONArray a = j.optJSONArray("matches");
+                final QuoteResult r;
+                if (a == null || a.length() == 0) r = null;
+                else {
+                    List<QuoteMatch> ms = new ArrayList<>();
+                    for (int i = 0; i < a.length(); i++) {
+                        JSONObject o = a.getJSONObject(i);
+                        ms.add(new QuoteMatch(o.optString("text"), o.optString("ref"), o.optString("insert"), o.optString("src")));
+                    }
+                    r = new QuoteResult(j.optInt("start"), j.optInt("end"), j.optString("typed"), ms, j.optInt("more"));
+                }
+                main.post(() -> { if (gen == quoteGen) cb.onQuote(r); });
+            } catch (Exception e) {
+                main.post(() -> { if (gen == quoteGen) cb.onQuote(null); }); // offline: no quote suggestions
+            }
+        });
+    }
 
     /** Problems in a line of text, for the preview underlines: {start, end, kind} with kind 0 = wrong, 1 = English. */
     interface IssuesCallback { void onIssues(String text, List<int[]> issues); }

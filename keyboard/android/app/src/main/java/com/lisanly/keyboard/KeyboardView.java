@@ -364,6 +364,10 @@ final class KeyboardView extends View {
             drawCentered(c, "Lisanly", W / 2, stripH / 2);
             return;
         }
+        if (suggestions.size() == 1 && "quote".equals(suggestions.get(0).kind)) {
+            drawQuoteBanner(c, W, suggestions.get(0));
+            return;
+        }
         for (int s = 0; s < 3; s++) {
             int idx = slotItem[s];
             if (idx >= suggestions.size()) continue;
@@ -373,7 +377,7 @@ final class KeyboardView extends View {
                 fill.setColor(PRESSED);
                 c.drawRoundRect(new RectF(sl.left + 4 * dp, 4 * dp, sl.right - 4 * dp, stripH - 4 * dp), 8 * dp, 8 * dp, fill);
             }
-            int color = "fix".equals(it.kind) ? FIX : "english".equals(it.kind) ? ACCENT : TEXT;
+            int color = "fix".equals(it.kind) ? FIX : "english".equals(it.kind) || "quote".equals(it.kind) ? ACCENT : TEXT;
             text.setColor(color);
             font(it.text, idx == 0 ? 18 : 16);
             float tw = text.measureText(it.text), maxW = sl.width() - 12 * dp;
@@ -387,6 +391,19 @@ final class KeyboardView extends View {
         fill.setColor(0xFFCBD1DB);
         c.drawRect(third, 12 * dp, third + 1 * dp, stripH - 12 * dp, fill);
         c.drawRect(2 * third, 12 * dp, 2 * third + 1 * dp, stripH - 12 * dp, fill);
+    }
+
+    /** A Quran ayat / Qasida bayt match: shown across the full strip, in a bigger size, so it is easy to read. */
+    private void drawQuoteBanner(Canvas c, float W, Suggest.Item it) {
+        if (downSlot >= 0) {
+            fill.setColor(PRESSED);
+            c.drawRoundRect(new RectF(4 * dp, 4 * dp, W - 4 * dp, stripH - 4 * dp), 8 * dp, 8 * dp, fill);
+        }
+        text.setColor(ACCENT);
+        font(it.text, 19);
+        float tw = text.measureText(it.text), maxW = W - 20 * dp;
+        if (tw > maxW) text.setTextSize(text.getTextSize() * maxW / tw);
+        drawCentered(c, it.text, W / 2, stripH / 2);
     }
 
     // ---------- touch ----------
@@ -506,7 +523,10 @@ final class KeyboardView extends View {
                     int s = downSlot;
                     downSlot = -1;
                     invalidate();
-                    if (y < top + stripH + 10 * dp && slotItem[s] < suggestions.size()) listener.onSuggestion(slotItem[s]);
+                    if (y < top + stripH + 10 * dp) {
+                        if (suggestions.size() == 1 && "quote".equals(suggestions.get(0).kind)) listener.onSuggestion(0);
+                        else if (slotItem[s] < suggestions.size()) listener.onSuggestion(slotItem[s]);
+                    }
                     return true;
                 }
                 Layouts.Key k = down;
