@@ -15,10 +15,14 @@ one this same script added on an earlier run, or one a real person submitted by 
 A real correction, submitted through the normal "Suggest a fix" flow, always wins; if
 this job runs again, it simply leaves that word alone and only fills in gaps.
 
-Reads words from a temporary, secret-gated endpoint (api/lisanly-words-dump.cjs) -
-not from Lisanly's database directly, so this never needs Lisanly's own DB
-credentials, only LSD-OCR's own (for the final write) and the one-time seed secret
-(for the read).
+Reads words from a secret-gated endpoint (api/lisanly-words-dump.cjs) - not from
+Lisanly's database directly, so this never needs Lisanly's own DB credentials, only
+LSD-OCR's own (for the final write) and a seed secret (for the read). That endpoint
+and its LISANLY_SEED_SECRET env var are removed between runs (nothing permanent
+should sit on the live site reading another project's database): before the next
+run, re-add api/lisanly-words-dump.cjs and its vercel.json build/route entries (see
+git history for this script's commit for the exact file), set a fresh
+LISANLY_SEED_SECRET on Vercel, deploy, run this script, then remove both again.
 
 Usage:
     TURSO_DATABASE_URL=... TURSO_AUTH_TOKEN=... \\

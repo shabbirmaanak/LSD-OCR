@@ -97,11 +97,12 @@ def candidate(word: str) -> str:
 
         if c == _HEH_ASPIRATE:
             # بھ/پھ/تھ/ٹھ/جھ/چھ/کھ/گھ/ڈھ/ڑھ: an aspirated consonant written as two letters.
-            # The previous letter already added its own sound; just add the "h".
-            if out and prev_c in _FIXED:
-                out.append("h")
-            else:
-                out.append("h")
+            # The previous letter already added its own sound; just add the "h", then the
+            # same default-vowel rule as any other consonant, since this pair behaves as one.
+            out.append("h")
+            if next_c and next_c not in _LONG_VOWELS and next_c not in _HAMZA \
+                    and next_c != _AYN and next_c != _HEH_ASPIRATE and next_c != prev_c:
+                out.append("a")
             continue
 
         if c == _WOW:
