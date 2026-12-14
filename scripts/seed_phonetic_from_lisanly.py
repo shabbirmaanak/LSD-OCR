@@ -129,12 +129,21 @@ class _TursoClient:
         raise last_exc or RuntimeError("Turso request failed after retries")
 
 
-def seed(client, preset, pairs):
-    """pairs: {source_pattern: target_pattern}. Only fills gaps; never overwrites a row
-    that already exists for this (source_pattern, preset), at any trust level."""
+def seed(client, preset, pairs, refresh=False):
+    """pairs: {source_pattern: target_pattern}. Never overwrites a 'base' or 'reviewed' row.
+    refresh=False: only fills gaps (ON CONFLICT DO NOTHING) - the first-run behaviour.
+    refresh=True: also re-guesses rows that are still 'community' trust (an improved guesser
+    replaces its own earlier guesses), using the same non-clobbering WHERE trust_level=
+    'community' pattern db.py's auto_insert_community_rule already uses for a live
+    suggestion - a real admin-reviewed or base row is still never touched either way."""
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     items = list(pairs.items())
     total = len(items)
+    conflict = (
+        "DO UPDATE SET target_pattern = excluded.target_pattern, added_at = excluded.added_at "
+        "WHERE approved_rules.trust_level = 'community'"
+        if refresh else "DO NOTHING"
+    )
     added = 0
     for i in range(0, total, BATCH_SIZE):
         chunk = items[i:i + BATCH_SIZE]
@@ -145,7 +154,7 @@ def seed(client, preset, pairs):
         sql = (
             "INSERT INTO approved_rules (source_pattern, target_pattern, preset, added_at, trust_level) "
             f"VALUES {values_sql} "
-            "ON CONFLICT(source_pattern, preset) DO NOTHING"
+            f"ON CONFLICT(source_pattern, preset) {conflict}"
         )
         client.execute(sql, args)
         added += len(chunk)
@@ -160,6 +169,9 @@ def main():
     ap.add_argument("--limit", type=int, default=None, help="cap how many words to read (omit for all)")
     ap.add_argument("--dry-run", action="store_true", help="print stats/samples only, write nothing")
     ap.add_argument("--sample", type=int, default=30, help="how many sample guesses to print")
+    ap.add_argument("--refresh", action="store_true",
+                     help="also re-guess rows still at 'community' trust (e.g. after improving "
+                          "lisan_translit.py); never touches a 'base' or 'reviewed' row")
     args = ap.parse_args()
 
     print("Fetching words from Lisanly (via the seed proxy)...")
@@ -184,9 +196,9 @@ def main():
     client = _TursoClient(database_url, auth_token)
 
     print("\nSeeding forward dictionary (community trust)...")
-    fwd_added = seed(client, "phonetic_forward", {k: v[0] for k, v in forward.items()})
+    fwd_added = seed(client, "phonetic_forward", {k: v[0] for k, v in forward.items()}, args.refresh)
     print("Seeding reverse dictionary (community trust)...")
-    rev_added = seed(client, "phonetic_reverse", reverse)
+    rev_added = seed(client, "phonetic_reverse", reverse, args.refresh)
     print(f"\nDone. forward rows attempted: {fwd_added}, reverse rows attempted: {rev_added} "
           f"(existing rows for any word were left untouched).")
 

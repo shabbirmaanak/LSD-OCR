@@ -29,10 +29,14 @@ _FIXED = {
 
 # Letters whose sound depends on where they sit in the word.
 _HAMZA = set("ءأإؤئٱ")
+_HAMZA_ON_WOW = "ؤ"  # the hamza's "seat" letter hints at the vowel it is carrying
+_HAMZA_ON_YEH = "ئ"
 _AYN = "ع"
 _ALEF = set("اآ")
 _WOW = "و"
-_YEH = set("يیىے")
+_YEH_SHORT = set("يیى")  # ee/i sound
+_YEH_BARI = "ے"  # Urdu bari ye: a distinct e/ay sound, not ee/i - word-final in most LD text
+_YEH = _YEH_SHORT | {_YEH_BARI}
 _HEH_ASPIRATE = "ھ"  # after a consonant, bh/ph/th/kh-style aspiration; elsewhere, just h
 _TASHKEEL = re.compile(r"[ً-ٰٟۖ-ۭ]")  # harakat/tanween/sukun etc, if present
 _FATHA, _KASRA, _DAMMA, _SUKUN = "َ", "ِ", "ُ", "ْ"
@@ -80,19 +84,24 @@ def candidate(word: str) -> str:
             continue
 
         if c == _AYN:
-            # ain carries a vowel colour in real speech, but with no diacritics to go on,
-            # dropping it (like a glottal stop many people don't type at all) reads better
-            # than always inserting an apostrophe.
+            # in everyday speech ain usually carries a vowel colour rather than reading as a
+            # glottal stop, so even with no diacritic to go on, "a" is the better default.
             if _FATHA in marks: out.append("a")
             elif _KASRA in marks: out.append("i")
             elif _DAMMA in marks: out.append("u")
+            else: out.append("a")
             continue
 
         if c in _HAMZA:
             if _FATHA in marks: out.append("a")
             elif _KASRA in marks: out.append("i")
             elif _DAMMA in marks: out.append("u")
-            # else: silent, same reasoning as ain
+            # no diacritic: the hamza's own "seat" letter hints at which vowel it carries,
+            # unless the next letter is that same long vowel - then it already supplies the
+            # sound and repeating it would double up (e.g. hamza-on-yeh then yeh itself).
+            elif c == _HAMZA_ON_WOW and next_c != _WOW: out.append("u")
+            elif c == _HAMZA_ON_YEH and next_c not in _YEH: out.append("i")
+            elif c not in (_HAMZA_ON_WOW, _HAMZA_ON_YEH): out.append("a")
             continue
 
         if c == _HEH_ASPIRATE:
@@ -123,8 +132,10 @@ def candidate(word: str) -> str:
                 out.append("ai")
             elif _DAMMA in marks:
                 out.append("yu")
+            elif c == _YEH_BARI and not has_vowel_mark:
+                out.append("e")  # bari ye: a distinct e/ay sound, not ee/i - e.g. word-final ے
             else:
-                out.append("i")  # the common case: kasra, or no mark at all (most ي/ی/ے)
+                out.append("i")  # the common case: kasra, or no mark at all (ي/ی/ى)
             continue
 
         roman = _FIXED.get(c)
