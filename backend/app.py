@@ -313,7 +313,7 @@ class PhoneticConvertRequest(BaseModel):
 
 
 @app.post("/api/phonetic/convert")
-async def phonetic_convert(req: PhoneticConvertRequest):
+async def phonetic_convert(req: PhoneticConvertRequest, request: Request):
     """Server-side phonetic transliteration: the dictionary (base + community)
     lives only in Turso, never sent to the browser. The client sends what's being
     typed and gets back only the converted result."""
@@ -323,6 +323,11 @@ async def phonetic_convert(req: PhoneticConvertRequest):
         result = phonetic_engine.convert_text_reverse(req.text)
     else:
         result = phonetic_engine.convert_text(req.text)
+    word_count = len(req.text.split())
+    db.log_usage(
+        "phonetic", bytes_in=len(req.text.encode("utf-8")), units=word_count, unit_label="words",
+        user_hash=_user_hash(request), **_geo_kwargs(request),
+    )
     return JSONResponse(content={"success": True, "html": result["html"], "plainText": result["plainText"]})
 
 
@@ -338,6 +343,7 @@ TOOL_DISPLAY_NAMES = {
     "awraq": "Awraq Booklet Converter",
     "pagination": "Insert Page Numbers",
     "office": "PDF & Office Converter",
+    "phonetic": "Phonetic Typing",
 }
 
 
