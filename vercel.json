@@ -24,6 +24,17 @@
   ],
   "routes": [
     {
+      "src": "/lisanly",
+      "status": 308,
+      "headers": {
+        "Location": "/lisanly/"
+      }
+    },
+    {
+      "src": "/lisanly/(.*)",
+      "dest": "https://lisanly-origin.vercel.app/$1"
+    },
+    {
       "src": "/static/(.*)",
       "dest": "/frontend/$1"
     },

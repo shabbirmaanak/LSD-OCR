@@ -220,7 +220,7 @@ FEEDBACK_TOOL_LABELS = {
     "doubletap": "Double-Tap Letter Fix",
     "office": "PDF & Office Converter (coming soon)",
     "phonetic": "Phonetic Typing (coming soon)",
-    "lisanly": "Lisanly (external tool)",
+    "lisanly": "Lisanly",
     "general": "General feedback / whole website",
     "new_idea": "A new tool idea",
 }
