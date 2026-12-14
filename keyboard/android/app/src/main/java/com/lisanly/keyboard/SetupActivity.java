@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.Editable;
@@ -32,6 +33,9 @@ public class SetupActivity extends Activity {
     private EditText box;
     private Typeface kanz;
     private float dp;
+    private LinearLayout updateBanner;
+    private TextView updateText;
+    private UpdateCheck.Release pendingRelease;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -39,6 +43,10 @@ public class SetupActivity extends Activity {
         dp = getResources().getDisplayMetrics().density;
         kanz = Typeface.createFromAsset(getAssets(), "fonts/kanz-al-lulu.ttf");
         getWindow().setStatusBarColor(ACCENT);
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, 1);
+        }
 
         // test builds only: point the keyboard at a test server (used by the screenshot script)
         if (BuildConfig.DEBUG && getIntent().hasExtra("api")) {
@@ -54,6 +62,24 @@ public class SetupActivity extends Activity {
         title.setTextColor(ACCENT);
         col.addView(title);
         col.addView(text("Type Lisan al-Dawat on your phone with the same keys as your laptop.", 15, false));
+
+        updateBanner = new LinearLayout(this);
+        updateBanner.setOrientation(LinearLayout.VERTICAL);
+        updateBanner.setVisibility(View.GONE);
+        int bp = (int) (14 * dp);
+        updateBanner.setPadding(bp, bp, bp, bp);
+        GradientDrawable bannerBg = new GradientDrawable();
+        bannerBg.setColor(0xFFEEF4FB);
+        bannerBg.setCornerRadius(10 * dp);
+        updateBanner.setBackground(bannerBg);
+        updateText = text("", 14, true);
+        updateText.setTextColor(ACCENT);
+        updateText.setPadding(0, 0, 0, (int) (8 * dp));
+        updateBanner.addView(updateText);
+        updateBanner.addView(button("Download update", v -> { if (pendingRelease != null) UpdateCheck.openDownload(this, pendingRelease); }));
+        LinearLayout.LayoutParams bannerLp = new LinearLayout.LayoutParams(-1, -2);
+        bannerLp.topMargin = (int) (14 * dp);
+        col.addView(updateBanner, bannerLp);
 
         status = text("", 14, true);
         status.setPadding(0, (int) (14 * dp), 0, (int) (6 * dp));
@@ -144,6 +170,12 @@ public class SetupActivity extends Activity {
     protected void onResume() {
         super.onResume();
         updateStatus();
+        UpdateCheck.check(Prefs.api(this), BuildConfig.VERSION_CODE, true, r -> {
+            pendingRelease = r;
+            if (r == null) { updateBanner.setVisibility(View.GONE); return; }
+            updateText.setText("Update available: version " + r.versionName + (r.notes.isEmpty() ? "" : " — " + r.notes));
+            updateBanner.setVisibility(View.VISIBLE);
+        });
     }
 
     @Override

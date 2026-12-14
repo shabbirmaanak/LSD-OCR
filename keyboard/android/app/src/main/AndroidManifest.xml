@@ -4,6 +4,8 @@
     <!-- Only the word being typed is sent to the Lisanly server, for suggestions. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Only to show "a keyboard update is ready" when a new version is released. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".LisanlyApp"

@@ -65,6 +65,8 @@ public class LisanlyIME extends InputMethodService implements KeyboardView.Liste
         lisan = Layouts.lisan();
         english = Layouts.english();
         symbols = Layouts.symbols();
+        if (Prefs.online(this))
+            UpdateCheck.check(Prefs.api(this), BuildConfig.VERSION_CODE, false, r -> { if (r != null) UpdateCheck.notifyIfNew(this, r); });
     }
 
     @Override

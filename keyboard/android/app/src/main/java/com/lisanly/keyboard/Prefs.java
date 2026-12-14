@@ -18,5 +18,9 @@ final class Prefs {
     static String api(Context c) { return get(c).getString("api", DEFAULT_API); }
     static boolean english(Context c) { return get(c).getBoolean("english", false); }
 
+    // the newest versionCode we have already told the user about, so the update notification fires once per release
+    static int notifiedVersion(Context c) { return get(c).getInt("notified_version", 0); }
+    static void setNotifiedVersion(Context c, int v) { get(c).edit().putInt("notified_version", v).apply(); }
+
     private Prefs() {}
 }
