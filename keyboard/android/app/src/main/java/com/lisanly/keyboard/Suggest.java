@@ -21,8 +21,8 @@ import java.util.concurrent.Executors;
 
 /**
  * Asks the Lisanly server about the one word being typed. The word list stays on the server.
- * Uses /api/suggest (completions, fixes, English to Lisan) and falls back to /api/check
- * (fixes only) if the server does not have /api/suggest yet.
+ * Uses /api/lisanly/suggest (completions, fixes, English to Lisan) and falls back to
+ * /api/lisanly/check (fixes only) if the server does not have /api/lisanly/suggest yet.
  */
 final class Suggest {
 
@@ -69,7 +69,7 @@ final class Suggest {
             if (gen != checkGen) return;
             try {
                 int[] code = new int[1];
-                String res = post(base + "/api/check", new JSONObject().put("text", text).toString(), code);
+                String res = post(base + "/api/lisanly/check", new JSONObject().put("text", text).toString(), code);
                 if (code[0] != 200) return;
                 JSONArray a = new JSONObject(res).optJSONArray("issues");
                 List<int[]> out = new ArrayList<>();
@@ -106,7 +106,7 @@ final class Suggest {
             if (!noSuggestEndpoint) {
                 JSONObject body = new JSONObject().put("word", word).put("done", done);
                 int[] code = new int[1];
-                String res = post(base + "/api/suggest", body.toString(), code);
+                String res = post(base + "/api/lisanly/suggest", body.toString(), code);
                 if (code[0] == 404) noSuggestEndpoint = true;
                 else if (code[0] == 200) {
                     JSONObject j = new JSONObject(res);
@@ -119,9 +119,9 @@ final class Suggest {
                     return new Result(word, done, j.optString("status", "ok"), items);
                 } else return null;
             }
-            // older server: /api/check tells us if the word is wrong and how to fix it
+            // older server: /api/lisanly/check tells us if the word is wrong and how to fix it
             int[] code = new int[1];
-            String res = post(base + "/api/check", new JSONObject().put("text", word).toString(), code);
+            String res = post(base + "/api/lisanly/check", new JSONObject().put("text", word).toString(), code);
             if (code[0] != 200) return null;
             JSONObject j = new JSONObject(res);
             JSONArray issues = j.optJSONArray("issues");

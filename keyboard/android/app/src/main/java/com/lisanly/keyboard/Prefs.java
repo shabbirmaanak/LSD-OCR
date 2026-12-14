@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 
 /** Keyboard settings, changed from the Lisanly Keyboard app. */
 final class Prefs {
-    static final String DEFAULT_API = "https://lisanly.vercel.app";
+    static final String DEFAULT_API = "https://tools.iqrapedia.in";
 
     static SharedPreferences get(Context c) { return c.getSharedPreferences("lisanly", Context.MODE_PRIVATE); }
 

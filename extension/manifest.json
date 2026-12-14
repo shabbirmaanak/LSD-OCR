@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Lisanly: Lisan al-Dawat spell checker",
   "short_name": "Lisanly",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Underlines Lisan al-Dawat spelling mistakes as you type, on any website, with one-click fixes. Free.",
   "icons": {
     "16": "icons/16.png",
@@ -42,7 +42,7 @@
     "activeTab"
   ],
   "host_permissions": [
-    "https://lisanly.vercel.app/*"
+    "https://tools.iqrapedia.in/*"
   ],
   "browser_specific_settings": {
     "gecko": {

@@ -7,7 +7,7 @@ mkdir -p "$OUT"
 PKG=com.lisanly.keyboard
 IME=$PKG/.LisanlyIME
 
-node keyboard/ci/mock-api.js 8787 > "$OUT/mock-api.log" 2>&1 &
+node keyboard/ci/mock-api.cjs 8787 > "$OUT/mock-api.log" 2>&1 &
 sleep 1
 
 for i in 1 2 3; do adb install -r keyboard/android/app/build/outputs/apk/debug/app-debug.apk && break; sleep 10; done

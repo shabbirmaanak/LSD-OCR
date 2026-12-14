@@ -8,7 +8,7 @@ Works in Chrome and Microsoft Edge. Firefox should also work (version 121 or new
 
 - It only checks text that has Lisan al-Dawat (Arabic-script) letters in it. Plain English emails are never sent anywhere.
 - It only checks the box you are typing in, after you pause for about half a second.
-- The text goes to the Lisanly checker (`https://lisanly.vercel.app/api/check`) and the mistakes come back. The text is not stored. The word list stays on the server and is not inside the extension.
+- The text goes to the Lisanly checker (`https://tools.iqrapedia.in/api/lisanly/check`) and the mistakes come back. The text is not stored. The word list stays on the server and is not inside the extension.
 - Red underline: spelling. Teal underline: house style, letter form, or an English word that should be written in Lisan letters.
 - The round badge in the corner of the box shows how many words to review. Click it to jump to the first one.
 - "Add to my words" is saved in your browser profile and synced between your computers if Chrome sync is on.
@@ -28,7 +28,7 @@ Works in Chrome and Microsoft Edge. Firefox should also work (version 121 or new
 5. Click the puzzle icon in the toolbar and pin **Lisanly**.
 6. Open Gmail or WhatsApp Web, type some Lisan al-Dawat, and wait a second.
 
-The website must be open to the public for the extension to work. While lisanly.vercel.app is behind the Vercel login, the badge shows "!" and the toolbar popup says it can't reach Lisanly.
+The website must be open to the public for the extension to work. If tools.iqrapedia.in is ever down or behind a login, the badge shows "!" and the toolbar popup says it can't reach Lisanly.
 
 ## Publishing later
 

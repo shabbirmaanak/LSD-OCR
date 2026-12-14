@@ -18,14 +18,15 @@ A phone keyboard for Lisan al-Dawat that works like the laptop keyboard people a
 ## Suggestions
 
 The bar above the keys shows word completions while you type, and a red fix after a wrong word.
-Only the one word being typed is sent to `https://lisanly.vercel.app/api/suggest`; the word list
-stays on the server. Passwords, number fields and incognito typing are never sent.
-If the server does not have `/api/suggest` yet, the keyboard uses `/api/check` (fixes only).
+Only the one word being typed is sent to `https://tools.iqrapedia.in/api/lisanly/suggest`; the
+word list stays on the server. Passwords, number fields and incognito typing are never sent.
+If the server does not have `/api/lisanly/suggest` yet, the keyboard uses `/api/lisanly/check`
+(fixes only).
 
 ## Build
 
 GitHub Actions (`.github/workflows/android-keyboard.yml`) builds the APK, takes screenshots on an
-emulator against a small test server (`keyboard/ci/mock-api.js`, sample words only), and puts both
+emulator against a small test server (`keyboard/ci/mock-api.cjs`, sample words only), and puts both
 on the `keyboard-preview` pre-release.
 
 Locally: open `keyboard/android` in Android Studio, or run `./gradlew assembleRelease`.

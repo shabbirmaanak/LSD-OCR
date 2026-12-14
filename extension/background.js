@@ -3,7 +3,7 @@
    The word list stays on the server; this extension never holds it. */
 "use strict";
 const B = typeof browser !== "undefined" ? browser : chrome;
-const DEFAULT_API = "https://lisanly.vercel.app";
+const DEFAULT_API = "https://tools.iqrapedia.in";
 
 async function apiBase() {
   const s = await B.storage.local.get("api");
@@ -12,7 +12,7 @@ async function apiBase() {
 
 async function check(text, ignored) {
   const { known = [] } = await B.storage.sync.get("known");
-  const r = await fetch((await apiBase()) + "/api/check", {
+  const r = await fetch((await apiBase()) + "/api/lisanly/check", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text, known, ignored: ignored || [] })
@@ -24,7 +24,7 @@ async function check(text, ignored) {
 }
 
 async function status() {
-  const r = await fetch((await apiBase()) + "/api/check");
+  const r = await fetch((await apiBase()) + "/api/lisanly/check");
   let j = null;
   try { j = await r.json(); } catch (e) {}
   if (!r.ok || !j || !j.size) throw new Error(r.status === 401 || r.status === 403 ? "The Lisanly website is still private" : "Lisanly is not responding");
