@@ -106,7 +106,7 @@ async function handler(req, res) {
   try {
     const c = await getChecker();
     const out = c.check(text, { known: list(body.known), ignored: list(body.ignored) });
-    await logUsage(req, out.words.length);
+    await logUsage(req, out.words);
     return res.status(200).json({ words: out.words, issues: out.issues, size: c.size() });
   } catch (e) {
     console.error(e);
