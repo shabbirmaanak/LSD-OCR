@@ -12,14 +12,34 @@ answer, while the original word makes it obvious nothing matched and invites a
 correction.
 """
 import html
+import json
 import re
-from typing import Dict, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from backend import db
 from backend.phonetic_normalize import normalize_key
 
 FORWARD_PRESET = "phonetic_forward"
 REVERSE_PRESET = "phonetic_reverse"
+
+_TRUSTED = ("base", "reviewed")
+
+
+def _resolve(entries: List[Tuple[str, str]]) -> Tuple[str, str, Optional[List[str]]]:
+    """From every (target, trust_level) row a key has, picks the top trust tier
+    present (base/reviewed outranks community) and returns (primary_target, trust,
+    candidates). candidates is None when that tier has exactly one distinct target
+    (the normal case - nothing ambiguous about it); otherwise it's every distinct
+    target at that tier, sorted, for the caller to show as a pick-list, with
+    primary_target the first of them (used for plain-text output when nobody has
+    picked yet)."""
+    trusted = sorted({t for t, lvl in entries if lvl in _TRUSTED})
+    if trusted:
+        return (trusted[0], "dictionary", trusted if len(trusted) > 1 else None)
+    community = sorted({t for t, lvl in entries if lvl == "community"})
+    if community:
+        return (community[0], "community", community if len(community) > 1 else None)
+    return ("", "none", None)
 
 
 def preload() -> None:
@@ -33,33 +53,36 @@ def invalidate_cache() -> None:
     db._invalidate_phonetic_cache()
 
 
-def transliterate_word(word: str) -> Tuple[str, str]:
-    """Forward direction: English phonetic -> LSD script. Returns (text, trust)
-    where trust is 'dictionary' (base dictionary or admin-reviewed - fully
-    trusted), 'community' (added by someone, live immediately, not yet admin-
-    reviewed) or 'none' (not found - returned unchanged)."""
+def transliterate_word(word: str) -> Tuple[str, str, Optional[List[str]]]:
+    """Forward direction: English phonetic -> LSD script. Returns (text, trust,
+    candidates) where trust is 'dictionary' (base dictionary or admin-reviewed -
+    fully trusted), 'community' (added by someone, live immediately, not yet
+    admin-reviewed), 'ambiguous' (more than one distinct Lisan word genuinely
+    shares this spelling - text is just the first option, candidates holds all
+    of them) or 'none' (not found - returned unchanged). candidates is None
+    except for 'ambiguous'."""
     key = normalize_key(word)
     if not key:
-        return word, "none"
+        return word, "none", None
     forward = db.get_phonetic_dictionary_bulk(FORWARD_PRESET)
-    entry = forward.get(key)
-    if entry is None:
-        return word, "none"
-    target, trust_level = entry
-    trust = "community" if trust_level == "community" else "dictionary"
-    return target, trust
+    entries = forward.get(key)
+    if not entries:
+        return word, "none", None
+    target, trust_level, candidates = _resolve(entries)
+    trust = "ambiguous" if candidates else trust_level
+    return target, trust, candidates
 
 
-def transliterate_word_reverse(word: str) -> Tuple[str, str]:
+def transliterate_word_reverse(word: str) -> Tuple[str, str, Optional[List[str]]]:
     """Reverse direction: LSD script -> English phonetic spelling. Same trust
     values as transliterate_word."""
     reverse = db.get_phonetic_dictionary_bulk(REVERSE_PRESET)
-    entry = reverse.get(word)
-    if entry is None:
-        return word, "none"
-    target, trust_level = entry
-    trust = "community" if trust_level == "community" else "dictionary"
-    return target, trust
+    entries = reverse.get(word)
+    if not entries:
+        return word, "none", None
+    target, trust_level, candidates = _resolve(entries)
+    trust = "ambiguous" if candidates else trust_level
+    return target, trust, candidates
 
 
 def _escape(s: str) -> str:
@@ -104,11 +127,21 @@ def convert_text(text: str) -> Dict[str, str]:
             out_plain.append(tok)
             continue
 
-        converted, trust = transliterate_word(core)
+        converted, trust, candidates = transliterate_word(core)
         out_plain.append(lead + converted + trail)
 
         if trust == "dictionary":
             out_html.append(_escape(lead) + _escape(converted) + _escape(trail))
+        elif trust == "ambiguous":
+            options_json = _escape(json.dumps(candidates, ensure_ascii=False))
+            out_html.append(
+                _escape(lead)
+                + f'<span class="phonetic-ambiguous" data-word="{_escape(core)}" '
+                  f'data-options="{options_json}" '
+                  f'title="\'{_escape(core)}\' matches more than one word - click to choose which one">'
+                  f'{_escape(converted)}</span>'
+                + _escape(trail)
+            )
         elif trust == "community":
             out_html.append(
                 _escape(lead)
@@ -151,11 +184,21 @@ def convert_text_reverse(text: str) -> Dict[str, str]:
             out_plain.append(tok)
             continue
 
-        converted, trust = transliterate_word_reverse(core)
+        converted, trust, candidates = transliterate_word_reverse(core)
         out_plain.append(lead + converted + trail)
 
         if trust == "dictionary":
             out_html.append(_escape(lead) + _escape(converted) + _escape(trail))
+        elif trust == "ambiguous":
+            options_json = _escape(json.dumps(candidates, ensure_ascii=False))
+            out_html.append(
+                _escape(lead)
+                + f'<span class="phonetic-ambiguous" data-word="{_escape(converted)}" data-lsd-word="{_escape(core)}" '
+                  f'data-options="{options_json}" '
+                  f'title="More than one accepted spelling - click to choose which one">'
+                  f'{_escape(converted)}</span>'
+                + _escape(trail)
+            )
         elif trust == "community":
             out_html.append(
                 _escape(lead)

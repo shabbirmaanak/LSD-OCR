@@ -129,7 +129,7 @@ def init_schema() -> bool:
             added_at TEXT NOT NULL,
             source_suggestion_id INTEGER,
             trust_level TEXT NOT NULL DEFAULT 'reviewed',
-            UNIQUE(source_pattern, preset)
+            UNIQUE(source_pattern, target_pattern, preset)
         )
     """)
     try:
@@ -238,10 +238,19 @@ def auto_insert_community_rule(source_pattern: str, target_pattern: str, preset:
     if client is None:
         return False
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    # A real person's submission for this exact typed spelling is a direct correction,
+    # not just another option to pick from - it replaces any earlier machine-guessed
+    # community row under the same key with a different answer. Never touches a
+    # 'base' or 'reviewed' row (that's a different, genuinely-ambiguous case the
+    # lookup itself handles by showing both).
+    client.execute(
+        "DELETE FROM approved_rules WHERE source_pattern = ? AND preset = ? AND trust_level = 'community' AND target_pattern != ?",
+        [source_pattern, preset, target_pattern],
+    )
     client.execute(
         "INSERT INTO approved_rules (source_pattern, target_pattern, preset, added_at, source_suggestion_id, trust_level) "
         "VALUES (?, ?, ?, ?, ?, 'community') "
-        "ON CONFLICT(source_pattern, preset) DO UPDATE SET target_pattern = excluded.target_pattern, added_at = excluded.added_at, "
+        "ON CONFLICT(source_pattern, target_pattern, preset) DO UPDATE SET added_at = excluded.added_at, "
         "source_suggestion_id = excluded.source_suggestion_id "
         "WHERE approved_rules.trust_level = 'community'",
         [source_pattern, target_pattern, preset, now, source_suggestion_id],
@@ -283,10 +292,19 @@ def review_suggestion(suggestion_id: int, approve: bool, reviewer_note: str = ""
         key = _normalize_phonetic_key(english)
         if approve:
             for src, tgt, p in ((key, lsd, "phonetic_forward"), (lsd, english, "phonetic_reverse")):
+                # A reviewed answer for this exact source is authoritative: clear out
+                # any other still-unreviewed community guess under the same key so it
+                # stops showing as a second "pick" option now that there's a confirmed
+                # one. A different BASE/REVIEWED row (a genuine two-answer homophone)
+                # is left alone - the lookup shows both of those as real options.
+                client.execute(
+                    "DELETE FROM approved_rules WHERE source_pattern = ? AND preset = ? AND trust_level = 'community' AND target_pattern != ?",
+                    [src, p, tgt],
+                )
                 client.execute(
                     "INSERT INTO approved_rules (source_pattern, target_pattern, preset, added_at, source_suggestion_id, trust_level) "
                     "VALUES (?, ?, ?, ?, ?, 'reviewed') "
-                    "ON CONFLICT(source_pattern, preset) DO UPDATE SET target_pattern = excluded.target_pattern, added_at = excluded.added_at, trust_level = 'reviewed', source_suggestion_id = excluded.source_suggestion_id",
+                    "ON CONFLICT(source_pattern, target_pattern, preset) DO UPDATE SET added_at = excluded.added_at, trust_level = 'reviewed', source_suggestion_id = excluded.source_suggestion_id",
                     [src, tgt, p, now, suggestion_id],
                 )
         else:
@@ -299,10 +317,16 @@ def review_suggestion(suggestion_id: int, approve: bool, reviewer_note: str = ""
         return True
 
     if approve:
+        # These (non-phonetic) rules are always a plain one-pattern-to-one-fix
+        # mapping - replace outright rather than allowing a second row, matching
+        # this preset family's existing unambiguous-by-design behaviour.
+        client.execute(
+            "DELETE FROM approved_rules WHERE source_pattern = ? AND preset = ?",
+            [suggestion["original_snippet"], preset],
+        )
         client.execute(
             "INSERT INTO approved_rules (source_pattern, target_pattern, preset, added_at, source_suggestion_id, trust_level) "
-            "VALUES (?, ?, ?, ?, ?, 'reviewed') "
-            "ON CONFLICT(source_pattern, preset) DO UPDATE SET target_pattern = excluded.target_pattern, added_at = excluded.added_at, trust_level = 'reviewed'",
+            "VALUES (?, ?, ?, ?, ?, 'reviewed')",
             [suggestion["original_snippet"], suggestion["corrected_snippet"], preset, now, suggestion_id],
         )
         _invalidate_rules_cache()
@@ -373,15 +397,18 @@ def _invalidate_phonetic_cache() -> None:
     _phonetic_cache["fetched_at"] = {}
 
 
-def get_phonetic_dictionary_bulk(preset: str) -> Dict[str, Tuple[str, str]]:
-    """Returns {source_pattern: (target_pattern, trust_level)} for the full phonetic
-    dictionary under a preset ('phonetic_forward' or 'phonetic_reverse') - the base
-    16,758-word dictionary plus any community/reviewed additions, all in one place
-    (nothing is shipped to the browser as a static file; the server holds the only
-    copy and looks words up itself). Cached in-process since this can be tens of
-    thousands of rows: invalidated immediately on any submission/review so this
-    instance sees its own change right away, and expires on its own for other warm
-    instances within PHONETIC_CACHE_TTL_SECONDS."""
+def get_phonetic_dictionary_bulk(preset: str) -> Dict[str, List[Tuple[str, str]]]:
+    """Returns {source_pattern: [(target_pattern, trust_level), ...]} for the full
+    phonetic dictionary under a preset ('phonetic_forward' or 'phonetic_reverse') -
+    the base 16,758-word dictionary plus any community/reviewed additions, all in
+    one place (nothing is shipped to the browser as a static file; the server holds
+    the only copy and looks words up itself). Almost every key has exactly one
+    entry; a key can have more than one when different Lisan words genuinely share
+    a Roman spelling (phonetic_engine.py decides, from the trust levels present,
+    whether that's one clear answer or something to show as a pick-list). Cached
+    in-process since this can be tens of thousands of rows: invalidated immediately
+    on any submission/review so this instance sees its own change right away, and
+    expires on its own for other warm instances within PHONETIC_CACHE_TTL_SECONDS."""
     now = time.time()
     fetched_at = _phonetic_cache["fetched_at"].get(preset, 0.0)
     if now - fetched_at < _PHONETIC_CACHE_TTL_SECONDS and preset in _phonetic_cache["data"]:
@@ -396,7 +423,9 @@ def get_phonetic_dictionary_bulk(preset: str) -> Dict[str, Tuple[str, str]]:
             "SELECT source_pattern, target_pattern, trust_level FROM approved_rules WHERE preset = ?",
             [preset],
         )
-        mapping = {row[0]: (row[1], row[2]) for row in rs.rows}
+        mapping: Dict[str, List[Tuple[str, str]]] = {}
+        for row in rs.rows:
+            mapping.setdefault(row[0], []).append((row[1], row[2]))
     except Exception as e:
         print(f"Error loading phonetic dictionary ({preset}): {e}")
         mapping = {}

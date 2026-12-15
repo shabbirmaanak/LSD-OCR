@@ -8,12 +8,16 @@ phonetic tool, never as if it were verified, and the admin review page is how th
 turn into real ('reviewed') entries over time.
 
 This is meant to be re-run as Lisanly's dictionary grows (new words added there show
-up here too), not a one-off: it only ever adds rows for a (source_pattern, preset)
-pair that does not exist yet (ON CONFLICT ... DO NOTHING), so it never overwrites a
-'base' or 'reviewed' row, and never overwrites a 'community' row either - including
-one this same script added on an earlier run, or one a real person submitted by hand.
-A real correction, submitted through the normal "Suggest a fix" flow, always wins; if
-this job runs again, it simply leaves that word alone and only fills in gaps.
+up here too), not a one-off: it only ever adds rows for a (source_pattern,
+target_pattern, preset) triple that does not exist yet (ON CONFLICT ... DO NOTHING),
+so it never overwrites a 'base' or 'reviewed' row, and never overwrites a 'community'
+row either - including one this same script added on an earlier run, or one a real
+person submitted by hand. A real correction, submitted through the normal "Suggest a
+fix" flow, always wins; if this job runs again, it simply leaves that word alone and
+only fills in gaps. When the guesser genuinely produces more than one Lisan word for
+the same English spelling, both now get inserted as separate rows - the Phonetic
+tool shows that as a small pick-list instead of silently keeping only the most
+frequent word and losing the rest.
 
 Reads words from a secret-gated endpoint (api/lisanly-words-dump.cjs) - not from
 Lisanly's database directly, so this never needs Lisanly's own DB credentials, only
@@ -40,6 +44,7 @@ import os
 import sys
 import time
 import urllib.parse
+from typing import Dict
 
 import requests
 
@@ -77,9 +82,14 @@ def fetch_words(base, secret, limit=None):
 
 
 def build_dictionaries(words):
-    """forward: normalized guessed key -> best (highest-freq) Lisan word.
+    """forward: normalized guessed key -> every distinct Lisan word whose guess
+    collapses to that key (almost always exactly one; more than one when the
+    guesser honestly can't tell two real words apart from their English spelling
+    alone - approved_rules can now hold all of them, and the lookup shows those
+    as a pick-list instead of silently keeping only the most frequent and losing
+    the rest).
     reverse: Lisan word -> its own guessed Roman spelling."""
-    forward = {}  # key -> (lisan, freq)
+    forward = {}  # key -> [(lisan, freq), ...]
     reverse = {}
     samples = []
     skipped = 0
@@ -92,8 +102,7 @@ def build_dictionaries(words):
         if not key:
             skipped += 1
             continue
-        if key not in forward or freq > forward[key][1]:
-            forward[key] = (lisan, freq)
+        forward.setdefault(key, []).append((lisan, freq))
         reverse.setdefault(lisan, guess)
         if len(samples) < 2000:
             samples.append((lisan, freq, guess, key))
@@ -130,23 +139,45 @@ class _TursoClient:
 
 
 def seed(client, preset, pairs, refresh=False):
-    """pairs: {source_pattern: target_pattern}. Never overwrites a 'base' or 'reviewed' row.
+    """pairs: [(source_pattern, target_pattern), ...] - a source_pattern may repeat
+    with different targets when the guesser honestly produces more than one Lisan
+    word for the same key (that's now allowed to coexist; approved_rules' unique
+    key is (source_pattern, target_pattern, preset), not just (source_pattern,
+    preset)). Never overwrites a 'base' or 'reviewed' row.
     refresh=False: only fills gaps (ON CONFLICT DO NOTHING) - the first-run behaviour.
-    refresh=True: also re-guesses rows that are still 'community' trust (an improved guesser
-    replaces its own earlier guesses), using the same non-clobbering WHERE trust_level=
-    'community' pattern db.py's auto_insert_community_rule already uses for a live
-    suggestion - a real admin-reviewed or base row is still never touched either way."""
+    refresh=True: also re-guesses rows that are still 'community' trust (an improved
+    guesser replaces its own earlier guesses). Since the target is now part of the
+    unique key, an improved guess that changes the target doesn't just overwrite the
+    old row in place - first it deletes any 'community' row at a touched source whose
+    target isn't one this run actually produced for that source, so a stale guess is
+    replaced rather than left dangling as an extra, wrong pick-list option. A real
+    admin-reviewed or base row is still never touched either way."""
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    items = list(pairs.items())
-    total = len(items)
+    total = len(pairs)
+
+    if refresh:
+        by_source: Dict[str, set] = {}
+        for src, tgt in pairs:
+            by_source.setdefault(src, set()).add(tgt)
+        sources = list(by_source.keys())
+        for i, src in enumerate(sources):
+            keep = by_source[src]
+            placeholders = ", ".join(["?"] * len(keep))
+            client.execute(
+                f"DELETE FROM approved_rules WHERE source_pattern = ? AND preset = ? "
+                f"AND trust_level = 'community' AND target_pattern NOT IN ({placeholders})",
+                [src, preset, *keep],
+            )
+            if (i + 1) % 1000 == 0 or i + 1 == len(sources):
+                print(f"  {preset}: cleaning stale guesses {i + 1}/{len(sources)}")
+
     conflict = (
-        "DO UPDATE SET target_pattern = excluded.target_pattern, added_at = excluded.added_at "
-        "WHERE approved_rules.trust_level = 'community'"
+        "DO UPDATE SET added_at = excluded.added_at WHERE approved_rules.trust_level = 'community'"
         if refresh else "DO NOTHING"
     )
     added = 0
     for i in range(0, total, BATCH_SIZE):
-        chunk = items[i:i + BATCH_SIZE]
+        chunk = pairs[i:i + BATCH_SIZE]
         values_sql = ", ".join(["(?, ?, ?, ?, 'community')"] * len(chunk))
         args = []
         for src, tgt in chunk:
@@ -154,7 +185,7 @@ def seed(client, preset, pairs, refresh=False):
         sql = (
             "INSERT INTO approved_rules (source_pattern, target_pattern, preset, added_at, trust_level) "
             f"VALUES {values_sql} "
-            f"ON CONFLICT(source_pattern, preset) {conflict}"
+            f"ON CONFLICT(source_pattern, target_pattern, preset) {conflict}"
         )
         client.execute(sql, args)
         added += len(chunk)
@@ -179,7 +210,9 @@ def main():
     print(f"fetched {len(words)} words")
 
     forward, reverse, samples, skipped = build_dictionaries(words)
-    print(f"forward (guessed-roman -> lisan) candidate entries: {len(forward)}")
+    collisions = sum(1 for entries in forward.values() if len({l for l, _ in entries}) > 1)
+    print(f"forward distinct keys: {len(forward)} ({collisions} of them map to more than one "
+          f"Lisan word - these now all get inserted as pick-list options instead of one winning)")
     print(f"reverse (lisan -> guessed-roman) candidate entries: {len(reverse)}")
     print(f"skipped (no usable guess): {skipped}")
 
@@ -195,10 +228,17 @@ def main():
     auth_token = os.environ["TURSO_AUTH_TOKEN"]
     client = _TursoClient(database_url, auth_token)
 
+    forward_pairs = [
+        (key, lisan)
+        for key, entries in forward.items()
+        for lisan in {l for l, _ in entries}  # dedupe in case a word appeared twice
+    ]
+    reverse_pairs = list(reverse.items())
+
     print("\nSeeding forward dictionary (community trust)...")
-    fwd_added = seed(client, "phonetic_forward", {k: v[0] for k, v in forward.items()}, args.refresh)
+    fwd_added = seed(client, "phonetic_forward", forward_pairs, args.refresh)
     print("Seeding reverse dictionary (community trust)...")
-    rev_added = seed(client, "phonetic_reverse", reverse, args.refresh)
+    rev_added = seed(client, "phonetic_reverse", reverse_pairs, args.refresh)
     print(f"\nDone. forward rows attempted: {fwd_added}, reverse rows attempted: {rev_added} "
           f"(existing rows for any word were left untouched).")
 

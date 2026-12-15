@@ -138,6 +138,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // Click an unverified or community-added (unreviewed) word to open the Add/Correct modal prefilled
     if (phoneticOutput) {
         phoneticOutput.addEventListener('click', (e) => {
+            const ambiguous = e.target.closest('.phonetic-ambiguous');
+            if (ambiguous) {
+                openAmbiguousPicker(ambiguous);
+                return;
+            }
             const span = e.target.closest('.phonetic-unverified, .phonetic-community');
             if (!span) return;
             if (direction === 'en-to-lsd') {
@@ -148,6 +153,110 @@ document.addEventListener('DOMContentLoaded', () => {
                 openPhoneticModal(span.textContent || '', span.getAttribute('data-lsd-word') || '');
             }
         });
+    }
+
+    // A word that genuinely matches more than one real entry (e.g. two Lisan
+    // words that happen to sound the same when typed phonetically): a small
+    // picker instead of the full modal, since the person usually just needs to
+    // pick which one they meant, not write a correction from scratch.
+    let activePicker = null;
+
+    function closeAmbiguousPicker() {
+        if (activePicker) {
+            activePicker.remove();
+            activePicker = null;
+        }
+        document.removeEventListener('click', onOutsideClick, true);
+    }
+
+    function onOutsideClick(e) {
+        if (activePicker && !activePicker.contains(e.target)) closeAmbiguousPicker();
+    }
+
+    function openAmbiguousPicker(span) {
+        closeAmbiguousPicker();
+        let options;
+        try {
+            options = JSON.parse(span.getAttribute('data-options') || '[]');
+        } catch (e) {
+            options = [];
+        }
+        if (!options.length) return;
+
+        const isForward = direction === 'en-to-lsd';
+        // forward: data-word is the typed English core; options are candidate LSD spellings.
+        // reverse: data-lsd-word is the typed LSD core; options are candidate English spellings.
+        const core = isForward ? (span.getAttribute('data-word') || '') : (span.getAttribute('data-lsd-word') || '');
+
+        const picker = document.createElement('div');
+        picker.className = 'phonetic-picker';
+        picker.innerHTML = `<div class="phonetic-picker-hint">More than one word matches - which did you mean?</div>`;
+
+        options.forEach(opt => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'phonetic-picker-option';
+            if (isForward) {
+                btn.setAttribute('dir', 'rtl');
+                btn.classList.add('font-al-fatemi');
+            }
+            btn.textContent = opt;
+            btn.addEventListener('click', () => pickAmbiguousOption(span, core, opt, isForward));
+            picker.appendChild(btn);
+        });
+
+        const otherBtn = document.createElement('button');
+        otherBtn.type = 'button';
+        otherBtn.className = 'phonetic-picker-other';
+        otherBtn.textContent = "None of these — suggest a spelling";
+        otherBtn.addEventListener('click', () => {
+            closeAmbiguousPicker();
+            if (isForward) {
+                openPhoneticModal(core, span.textContent || '');
+            } else {
+                openPhoneticModal(span.textContent || '', core);
+            }
+        });
+        picker.appendChild(otherBtn);
+
+        document.body.appendChild(picker);
+        const rect = span.getBoundingClientRect();
+        const pickerRect = picker.getBoundingClientRect();
+        let top = rect.bottom + 6;
+        let left = rect.left;
+        if (left + pickerRect.width > window.innerWidth - 8) left = window.innerWidth - pickerRect.width - 8;
+        if (top + pickerRect.height > window.innerHeight - 8) top = rect.top - pickerRect.height - 6;
+        picker.style.top = `${Math.max(8, top)}px`;
+        picker.style.left = `${Math.max(8, left)}px`;
+
+        activePicker = picker;
+        setTimeout(() => document.addEventListener('click', onOutsideClick, true), 0);
+    }
+
+    async function pickAmbiguousOption(span, core, chosen, isForward) {
+        closeAmbiguousPicker();
+        span.textContent = chosen;
+        span.classList.remove('phonetic-ambiguous');
+        span.removeAttribute('title');
+
+        const payload = isForward
+            ? { original_snippet: core.toLowerCase(), corrected_snippet: chosen }
+            : { original_snippet: chosen.toLowerCase(), corrected_snippet: core };
+
+        try {
+            await fetch('/api/suggestions', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    ...payload,
+                    context: "phonetic typing tab - picked from options",
+                    preset: PHONETIC_PRESET
+                })
+            });
+            if (window.showToast) window.showToast("Got it, thanks for confirming!", "success");
+        } catch (e) {
+            console.error("Error recording picked option:", e);
+        }
     }
 
     function openPhoneticModal(englishWord, guessedLsd) {

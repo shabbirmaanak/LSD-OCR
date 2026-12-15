@@ -173,6 +173,64 @@ html, body {
     background-color: rgba(29, 77, 144, 0.16);
 }
 
+/* More than one real word genuinely shares this spelling - click to pick which one */
+.phonetic-ambiguous {
+    border-bottom: 2px dashed #8b2258;
+    cursor: pointer;
+    background-color: rgba(139, 34, 88, 0.08);
+    border-radius: 2px;
+}
+.phonetic-ambiguous:hover {
+    background-color: rgba(139, 34, 88, 0.16);
+}
+
+.phonetic-picker {
+    position: fixed;
+    z-index: 40;
+    background: #fff;
+    border: 1px solid #e7e2d6;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(27, 36, 48, 0.16);
+    padding: 6px;
+    min-width: 160px;
+    max-width: 280px;
+}
+.phonetic-picker-hint {
+    font-size: 11px;
+    color: #8a8373;
+    padding: 4px 8px 6px;
+}
+.phonetic-picker-option {
+    display: block;
+    width: 100%;
+    text-align: start;
+    padding: 7px 8px;
+    border-radius: 7px;
+    font-size: 15px;
+    cursor: pointer;
+    background: none;
+    border: none;
+}
+.phonetic-picker-option:hover {
+    background-color: rgba(139, 34, 88, 0.08);
+}
+.phonetic-picker-other {
+    display: block;
+    width: 100%;
+    text-align: start;
+    padding: 6px 8px;
+    margin-top: 2px;
+    border-top: 1px solid #efeae0;
+    font-size: 12px;
+    color: #1d4d90;
+    cursor: pointer;
+    background: none;
+    border: none;
+}
+.phonetic-picker-other:hover {
+    text-decoration: underline;
+}
+
 /* Gilt-to-sapphire top border that sweeps in on hover, used on the
    landing page's tool cards. */
 .tool-card {
