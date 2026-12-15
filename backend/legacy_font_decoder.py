@@ -346,6 +346,57 @@ def _build_atlas_entries(font_filename: str, letters: List[str]) -> Tuple[List[s
     return labels, vectors, found_letters
 
 
+def _build_ligature_entries(font_filename: str) -> Tuple[List[str], List[np.ndarray]]:
+    """
+    These Nastaliq-influenced Lisan al-Dawat fonts draw several common
+    consonant+alif combinations (با، تا، ثا، كا، لا، نا، يا، گا، ...) as one
+    pre-composed glyph rather than two separately-joined letters - the same
+    way classic "lam-alif" is a single glyph in ordinary Arabic typesetting,
+    just extended to more letters here. The single-consonant atlas built
+    above has no entry for any of these (it only ever tests one letter at a
+    time), so a glyph like this has no genuinely correct candidate to match
+    at all - it was landing on whichever single letter or stray Latin
+    character happened to score highest by sheer coincidence (e.g. "نا"
+    scoring closest to Latin "L", or to "ھ" once Latin was excluded),
+    stamping a wrong character into real words ("سیدنا" decoding as
+    "سیدL"/"سیدھ" instead of "سیدنا").
+
+    A letter shaping to a single glyph together with a following alif, with
+    nothing else involved, is this font's own declaration that the pair has
+    a dedicated combined glyph - so each hit here is added to the atlas
+    labeled with the full two-character string, giving genuine instances of
+    that ligature a correct candidate to match for the first time.
+    """
+    font_path = os.path.join(FONTS_DIR, font_filename)
+    with open(font_path, "rb") as f:
+        font_bytes = f.read()
+
+    face = freetype.Face(font_path)
+    face.set_pixel_sizes(0, _RENDER_PX)
+    hb_face = hb.Face(font_bytes)
+    hb_font = hb.Font(hb_face)
+
+    labels: List[str] = []
+    vectors: List[np.ndarray] = []
+    for letter in CONSONANT_LETTERS:
+        word = letter + "ا"
+        try:
+            shaped = _shape(hb_font, word)
+        except Exception:
+            continue
+        if len(shaped) != 1:
+            continue
+        gid = shaped[0][0]
+        if gid == 0:
+            continue
+        bmp = _render_glyph_bitmap(face, gid)
+        if bmp.sum() <= 0.5:
+            continue
+        labels.append(word)
+        vectors.append(bmp.flatten())
+    return labels, vectors
+
+
 @lru_cache(maxsize=8)
 def _reference_atlas(font_filename: str) -> Tuple[Tuple[str, ...], np.ndarray, np.ndarray]:
     labels, vectors, found_letters = _build_atlas_entries(font_filename, CONSONANT_LETTERS)
@@ -355,6 +406,10 @@ def _reference_atlas(font_filename: str) -> Tuple[Tuple[str, ...], np.ndarray, n
         fallback_labels, fallback_vectors, _ = _build_atlas_entries(_ATLAS_FALLBACK_FONT, missing_letters)
         labels.extend(fallback_labels)
         vectors.extend(fallback_vectors)
+
+    ligature_labels, ligature_vectors = _build_ligature_entries(font_filename)
+    labels.extend(ligature_labels)
+    vectors.extend(ligature_vectors)
 
     face = freetype.Face(os.path.join(FONTS_DIR, font_filename))
     face.set_pixel_sizes(0, _RENDER_PX)
