@@ -870,7 +870,12 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                     has_letter = any(
                         c[0] and c[0] != 32 and chr(c[0]) not in harakat_set for c in chars
                     )
-                    is_quran_span = "quran" in (font_name or "").lower()
+                    # "QCF" (Quran Complex Font) is the standard family-name
+                    # prefix Quran-typesetting tools use for these per-letter
+                    # fonts in real documents, at least as often as a name
+                    # literally containing "quran" itself.
+                    _font_name_lower = (font_name or "").lower()
+                    is_quran_span = "quran" in _font_name_lower or "qcf" in _font_name_lower
                     legacy_filename = font_decision.get(font_name)
                     if legacy_filename is not None:
                         xref = _resolve_xref(font_name, chars)
@@ -885,9 +890,23 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                                 prev_letter_edge = bbox[2] if cluster_is_latin else bbox[0]
                             continue
                     # Non-legacy font on this line: trust PyMuPDF's own unicode
-                    # value for actual letters/diacritics, but never its literal
-                    # space character (0x20) - see prev_letter_x0 comment above.
-                    text = "".join(chr(c[0]) for c in chars if c[0] and c[0] != 32)
+                    # value for actual letters/diacritics. Its literal space
+                    # character (0x20) is trusted too, with one exception: a
+                    # dedicated Quranic typesetting font (see the
+                    # prev_letter_edge comment above) reports one between
+                    # nearly every letter as a non-visible "glue" glyph, never
+                    # a real word break, so only that font's own spaces are
+                    # dropped in favor of the geometric gap check below. An
+                    # ordinary font (Calibri, Aptos, Garamond, ...) routinely
+                    # draws a real multi-word phrase as one span with its own
+                    # genuine spaces baked in - dropping those unconditionally
+                    # used to turn "Improves digestion" into
+                    # "Improvesdigestion" and whole English paragraphs into a
+                    # single run-on word.
+                    if is_quran_span:
+                        text = "".join(chr(c[0]) for c in chars if c[0] and c[0] != 32)
+                    else:
+                        text = "".join(chr(c[0]) for c in chars if c[0])
                     prefix = ""
                     if has_letter and prev_letter_edge is not None and bbox:
                         height = max(bbox[3] - bbox[1], 1.0)
