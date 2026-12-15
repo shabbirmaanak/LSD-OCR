@@ -203,6 +203,36 @@ class SuggestionRequest(BaseModel):
     preset: Optional[str] = "alkanz_normal"
 
 
+class InternalLogUsageRequest(BaseModel):
+    tool: str
+    bytes_in: Optional[int] = 0
+    units: Optional[int] = 0
+    unit_label: Optional[str] = ""
+
+
+# Tools allowed to log usage through this endpoint: ones that run as separate
+# Node.js functions (api/lisanly-*.cjs), so they can't call db.log_usage directly
+# the way every Python-side tool does. Fixed allowlist so this generic endpoint
+# can't be used to pad another tool's stats.
+_INTERNAL_LOG_USAGE_TOOLS = {"lisanly"}
+
+
+@app.post("/api/internal/log-usage")
+async def internal_log_usage(req: InternalLogUsageRequest, request: Request):
+    """Lets the Lisanly Node functions (a separate runtime, with no access to
+    db.log_usage or this site's geo/hash helpers) record usage into the same
+    admin-visible usage_events table every other tool uses. The caller forwards
+    the original end-user request's x-forwarded-for header so _user_hash/_geo_kwargs
+    resolve the real visitor, not the Node function's own server."""
+    if req.tool not in _INTERNAL_LOG_USAGE_TOOLS:
+        raise HTTPException(status_code=400, detail="Unknown tool for usage logging.")
+    db.log_usage(
+        req.tool, bytes_in=req.bytes_in or 0, units=req.units or 0, unit_label=req.unit_label or "",
+        user_hash=_user_hash(request), **_geo_kwargs(request),
+    )
+    return JSONResponse(content={"success": True})
+
+
 class FeedbackRequest(BaseModel):
     tool: str
     message: str

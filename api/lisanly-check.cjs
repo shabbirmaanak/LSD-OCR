@@ -64,6 +64,27 @@ function getChecker() {
 
 const list = v => new Set((Array.isArray(v) ? v : []).slice(0, 5000).map(w => E.bare(String(w))));
 
+// Fire-and-forget: this function runs separately from backend/app.py and has no
+// access to db.log_usage or this site's geo/hash helpers, so it asks the Python
+// side to record the usage instead, forwarding the real visitor's IP header
+// (not this function's own) so the admin stats attribute it correctly. Never
+// awaited by the caller and never lets a logging failure affect the response.
+function logUsage(req, units) {
+  try {
+    const proto = (req.headers["x-forwarded-proto"] || "https").split(",")[0];
+    const host = req.headers.host;
+    if (!host) return;
+    fetch(`${proto}://${host}/api/internal/log-usage`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": req.headers["x-forwarded-for"] || req.socket?.remoteAddress || ""
+      },
+      body: JSON.stringify({ tool: "lisanly", units, unit_label: "words" })
+    }).catch(() => {});
+  } catch (e) { /* non-fatal */ }
+}
+
 async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method === "GET") {
@@ -78,6 +99,7 @@ async function handler(req, res) {
   try {
     const c = await getChecker();
     const out = c.check(text, { known: list(body.known), ignored: list(body.ignored) });
+    logUsage(req, out.words.length);
     return res.status(200).json({ words: out.words, issues: out.issues, size: c.size() });
   } catch (e) {
     console.error(e);
