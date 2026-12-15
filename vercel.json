@@ -30,10 +30,6 @@
       "use": "@vercel/node"
     },
     {
-      "src": "api/lisanly-quote-debug.cjs",
-      "use": "@vercel/node"
-    },
-    {
       "src": "frontend/**",
       "use": "@vercel/static"
     }
@@ -66,10 +62,6 @@
     {
       "src": "/api/lisanly/suggest",
       "dest": "/api/lisanly-suggest.cjs"
-    },
-    {
-      "src": "/api/lisanly/quote-debug",
-      "dest": "/api/lisanly-quote-debug.cjs"
     },
     {
       "src": "/api/(.*)",
