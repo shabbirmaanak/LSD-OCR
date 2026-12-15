@@ -152,8 +152,26 @@ JOINING_LETTERS = set("بتثجحخسشصضطظعغفقكلمنهيئپٹچکگ�
 # Harakat / diacritics and punctuation/symbols are not positional in the same
 # way; they are looked up directly by codepoint (including presentation-form
 # codepoints where a font maps them), as in the earlier version of this file.
+#
+# The ASCII punctuation/symbol characters in this range (space, comma,
+# colon, parentheses, ...) do occasionally turn up as an unnamed glyph in
+# these fonts and need a shape reference the same way Arabic punctuation
+# does. A-Z, a-z and 0-9 are deliberately left out, though: real Latin
+# letters/digits drawn by these fonts always carry their own standard
+# PostScript glyph name (e.g. "l", "w", "a", "seven") and are decoded by
+# the fast exact-name path in decode_glyph_run, never reaching shape-
+# matching at all - so a glyph that *does* reach shape-matching can never
+# legitimately be one of them. Rendering them into this atlas anyway once
+# let an unnamed Lisan al-Dawat/Urdu ligature glyph with no genuine match
+# in the atlas (e.g. a font's own "نا"/"کے"-style combined-letter glyph)
+# spuriously best-match a Latin letter's silhouette instead - e.g. Kanz-
+# al-Marjaan's glyph01020 scoring 0.608 against "L" while every real
+# Arabic candidate scored under 0.52 - stamping a stray Latin letter into
+# otherwise pure Lisan al-Dawat prose ("سیدنا" decoding as "سیدL").
 _HARAKAT = "ًٌٍَُِّْٰ"
-_PUNCT_AND_TATWEEL = "ـ،؛؟" + "".join(chr(c) for c in range(0x0020, 0x007F))
+_PUNCT_AND_TATWEEL = "ـ،؛؟" + "".join(
+    chr(c) for c in range(0x0020, 0x007F) if not chr(c).isalnum()
+)
 
 # Only base letters that actually occur in Arabic/Urdu/Lisan-al-Dawat text.
 # Deliberately excludes other Arabic-script languages' extra letters (Sindhi,
@@ -661,14 +679,31 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
 
         for tt in page_tt_cache:
             rows = []  # (y0, x0, font_name, [(unicode_cp, gid, origin), ...], bbox)
+            # Some DTP-produced PDFs paint the exact same run of glyphs twice,
+            # at the exact same position (e.g. a faux-bold effect done by
+            # stamping a span on top of itself rather than using a true bold
+            # weight) - PyMuPDF then legitimately reports two separate, fully
+            # identical spans for what a reader sees as a single line of
+            # text. Taking both at face value doubles that heading or label
+            # in the output ("Practical Ways to Prevent AngerPractical Ways
+            # to Prevent Anger"), even though nothing about the decode itself
+            # is wrong. A span whose bbox, font and glyph sequence exactly
+            # match one already seen on this page draws nothing a reader
+            # would recognise as new content, so only the first copy is kept.
+            seen_spans = set()
             for span in tt:
                 chars = span.get("chars", [])
                 if not chars:
                     continue
                 font_name = span.get("font", "")
+                bbox = span.get("bbox")
+                signature = (font_name, bbox, tuple((c[0], c[1]) for c in chars))
+                if signature in seen_spans:
+                    continue
+                seen_spans.add(signature)
                 x0 = min(c[2][0] for c in chars)
                 y0 = chars[0][2][1]
-                rows.append((y0, x0, font_name, chars, span.get("bbox")))
+                rows.append((y0, x0, font_name, chars, bbox))
 
             # Group spans into physical lines by vertical position. A fixed
             # bucket size is unsafe: some fonts (e.g. Quranic typesetting
@@ -714,8 +749,29 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                 # between consecutive letters than the font's own internal
                 # letter-to-letter kerning, so word breaks for these fonts are
                 # detected from that gap, not from any particular character code.
-                prev_letter_x0 = None
-                for x0, font_name, chars, bbox in sorted(cluster, key=lambda r: -r[0]):
+                # A cluster (physical printed line) is itself read right-to-
+                # left by default, same as the glyphs within each of its
+                # spans below - but a line that is predominantly a genuine
+                # English sentence or heading needs its *spans* ordered
+                # left-to-right too, not only the glyphs inside each one.
+                # Otherwise a sentence split across multiple spans (e.g. a
+                # capitalized first letter in its own span, such as the "A"
+                # of "Always...") still gets its spans stitched back
+                # together in right-to-left order, landing the opening word
+                # at the end of the line instead of the start.
+                cluster_chars = [c for _, _, s_chars, _ in cluster for c in s_chars]
+                cluster_real_chars = [c for c in cluster_chars if c[0] and c[0] != 32]
+                cluster_latin_count = sum(
+                    1 for c in cluster_real_chars
+                    if 0x0041 <= c[0] <= 0x024F or 0x0030 <= c[0] <= 0x0039
+                )
+                cluster_is_latin = (
+                    bool(cluster_real_chars)
+                    and cluster_latin_count / len(cluster_real_chars) > 0.5
+                )
+                prev_letter_edge = None
+                cluster_order = sorted(cluster, key=lambda r: r[0] if cluster_is_latin else -r[0])
+                for x0, font_name, chars, bbox in cluster_order:
                     # RTL reading order is right-to-left, i.e. descending x.
                     # Different PDF producers paint a span's glyphs in
                     # different internal orders - some left-to-right
@@ -724,7 +780,38 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                     # order directly instead of assuming (by blindly
                     # reversing the chars PyMuPDF happened to list first)
                     # which one any given document uses.
-                    chars = sorted(chars, key=lambda c: -c[2][0])
+                    #
+                    # That rule only holds for spans that are actually
+                    # Lisan al-Dawat/Arabic script, though. A real document
+                    # in this script routinely still embeds a genuine
+                    # English phrase or quotation - and not necessarily in
+                    # an ordinary font like Calibri/Arial either: a bundled
+                    # Kanz/Al-Kanz font is a normal OpenType font underneath,
+                    # so it carries a full, ordinary Latin alphabet too, and
+                    # real documents do set English passages in it. English
+                    # is always read left-to-right regardless of which
+                    # physical order this particular PDF producer happened
+                    # to paint its glyphs in, or which font drew it, so this
+                    # check runs for every span, not only non-legacy ones.
+                    # The PDF's own reported codepoint for a genuinely broken
+                    # legacy font is never seen to land in the Latin block
+                    # (its confusions are Arabic-for-Arabic, e.g. ain for
+                    # alif) - only real Latin content does - so trusting it
+                    # here, same as the rest of this check already does, is
+                    # safe even for a legacy-font span. Treating such a span
+                    # as RTL reverses every English word and sentence in it
+                    # letter by letter, so a predominantly-Latin span is kept
+                    # in ascending (natural reading) order instead of forced
+                    # into descending/RTL order.
+                    real_chars = [c for c in chars if c[0] and c[0] != 32]
+                    latin_count = sum(
+                        1 for c in real_chars
+                        if 0x0041 <= c[0] <= 0x024F or 0x0030 <= c[0] <= 0x0039
+                    )
+                    if real_chars and latin_count / len(real_chars) > 0.5:
+                        chars = sorted(chars, key=lambda c: c[2][0])
+                    else:
+                        chars = sorted(chars, key=lambda c: -c[2][0])
                     has_letter = any(
                         c[0] and c[0] != 32 and chr(c[0]) not in harakat_set for c in chars
                     )
@@ -740,17 +827,22 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                             )
                             flat_fragments.append((decoded, is_quran_span))
                             if has_letter and bbox:
-                                prev_letter_x0 = bbox[0]
+                                prev_letter_edge = bbox[2] if cluster_is_latin else bbox[0]
                             continue
                     # Non-legacy font on this line: trust PyMuPDF's own unicode
                     # value for actual letters/diacritics, but never its literal
                     # space character (0x20) - see prev_letter_x0 comment above.
                     text = "".join(chr(c[0]) for c in chars if c[0] and c[0] != 32)
                     prefix = ""
-                    if has_letter and prev_letter_x0 is not None and bbox:
+                    if has_letter and prev_letter_edge is not None and bbox:
                         height = max(bbox[3] - bbox[1], 1.0)
                         threshold = max(0.6, 0.05 * height)
-                        if prev_letter_x0 - bbox[2] > threshold:
+                        gap = (
+                            bbox[0] - prev_letter_edge
+                            if cluster_is_latin
+                            else prev_letter_edge - bbox[2]
+                        )
+                        if gap > threshold:
                             prefix = " "
                     # This font draws a word (sometimes even a word fragment) as
                     # several adjacent spans rather than one run, with its own
@@ -759,7 +851,7 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                     # when the geometric gap check above found a real one.
                     flat_fragments.append((prefix + text, is_quran_span))
                     if has_letter and bbox:
-                        prev_letter_x0 = bbox[0]
+                        prev_letter_edge = bbox[2] if cluster_is_latin else bbox[0]
                 flat_fragments.append(("\n", False))
 
             # Quranic citations are set in their own dedicated typesetting font

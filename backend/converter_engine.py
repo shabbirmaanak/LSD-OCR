@@ -230,6 +230,32 @@ def convert_text(
         if not source_pat:
             continue
 
+        if source_pat.isascii() and source_pat.isalpha():
+            # A bare Latin letter or letter-pair (e.g. "T"/"t" -> "ے", or the
+            # QWERTY double-key codes "ss"/"ee"/"pp"/"qq"/"ww") exists only
+            # because an old Alkanz-keyboard typist pressed that key (once or
+            # twice), standing in for a Lisan al-Dawat letter with no
+            # dedicated key of its own. A real document in this script
+            # routinely also contains genuine English prose (a translated
+            # quotation, a practical-tips list) in the very same text, and
+            # that English text legitimately contains the same letters -
+            # including these exact pairs, which are ordinary English
+            # ("needs", "issues", "happy", "between", "class") - as ordinary
+            # multi-letter words. Blindly replacing every bare occurrence
+            # turns "needs" into "nپds" and "issues" into "iےues". Matching
+            # only where the pattern is NOT next to another ASCII letter
+            # still catches the genuine isolated legacy-keyboard case
+            # (surrounded by Arabic script, spaces or punctuation) without
+            # touching it inside a real English word.
+            pattern = re.compile(
+                r'(?<![A-Za-z])' + re.escape(source_pat) + r'(?![A-Za-z])'
+            )
+            count = len(pattern.findall(converted_text))
+            if count > 0:
+                converted_text = pattern.sub(target_pat, converted_text)
+                total_replacements += count
+            continue
+
         count = converted_text.count(source_pat)
         if count > 0:
             converted_text = converted_text.replace(source_pat, target_pat)
