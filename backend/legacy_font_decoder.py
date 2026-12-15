@@ -346,26 +346,63 @@ def _build_atlas_entries(font_filename: str, letters: List[str]) -> Tuple[List[s
     return labels, vectors, found_letters
 
 
-def _build_ligature_entries(font_filename: str) -> Tuple[List[str], List[np.ndarray]]:
-    """
-    These Nastaliq-influenced Lisan al-Dawat fonts draw several common
-    consonant+alif combinations (با، تا، ثا، كا، لا، نا، يا، گا، ...) as one
-    pre-composed glyph rather than two separately-joined letters - the same
-    way classic "lam-alif" is a single glyph in ordinary Arabic typesetting,
-    just extended to more letters here. The single-consonant atlas built
-    above has no entry for any of these (it only ever tests one letter at a
-    time), so a glyph like this has no genuinely correct candidate to match
-    at all - it was landing on whichever single letter or stray Latin
-    character happened to score highest by sheer coincidence (e.g. "نا"
-    scoring closest to Latin "L", or to "ھ" once Latin was excluded),
-    stamping a wrong character into real words ("سیدنا" decoding as
-    "سیدL"/"سیدھ" instead of "سیدنا").
+# A ligature candidate this similar to a letter that has NO other way to be
+# represented at all (see `protect_vectors` below) is treated as almost
+# certainly that letter's own real shape under a different, coincidentally-
+# matching label, not a genuine second meaning for that glyph - so it is
+# left out rather than risk ever outscoring the one candidate a real
+# occurrence of that letter depends on. This is deliberately a much tighter
+# threshold than `_MIN_MATCH_SCORE`: that threshold decides whether a glyph
+# being decoded has *any* usable match at all; this one only ever excludes a
+# brand-new candidate, and should fire solely on near-duplicate shapes, not
+# ordinary visual similarity between genuinely different letters.
+_PROTECTED_MATCH_THRESHOLD = 0.93
 
-    A letter shaping to a single glyph together with a following alif, with
-    nothing else involved, is this font's own declaration that the pair has
-    a dedicated combined glyph - so each hit here is added to the atlas
-    labeled with the full two-character string, giving genuine instances of
-    that ligature a correct candidate to match for the first time.
+
+def _build_ligature_entries(
+    font_filename: str, protect_vectors: Optional[List[np.ndarray]] = None
+) -> Tuple[List[str], List[np.ndarray]]:
+    """
+    These Nastaliq-influenced Lisan al-Dawat fonts draw a great many ordered
+    pairs of letters (با، تا، سی، نا، لج، كل، گھ, ...) as one pre-composed
+    glyph rather than two separately-joined letters - the same way classic
+    "lam-alif" is a single glyph in ordinary Arabic typesetting, just
+    extended far beyond that one pair here. An earlier version of this
+    function only tested each consonant followed by alif specifically
+    (found by tracing one reported bug, "سیدنا" decoding as "سیدL"/"سیدھ"),
+    which fixed that exact pair but left every *other* such pair with
+    exactly the same underlying problem: the single-consonant atlas built
+    above has no entry for a two-letter ligature at all (it only ever tests
+    one letter at a time), so a glyph like this has no genuinely correct
+    candidate to match and silently lands on whichever unrelated single
+    letter or stray symbol happens to score highest by coincidence - a new
+    wrong letter for every new ligature pair a fresh document happens to use.
+
+    Rather than patch one more specific pair at a time, every ordered pair
+    of plausible letters is tried here. A pair shaping to a single glyph,
+    with nothing else involved, is this font's own declaration that it has
+    a dedicated combined glyph for exactly that pair - so each hit is added
+    to the atlas labeled with the full two-character string, closing the
+    whole class of bug at once instead of one reported pair at a time.
+
+    `protect_vectors`, when given, are reference shapes for letters this
+    font cannot represent through HarfBuzz shaping *at all* (e.g. Al-Kanz
+    has no reachable glyph for "ے" under any input text, confirmed by
+    trying it after every other letter), already filled in from a
+    different bundled font as the only available stand-in. Real documents
+    draw such a letter constantly despite the gap - a document's own
+    glyph for it is simply never reached via this font's own cmap/GSUB -
+    so it still needs to win its match every time. A newly found ligature
+    candidate whose own rendered shape is a near-duplicate of one of these
+    is, in every case actually traced so far, the SAME real glyph the
+    document draws for that missing letter, coincidentally also reachable
+    by shaping some unrelated two-letter sequence through this font - not
+    a second, genuinely different glyph. Adding it anyway would let a
+    newer, exact-same-font-rendered entry edge out the one unavoidably
+    approximate (cross-font) entry a real, extremely common letter like
+    "ے" depends on for every single occurrence (confirmed happening to
+    "ے" itself: it lost to a new, coincidentally near-identical "سس"
+    candidate, turning "فرماوے" into "فرماوسس" throughout a real document).
     """
     font_path = os.path.join(FONTS_DIR, font_filename)
     with open(font_path, "rb") as f:
@@ -376,24 +413,36 @@ def _build_ligature_entries(font_filename: str) -> Tuple[List[str], List[np.ndar
     hb_face = hb.Face(font_bytes)
     hb_font = hb.Font(hb_face)
 
+    protect_matrix = None
+    protect_norms = None
+    if protect_vectors:
+        protect_matrix = np.stack(protect_vectors)
+        protect_norms = np.linalg.norm(protect_matrix, axis=1) + 1e-6
+
     labels: List[str] = []
     vectors: List[np.ndarray] = []
-    for letter in CONSONANT_LETTERS:
-        word = letter + "ا"
-        try:
-            shaped = _shape(hb_font, word)
-        except Exception:
-            continue
-        if len(shaped) != 1:
-            continue
-        gid = shaped[0][0]
-        if gid == 0:
-            continue
-        bmp = _render_glyph_bitmap(face, gid)
-        if bmp.sum() <= 0.5:
-            continue
-        labels.append(word)
-        vectors.append(bmp.flatten())
+    for first in CONSONANT_LETTERS:
+        for second in CONSONANT_LETTERS:
+            word = first + second
+            try:
+                shaped = _shape(hb_font, word)
+            except Exception:
+                continue
+            if len(shaped) != 1:
+                continue
+            gid = shaped[0][0]
+            if gid == 0:
+                continue
+            bmp = _render_glyph_bitmap(face, gid)
+            if bmp.sum() <= 0.5:
+                continue
+            vec = bmp.flatten()
+            if protect_matrix is not None:
+                sims = (protect_matrix @ vec) / (protect_norms * (np.linalg.norm(vec) + 1e-6))
+                if float(np.max(sims)) >= _PROTECTED_MATCH_THRESHOLD:
+                    continue
+            labels.append(word)
+            vectors.append(vec)
     return labels, vectors
 
 
@@ -402,12 +451,13 @@ def _reference_atlas(font_filename: str) -> Tuple[Tuple[str, ...], np.ndarray, n
     labels, vectors, found_letters = _build_atlas_entries(font_filename, CONSONANT_LETTERS)
 
     missing_letters = [l for l in CONSONANT_LETTERS if l not in found_letters]
+    fallback_vectors: List[np.ndarray] = []
     if missing_letters and font_filename != _ATLAS_FALLBACK_FONT:
         fallback_labels, fallback_vectors, _ = _build_atlas_entries(_ATLAS_FALLBACK_FONT, missing_letters)
         labels.extend(fallback_labels)
         vectors.extend(fallback_vectors)
 
-    ligature_labels, ligature_vectors = _build_ligature_entries(font_filename)
+    ligature_labels, ligature_vectors = _build_ligature_entries(font_filename, fallback_vectors)
     labels.extend(ligature_labels)
     vectors.extend(ligature_vectors)
 
