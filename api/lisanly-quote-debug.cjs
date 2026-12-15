@@ -13,7 +13,12 @@ module.exports = async function handler(req, res) {
     const f = await getFinder();
     const counts = {};
     f.items.forEach(x => { const s = x.item.src; counts[s] = (counts[s] || 0) + 1; });
-    return res.status(200).json({ counts, total: f.items.length });
+    const samples = {};
+    ["quran", "rozat", "hadith", "nasihat", "qasida"].forEach(src => {
+      const hit = f.items.find(x => x.item.src === src);
+      if (hit) samples[src] = { text: hit.item.text, key: hit.item.key || null, minLen: hit.item.minLen || null, rate: hit.item.rate || null };
+    });
+    return res.status(200).json({ counts, total: f.items.length, samples });
   } catch (e) {
     return res.status(500).json({ error: String(e) });
   }
