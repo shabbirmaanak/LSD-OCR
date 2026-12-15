@@ -265,6 +265,11 @@ class ReviewRequest(BaseModel):
     note: Optional[str] = ""
 
 
+class EditSuggestionRequest(BaseModel):
+    original_snippet: Optional[str] = None
+    corrected_snippet: Optional[str] = None
+
+
 class AdminLoginRequest(BaseModel):
     email: str
     password: str
@@ -446,6 +451,15 @@ async def admin_review_suggestion(suggestion_id: int, req: ReviewRequest, x_admi
     ok = db.review_suggestion(suggestion_id, approve=req.approve, reviewer_note=req.note or "")
     if not ok:
         raise HTTPException(status_code=404, detail="Suggestion not found or could not be updated.")
+    return JSONResponse(content={"success": True})
+
+
+@app.patch("/api/admin/suggestions/{suggestion_id}")
+async def admin_edit_suggestion(suggestion_id: int, req: EditSuggestionRequest, x_admin_token: Optional[str] = Header(default=None)):
+    require_admin(x_admin_token)
+    ok = db.update_suggestion(suggestion_id, original_snippet=req.original_snippet, corrected_snippet=req.corrected_snippet)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Suggestion not found, already reviewed, or nothing to update.")
     return JSONResponse(content={"success": True})
 
 

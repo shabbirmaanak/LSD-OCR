@@ -484,8 +484,10 @@
         const listEl = document.getElementById('suggestions-list');
         const card = document.createElement('div');
         card.className = 'bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-2 fade-in';
+        card.dataset.id = s.id;
 
         const statusColor = s.status === 'approved' ? 'text-emerald-700' : s.status === 'rejected' ? 'text-rose-600' : 'text-amber-700';
+        const canEdit = s.status === 'pending';
 
         card.innerHTML = `
             <div class="flex items-center justify-between text-xs text-slate-500">
@@ -495,28 +497,91 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div class="bg-rose-50 border border-rose-100 rounded-xl p-2">
                     <div class="text-[10px] font-bold text-rose-600 mb-1">WRONG</div>
-                    <div dir="rtl" class="font-amiri text-base">${escapeHtml(s.original_snippet)}</div>
+                    <div class="view-original font-amiri text-base" dir="rtl">${escapeHtml(s.original_snippet)}</div>
+                    <textarea class="edit-original hidden w-full mt-1 border border-rose-200 rounded-lg p-1.5 text-base font-amiri bg-white focus:outline-none focus:ring-2 focus:ring-rose-200" dir="rtl" rows="2">${escapeHtml(s.original_snippet)}</textarea>
                 </div>
                 <div class="bg-emerald-50 border border-emerald-100 rounded-xl p-2">
                     <div class="text-[10px] font-bold text-emerald-700 mb-1">CORRECTED</div>
-                    <div dir="rtl" class="font-amiri text-base">${escapeHtml(s.corrected_snippet)}</div>
+                    <div class="view-corrected font-amiri text-base" dir="rtl">${escapeHtml(s.corrected_snippet)}</div>
+                    <textarea class="edit-corrected hidden w-full mt-1 border border-emerald-200 rounded-lg p-1.5 text-base font-amiri bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200" dir="rtl" rows="2">${escapeHtml(s.corrected_snippet)}</textarea>
                 </div>
             </div>
             ${s.context ? `<div class="text-xs text-slate-500">Context: ${escapeHtml(s.context)}</div>` : ''}
-            <div class="flex items-center gap-2 pt-1 ${s.status !== 'pending' ? 'hidden' : ''}">
+            <div class="edit-error hidden text-xs text-rose-600"></div>
+            <div class="view-actions flex items-center gap-2 pt-1 ${s.status !== 'pending' ? 'hidden' : ''}">
                 <button class="btn-approve bg-emerald-700 hover:bg-emerald-800 text-white font-semibold px-3 py-1.5 rounded-xl text-xs" data-id="${s.id}">
                     <i class="fa-solid fa-check"></i> Approve
                 </button>
                 <button class="btn-reject bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold px-3 py-1.5 rounded-xl text-xs" data-id="${s.id}">
                     <i class="fa-solid fa-xmark"></i> Reject
                 </button>
+                ${canEdit ? `<button class="btn-edit bg-stone-100 hover:bg-stone-200 text-slate-600 font-semibold px-3 py-1.5 rounded-xl text-xs ms-auto" data-id="${s.id}">
+                    <i class="fa-solid fa-pen"></i> Edit spelling
+                </button>` : ''}
+            </div>
+            <div class="edit-actions hidden items-center gap-2 pt-1">
+                <button class="btn-save bg-[#1d4d90] hover:bg-[#123766] text-white font-semibold px-3 py-1.5 rounded-xl text-xs" data-id="${s.id}">
+                    <i class="fa-solid fa-check"></i> Save
+                </button>
+                <button class="btn-cancel bg-stone-100 hover:bg-stone-200 text-slate-600 font-semibold px-3 py-1.5 rounded-xl text-xs" data-id="${s.id}">
+                    Cancel
+                </button>
             </div>
         `;
 
         card.querySelector('.btn-approve')?.addEventListener('click', () => reviewSuggestion(s.id, true));
         card.querySelector('.btn-reject')?.addEventListener('click', () => reviewSuggestion(s.id, false));
+        card.querySelector('.btn-edit')?.addEventListener('click', () => setCardEditMode(card, true));
+        card.querySelector('.btn-cancel')?.addEventListener('click', () => setCardEditMode(card, false));
+        card.querySelector('.btn-save')?.addEventListener('click', () => saveSuggestionEdit(card, s.id));
 
         listEl.appendChild(card);
+    }
+
+    function setCardEditMode(card, editing) {
+        card.querySelector('.view-original').classList.toggle('hidden', editing);
+        card.querySelector('.view-corrected').classList.toggle('hidden', editing);
+        card.querySelector('.edit-original').classList.toggle('hidden', !editing);
+        card.querySelector('.edit-corrected').classList.toggle('hidden', !editing);
+        card.querySelector('.view-actions').classList.toggle('hidden', editing);
+        card.querySelector('.edit-actions').classList.toggle('hidden', !editing);
+        card.querySelector('.edit-actions').classList.toggle('flex', editing);
+        card.querySelector('.edit-error').classList.add('hidden');
+        if (!editing) {
+            // discard unsaved changes by resetting the textareas back to the shown text
+            card.querySelector('.edit-original').value = card.querySelector('.view-original').textContent;
+            card.querySelector('.edit-corrected').value = card.querySelector('.view-corrected').textContent;
+        }
+    }
+
+    async function saveSuggestionEdit(card, id) {
+        const errEl = card.querySelector('.edit-error');
+        const original = card.querySelector('.edit-original').value;
+        const corrected = card.querySelector('.edit-corrected').value;
+        if (!original.trim() || !corrected.trim()) {
+            errEl.textContent = 'Neither field can be empty.';
+            errEl.classList.remove('hidden');
+            return;
+        }
+        try {
+            const res = await adminFetch(`/api/admin/suggestions/${id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ original_snippet: original, corrected_snippet: corrected })
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                card.querySelector('.view-original').textContent = original;
+                card.querySelector('.view-corrected').textContent = corrected;
+                setCardEditMode(card, false);
+            } else {
+                errEl.textContent = data.detail || 'Could not save the edit.';
+                errEl.classList.remove('hidden');
+            }
+        } catch (e) {
+            errEl.textContent = e.message || 'Network error.';
+            errEl.classList.remove('hidden');
+        }
     }
 
     async function reviewSuggestion(id, approve) {

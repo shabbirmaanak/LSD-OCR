@@ -58,6 +58,8 @@ class _ResultSet:
         self.rows = [tuple(_value_from_wire(v) for v in row) for row in result.get("rows", [])]
         last_id = result.get("last_insert_rowid")
         self.last_insert_rowid = int(last_id) if last_id is not None else None
+        affected = result.get("affected_row_count")
+        self.affected_row_count = int(affected) if affected is not None else None
 
 
 class _TursoHttpClient:
@@ -332,6 +334,28 @@ def review_suggestion(suggestion_id: int, approve: bool, reviewer_note: str = ""
         _invalidate_rules_cache()
 
     return True
+
+
+def update_suggestion(suggestion_id: int, original_snippet: Optional[str] = None, corrected_snippet: Optional[str] = None) -> bool:
+    """Lets an admin fix the submitter's wording before approving it - e.g. a typo in
+    the proposed Lisan al-Dawat spelling itself. Only while the suggestion is still
+    'pending': review_suggestion() re-reads these columns from the database at
+    approve time, so an edit made here is exactly what goes live. Once a suggestion
+    is already approved/rejected, editing it here would silently rewrite history
+    without touching what's actually in approved_rules, so that's refused."""
+    client = _get_client()
+    if client is None or (original_snippet is None and corrected_snippet is None):
+        return False
+    sets, args = [], []
+    if original_snippet is not None:
+        sets.append("original_snippet = ?")
+        args.append(original_snippet)
+    if corrected_snippet is not None:
+        sets.append("corrected_snippet = ?")
+        args.append(corrected_snippet)
+    args.append(suggestion_id)
+    rs = client.execute(f"UPDATE suggestions SET {', '.join(sets)} WHERE id = ? AND status = 'pending'", args)
+    return bool(rs.affected_row_count)
 
 
 _rules_cache: Dict[str, Any] = {"data": {}, "fetched_at": 0.0}
