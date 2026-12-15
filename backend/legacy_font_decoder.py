@@ -92,9 +92,26 @@ def _embedded_glyph_order(embedded_font_bytes: bytes) -> Tuple[str, ...]:
     no comparison or guessing needed, unlike shape-matching. Not every glyph
     in a subset carries such a name (some only ever had an auto-generated
     "glyphNNNNN" placeholder); those fall back to shape-matching instead.
+
+    Returns an empty tuple - rather than raising - when `embedded_font_bytes`
+    isn't actually a usable embedded font program. A PDF can reference a
+    font by name without embedding it at all (e.g. a plain "ArialMT" used
+    for a handful of Latin characters), in which case PyMuPDF's
+    extract_font() returns empty bytes for that object; a damaged/partial
+    font object is possible too. Such a candidate simply has no real glyph
+    data to offer, so every comparison here should treat it as the
+    emptiest possible candidate, never abort recovering every other,
+    properly embedded legacy font in the same document - real documents
+    routinely mix a genuinely embedded Al-Kanz/Kanz-al-Marjaan font with
+    an unembedded standard font for a page number or a stray English word.
     """
-    tt = TTFont(io.BytesIO(embedded_font_bytes), lazy=True)
-    return tuple(tt.getGlyphOrder())
+    if not embedded_font_bytes:
+        return ()
+    try:
+        tt = TTFont(io.BytesIO(embedded_font_bytes), lazy=True)
+        return tuple(tt.getGlyphOrder())
+    except Exception:
+        return ()
 
 
 def _char_from_glyph_name(name: str) -> Optional[str]:
@@ -405,11 +422,22 @@ def decode_glyph_run(
 
         if "face" not in state:
             state["labels"], state["matrix"], state["norms"] = _reference_atlas(font_filename)
-            face = freetype.Face(io.BytesIO(embedded_font_bytes))
-            face.set_pixel_sizes(0, _RENDER_PX)
+            try:
+                face = freetype.Face(io.BytesIO(embedded_font_bytes))
+                face.set_pixel_sizes(0, _RENDER_PX)
+            except Exception:
+                # This span's resolved font object has no usable glyph
+                # outlines at all (same "named but not really embedded"
+                # case _embedded_glyph_order guards against above) - every
+                # glyph in this run is undecidable by shape, not a crash.
+                face = None
             state["face"] = face
         face = state["face"]
         labels, matrix, norms = state["labels"], state["matrix"], state["norms"]
+
+        if face is None:
+            decode_cache[gid] = ""
+            continue
 
         bmp = _render_glyph_bitmap(face, gid)
         if bmp.sum() <= 0.5:
