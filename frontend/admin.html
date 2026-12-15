@@ -773,7 +773,7 @@
             renderTotalCard(totalsEl, 'fa-arrow-pointer', 'Total uses', formatNumber(grandEvents), 'across all tools');
             renderTotalCard(totalsEl, 'fa-users', 'Distinct people (est.)', formatNumber(grandUsers), 'by hashed IP, no raw IPs stored');
             renderTotalCard(totalsEl, 'fa-cloud-arrow-up', 'Data uploaded', formatBytes(grandBytes), 'total across all tools');
-            renderTotalCard(totalsEl, 'fa-toolbox', 'Tools with activity', tools.length, 'out of 6 tracked');
+            renderTotalCard(totalsEl, 'fa-toolbox', 'Tools with activity', tools.length, 'out of 9 tracked');
 
             const sorted = [...tools].sort((a, b) => b.events - a.events);
             const maxEvents = Math.max(...sorted.map(t => t.events), 1);

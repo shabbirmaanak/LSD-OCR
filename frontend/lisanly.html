@@ -312,6 +312,25 @@ footer b{color:#fff}
 <script src="/static/js/lisanly-app.js"></script>
 <script>
 (function(){
+ function trackDownload(tool){
+  try{
+   fetch("/api/internal/log-usage",{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({tool:tool,units:1,unit_label:"downloads"}),
+    keepalive:true
+   }).catch(function(){});
+  }catch(e){}
+ }
+ var dl=document.querySelectorAll('a.btn-dl[download]');
+ dl.forEach(function(a){
+  var href=a.getAttribute("href")||"";
+  var tool=href.indexOf("lisanly-extension")!==-1?"lisanly_extension":
+            href.indexOf("lisanly-keyboard")!==-1?"lisanly_keyboard":null;
+  if(tool)a.addEventListener("click",function(){trackDownload(tool)});
+ });
+})();
+(function(){
  var els=document.querySelectorAll(".cd[data-release]");
  function pad(n){return n<10?"0"+n:""+n}
  function tick(){

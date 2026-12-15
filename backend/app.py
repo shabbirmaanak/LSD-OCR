@@ -210,20 +210,22 @@ class InternalLogUsageRequest(BaseModel):
     unit_label: Optional[str] = ""
 
 
-# Tools allowed to log usage through this endpoint: ones that run as separate
-# Node.js functions (api/lisanly-*.cjs), so they can't call db.log_usage directly
-# the way every Python-side tool does. Fixed allowlist so this generic endpoint
-# can't be used to pad another tool's stats.
-_INTERNAL_LOG_USAGE_TOOLS = {"lisanly"}
+# Tools allowed to log usage through this endpoint: "lisanly" runs as a separate
+# Node.js function (api/lisanly-check.cjs) with no access to db.log_usage
+# directly; "lisanly_extension"/"lisanly_keyboard" are the download-button clicks
+# on lisanly.html, logged straight from the browser since there's no other
+# server-side moment to count a static-file download from. Fixed allowlist so
+# this generic endpoint can't be used to pad another tool's stats.
+_INTERNAL_LOG_USAGE_TOOLS = {"lisanly", "lisanly_extension", "lisanly_keyboard"}
 
 
 @app.post("/api/internal/log-usage")
 async def internal_log_usage(req: InternalLogUsageRequest, request: Request):
-    """Lets the Lisanly Node functions (a separate runtime, with no access to
-    db.log_usage or this site's geo/hash helpers) record usage into the same
-    admin-visible usage_events table every other tool uses. The caller forwards
-    the original end-user request's x-forwarded-for header so _user_hash/_geo_kwargs
-    resolve the real visitor, not the Node function's own server."""
+    """Records usage into the same admin-visible usage_events table every other
+    tool uses, for callers that can't call db.log_usage directly: the Lisanly
+    Node function (a separate runtime) and the browser itself (for download-button
+    clicks, where there's no server-side request to hook into). Forwards/uses the
+    real end-user request so _user_hash/_geo_kwargs resolve the actual visitor."""
     if req.tool not in _INTERNAL_LOG_USAGE_TOOLS:
         raise HTTPException(status_code=400, detail="Unknown tool for usage logging.")
     db.log_usage(
@@ -374,6 +376,9 @@ TOOL_DISPLAY_NAMES = {
     "pagination": "Insert Page Numbers",
     "office": "PDF & Office Converter",
     "phonetic": "Phonetic Typing",
+    "lisanly": "Lisanly (Spell Checker)",
+    "lisanly_extension": "Lisanly Browser Extension (downloads)",
+    "lisanly_keyboard": "Lisanly Android Keyboard (downloads)",
 }
 
 
