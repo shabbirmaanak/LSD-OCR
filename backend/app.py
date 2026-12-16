@@ -21,7 +21,7 @@ from pydantic import BaseModel
 
 from backend.converter_engine import convert_text, PRESETS, ALKANZ_NORMAL_RULES
 from backend.docx_generator import generate_lsd_docx, generate_lsd_docx_structured
-from backend.doc_parser import extract_text_from_file, extract_structured_pdf
+from backend.doc_parser import extract_text_from_file, extract_structured_pdf, pdf_looks_scanned
 from backend.awraq_engine import generate_awraq_sets, MIN_PAGES_PER_SET, MAX_PAGES_PER_SET
 from backend.paginator import add_page_numbers_any, SUPPORTED_EXTENSIONS as PAGINATOR_EXTENSIONS
 from backend import db
@@ -590,9 +590,25 @@ async def convert_document(
 
         if content:
             ext = filename.lower().split('.')[-1] if '.' in filename else ''
+
+            # Photos/scans currently route to OCR, which has no trained
+            # handwriting model at all and whose printed-text accuracy is a
+            # known, separate problem (see the scanned-PDF OCR accuracy
+            # investigation) - good enough to collect handwriting samples
+            # with (see /api/handwriting-samples), not to hand a user back
+            # as a finished conversion. Rejecting here, before OCR ever
+            # runs, means a bad input gets an honest, specific message
+            # instead of a result that looks like the tool itself is broken.
             if ext in ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'tif', 'tiff']:
-                b64_str = base64.b64encode(content).decode('utf-8')
-                image_base64 = f"data:image/{ext if ext != 'jpg' else 'jpeg'};base64,{b64_str}"
+                raise HTTPException(
+                    status_code=400,
+                    detail="This converter reads typed PDF and Word documents, not photos or scans - automatic reading of a photo or scan isn't accurate enough yet to give you a real result. If you have the original PDF or Word file, upload that instead."
+                )
+            if ext == 'pdf' and pdf_looks_scanned(content):
+                raise HTTPException(
+                    status_code=400,
+                    detail="This PDF looks like a scan or photo saved as a PDF rather than a typed document - automatic reading of a scan isn't accurate enough yet to give you a real result. If you have the original Word file, or a PDF that was typed/printed digitally (not scanned), upload that instead."
+                )
 
             raw_text = await asyncio.to_thread(extract_text_from_file, content, filename)
 
@@ -652,6 +668,12 @@ async def convert_document(
             "layout_blocks": converted_layout
         })
         
+    except HTTPException:
+        # An intentional rejection (e.g. the image/scanned-PDF check above)
+        # must reach the client with its own status and message, not get
+        # caught below and re-wrapped into a 500 with a mangled
+        # "<status>: <detail>" string.
+        raise
     except Exception as e:
         print(f"Error during conversion: {e}")
         raise HTTPException(status_code=500, detail=str(e))

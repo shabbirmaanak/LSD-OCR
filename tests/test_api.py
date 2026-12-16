@@ -40,8 +40,13 @@ def test_convert_endpoint():
     assert data["replacements_count"] == 3
 
 
-def test_image_convert_endpoint():
-    # Read sample image bytes
+def test_image_convert_endpoint_rejected():
+    # /api/convert deliberately rejects an image upload as a conversion
+    # result: OCR has no trained handwriting model and unreliable
+    # printed-text accuracy, so handing back its output as a "result"
+    # looks like the tool is broken rather than like an unsupported input.
+    # (The handwriting-sample-collection flow this image type still serves,
+    # at /api/handwriting-samples, is a separate endpoint and unaffected.)
     sample_img_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "sample_data", "sample_lsd.png"))
     if os.path.exists(sample_img_path):
         with open(sample_img_path, "rb") as f:
@@ -50,10 +55,27 @@ def test_image_convert_endpoint():
             "/api/convert",
             files={"file": ("sample_lsd.png", io.BytesIO(img_bytes), "image/png")}
         )
-        assert response.status_code == 200
-        data = response.json()
-        assert data["success"] is True
-        assert "converted_text" in data
+        assert response.status_code == 400
+        assert "photo" in response.json()["detail"].lower() or "scan" in response.json()["detail"].lower()
+
+
+def test_scanned_pdf_convert_endpoint_rejected():
+    # A PDF with no real text layer at all (the simplest stand-in for a
+    # scanned/photographed page saved as PDF) must be rejected the same
+    # way a raw image is, for the same reason - see
+    # test_image_convert_endpoint_rejected above.
+    import fitz
+    doc = fitz.open()
+    doc.new_page()
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    response = client.post(
+        "/api/convert",
+        files={"file": ("blank_scan.pdf", io.BytesIO(pdf_bytes), "application/pdf")}
+    )
+    assert response.status_code == 400
+    assert "scan" in response.json()["detail"].lower()
 
 
 def test_convert_endpoint_via_blob_url(monkeypatch):

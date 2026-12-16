@@ -707,6 +707,30 @@ document.addEventListener('DOMContentLoaded', () => {
         updateStatus(`Uploading & extracting ${file.name}...`, true);
         showPreloader("Extracting & Converting Document...", "Applying Lisan al-Dawat rules and preserving original layout");
 
+        // The server now rejects an image upload as a conversion result (OCR
+        // isn't accurate enough yet to hand back as a real result - see the
+        // /api/convert rejection below), but the handwriting-sample
+        // collection pipeline (the banner below, and /api/handwriting-samples)
+        // still needs that same image: it never depended on the server
+        // echoing the file back, only on having it client-side. Reading it
+        // here, before the convert call even starts, means that pipeline
+        // keeps working whether or not the server accepts this upload as a
+        // conversion.
+        const isImageFile = /\.(png|jpe?g|webp|bmp|tiff?)$/i.test(file.name);
+        if (isImageFile) {
+            try {
+                const base64 = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result);
+                    reader.onerror = reject;
+                    reader.readAsDataURL(file);
+                });
+                setUploadedImage(file, base64);
+            } catch (err) {
+                console.error("Could not read image for handwriting preview:", err);
+            }
+        }
+
         try {
             const presetSelect = document.getElementById('preset-select');
             const preset = presetSelect ? presetSelect.value : 'alkanz_normal';
@@ -810,7 +834,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     updateStatus(`Document ${data.filename} extracted & converted successfully!`, false);
                 }
             } else {
-                alert("Error processing document: " + (data.detail || "Unknown error"));
+                // Not a blocking alert(): for an image or scanned PDF this is
+                // an expected, informative rejection (see /api/convert), not
+                // a crash - and a blocking alert would also step on the
+                // handwriting banner this same upload may have just shown.
+                const message = data.detail || "Could not process this document.";
+                updateStatus(message, true);
+                if (window.showToast) window.showToast(message, "error");
             }
         } catch (err) {
             console.error("File convert error:", err);

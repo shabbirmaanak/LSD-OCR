@@ -51,18 +51,15 @@ def parse_pdf_via_ocr(file_bytes: bytes) -> str:
         return ""
 
 
-def parse_pdf(file_bytes: bytes) -> str:
+def _extract_pdf_text_layer(file_bytes: bytes) -> "tuple[str, float]":
     """
-    Extracts text from PDF file bytes using PyMuPDF (fitz).
-    A real text layer always wins over OCR, however much of the page a
-    background image or decorative border covers - that says nothing
-    about whether the page actually has typed content, and a typed
-    document must never be routed through OCR (local, or the remote
-    ocr-service, which can take minutes to wake from a cold start) just
-    because of its artwork. OCR is only used as a last resort: when
-    there's no text layer at all, or it's so sparse per page that it
-    looks like leftover garbage from an earlier failed OCR pass on a
-    genuine scan, rather than real content.
+    The non-OCR half of PDF text extraction, shared by `parse_pdf` (which
+    falls back to OCR when this comes up empty/sparse) and `pdf_looks_scanned`
+    (which uses the exact same signal to decide whether to even attempt OCR,
+    without paying for an OCR pass just to check). Returns (best_text,
+    chars_per_page) - the same density signal a real typed page reliably
+    clears by a wide margin, and a genuine scan's leftover/empty text layer
+    reliably does not.
     """
     legacy_text = ""
     try:
@@ -88,11 +85,44 @@ def parse_pdf(file_bytes: bytes) -> str:
         print(f"PyMuPDF text extraction error: {e}")
 
     best_text = legacy_text or plain_text
+    chars_per_page = (len(best_text) / page_count) if page_count else len(best_text)
+    return best_text, chars_per_page
+
+
+def pdf_looks_scanned(file_bytes: bytes) -> bool:
+    """
+    True when a PDF has no real typed text layer (or one too sparse to be
+    real content, vs. leftover OCR garbage from an earlier pass) - i.e. the
+    case `parse_pdf` would otherwise silently hand off to OCR. Lets a caller
+    that doesn't want that OCR fallback (an OCR engine with no trained
+    handwriting model, and whose printed-text accuracy is a known, separate
+    problem - see the scanned-PDF OCR accuracy investigation) reject the
+    upload with a clear, honest message instead of returning a result that
+    looks like the tool is broken.
+    """
+    best_text, chars_per_page = _extract_pdf_text_layer(file_bytes)
+    # Same density threshold parse_pdf uses to decide a text layer is real.
+    return not (best_text and chars_per_page >= 20)
+
+
+def parse_pdf(file_bytes: bytes) -> str:
+    """
+    Extracts text from PDF file bytes using PyMuPDF (fitz).
+    A real text layer always wins over OCR, however much of the page a
+    background image or decorative border covers - that says nothing
+    about whether the page actually has typed content, and a typed
+    document must never be routed through OCR (local, or the remote
+    ocr-service, which can take minutes to wake from a cold start) just
+    because of its artwork. OCR is only used as a last resort: when
+    there's no text layer at all, or it's so sparse per page that it
+    looks like leftover garbage from an earlier failed OCR pass on a
+    genuine scan, rather than real content.
+    """
+    best_text, chars_per_page = _extract_pdf_text_layer(file_bytes)
 
     # A real typed page in this script normally runs to hundreds of
     # characters; a handful of characters per page is the signature of a
     # scan whose embedded text layer is leftover OCR garbage, not content.
-    chars_per_page = (len(best_text) / page_count) if page_count else len(best_text)
     if best_text and chars_per_page >= 20:
         return best_text
 
