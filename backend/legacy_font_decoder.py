@@ -637,6 +637,27 @@ def _font_uses_broken_tounicode(
     return checked >= 6 and mismatched / checked >= 0.4
 
 
+def _canonical_font_name(raw_name: str, known_names) -> str:
+    """
+    page.get_texttrace()'s per-span `font` field is silently truncated by
+    PyMuPDF for a long font name (observed cut to 24 bytes), while
+    page.get_fonts() reports that same font's real, untruncated name. Every
+    dict below is keyed by the real name, so a truncated span name is a
+    lookup miss - not an error, just a quiet `None`/empty-tuple default -
+    which routes every single span drawn in that font past legacy decoding
+    entirely, as if the font were never recognized as legacy at all. Recovers
+    the real name when the truncated one is an unambiguous prefix of exactly
+    one known name; otherwise returns it unchanged (an untruncated name is
+    already an exact match and returned immediately above).
+    """
+    if raw_name in known_names:
+        return raw_name
+    matches = [n for n in known_names if n.startswith(raw_name)]
+    if len(matches) == 1:
+        return matches[0]
+    return raw_name
+
+
 def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
     """
     Reconstructs a PDF's text when any page uses a known legacy LSD font,
@@ -683,7 +704,7 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                 chars = span.get("chars", [])
                 if not chars:
                     continue
-                font_name = span.get("font", "")
+                font_name = _canonical_font_name(span.get("font", ""), clean_name_to_xrefs.keys())
                 samples = sample_by_name.setdefault(font_name, [])
                 if len(samples) < _SAMPLE_CAP:
                     for c in chars:
@@ -800,7 +821,7 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                 chars = span.get("chars", [])
                 if not chars:
                     continue
-                font_name = span.get("font", "")
+                font_name = _canonical_font_name(span.get("font", ""), clean_name_to_xrefs.keys())
                 bbox = span.get("bbox")
                 signature = (font_name, bbox, tuple((c[0], c[1]) for c in chars))
                 if signature in seen_spans:
