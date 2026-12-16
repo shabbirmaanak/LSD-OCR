@@ -11,7 +11,13 @@ import sys
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from backend.legacy_font_decoder import _embedded_glyph_order, _char_from_glyph_name, decode_glyph_run
+from backend.legacy_font_decoder import (
+    _embedded_glyph_order,
+    _char_from_glyph_name,
+    _canonical_font_name,
+    decode_glyph_run,
+    decode_pdf_with_legacy_fonts,
+)
 
 FONT_PATH = os.path.join(os.path.dirname(__file__), "..", "frontend", "fonts", "Al-Kanz.ttf")
 FONT_FILENAME = "Al-Kanz.ttf"
@@ -57,3 +63,40 @@ def test_shared_state_handles_distinct_glyph_subsets_without_cross_contamination
     fresh_b = decode_glyph_run(FONT_BYTES, FONT_FILENAME, half_b)
     assert out_a == fresh_a
     assert out_b == fresh_b
+
+
+def test_canonical_font_name_recovers_truncated_name():
+    # page.get_texttrace() has been observed to silently truncate a long
+    # font `font` field (cut to 24 bytes) while page.get_fonts() reports
+    # the font's real, untruncated name - a lookup keyed by the truncated
+    # span name must still resolve to the real one when it's an
+    # unambiguous prefix match, or every span drawn in that font silently
+    # skips legacy decoding entirely (see decode_pdf_with_legacy_fonts).
+    known = {"AL-FATEMI(Lisaan-ud-Dawat)", "Taheri", "Times New Roman"}
+    assert _canonical_font_name("AL-FATEMI(Lisaan-ud-Dawa", known) == "AL-FATEMI(Lisaan-ud-Dawat)"
+    # Exact and unrelated names are returned unchanged.
+    assert _canonical_font_name("Taheri", known) == "Taheri"
+    assert _canonical_font_name("Unknown Font", known) == "Unknown Font"
+    # An ambiguous prefix (matches more than one known name) is left
+    # unchanged rather than guessed at.
+    ambiguous = {"ABCDEF+Foo", "ABCDEF+FooBar"}
+    assert _canonical_font_name("ABCDEF+Foo", ambiguous) == "ABCDEF+Foo"
+
+
+def test_jafar_ni_fitnat_title_decodes_correctly():
+    # Regression test for a real production bug: this book's embedded font
+    # is named "AL-FATEMI(Lisaan-ud-Dawat)" (26 characters), long enough to
+    # hit the get_texttrace() truncation above, which silently routed every
+    # span of the book's body text past legacy decoding entirely and
+    # produced near-total gibberish instead of readable text. The title
+    # line ("لعين جعفر ني فتنة", "La'een Jafar ni Fitnat") is a clear,
+    # unambiguous signal that decoding is actually happening correctly.
+    fixture_path = os.path.join(
+        os.path.dirname(__file__), "fixtures", "jafar_ni_fitnat_sample.pdf"
+    )
+    with open(fixture_path, "rb") as f:
+        pdf_bytes = f.read()
+
+    text = decode_pdf_with_legacy_fonts(pdf_bytes)
+    assert text is not None
+    assert "لعين جعفر ني فتنة" in text

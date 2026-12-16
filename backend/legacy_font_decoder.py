@@ -385,6 +385,30 @@ def _build_ligature_entries(
     to the atlas labeled with the full two-character string, closing the
     whole class of bug at once instead of one reported pair at a time.
 
+    Extending this same sweep to three-letter runs (to catch whole-word
+    pre-composed glyphs like Kanz-al-Lulu's "گلا") was tried and reverted:
+    a full three-letter sweep (132,651 combinations) does find real
+    whole-chunk glyphs, but across the full combination space it also
+    reliably turns up combinations that collapse to a single glyph in
+    HarfBuzz's output - in isolation, exactly the same test already proven
+    safe at two letters - without that being a real, dedicated ligature the
+    font's designer intended; it is some other shape (observed: a generic,
+    visually nondescript composite) that then coincidentally outscores a
+    real, already-correct match elsewhere in an unrelated real document.
+    Confirmed by a direct regression diff against known-good sample output
+    both with and without flanking the candidate by neighbor letters (to
+    test contextual ligatures too): "سحئي" corrupted to "خهـئي", "تمين"
+    corrupted to "تميطط", "سبهو" corrupted to "سظظو", among others, none of
+    them anywhere near the three-letter chunk the sweep was meant to add.
+    `protect_vectors` only guards a newly found candidate against the
+    *known* fallback-font stand-ins and (if this were reinstated)
+    already-confirmed shorter entries - it cannot anticipate every
+    already-correct real single/pair-letter match a brand-new, unvetted
+    three-letter candidate might coincidentally outscore, so the blind
+    combinatorial sweep that works at length two is not safe to extend to
+    length three without some independent way to tell a genuine dedicated
+    ligature apart from an incidental one-glyph collapse.
+
     `protect_vectors`, when given, are reference shapes for letters this
     font cannot represent through HarfBuzz shaping *at all* (e.g. Al-Kanz
     has no reachable glyph for "ے" under any input text, confirmed by
@@ -747,6 +771,23 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
         if not any(v is not None for v in font_decision.values()):
             return None
 
+        # Defensive self-check against the exact bug class _canonical_font_name
+        # fixes: a font drawn with real text (it has samples) but absent from
+        # clean_name_to_xrefs (built from page.get_fonts()) means some other
+        # name mismatch neither that helper nor the checks below catch is
+        # silently routing this font's text past legacy decoding entirely -
+        # with no exception, no empty result, nothing a user-facing error
+        # could ever surface. Logged so a server log is what catches the next
+        # version of this, not a user reporting unreadable output.
+        for _fn, _samples in sample_by_name.items():
+            if _fn not in clean_name_to_xrefs and len(_samples) >= 5:
+                print(
+                    f"legacy_font_decoder: font {_fn!r} drawn with "
+                    f"{len(_samples)} sampled chars has no matching font "
+                    f"object from page.get_fonts() - its text will bypass "
+                    f"legacy decoding entirely."
+                )
+
         def _resolve_xref(font_name: str, chars: list) -> Optional[int]:
             """
             Which single embedded font object this specific span's glyph
@@ -802,6 +843,12 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
         # own docstring for why this matters for documents with many pages.
         font_state_cache: Dict[int, dict] = {}
         pages_text: List[str] = []
+        # Counts spans that were classified as legacy (font_decision says so)
+        # but whose embedded font object _resolve_xref couldn't pin down, so
+        # they fall through to trusting the PDF's own (for these fonts,
+        # unreliable) text below instead of ever reaching decode_glyph_run -
+        # a second silent-bypass shape, distinct from the one checked above.
+        legacy_bypass_counts: Dict[str, int] = {}
 
         for tt in page_tt_cache:
             rows = []  # (y0, x0, font_name, [(unicode_cp, gid, origin), ...], bbox)
@@ -960,6 +1007,7 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                             if has_letter and bbox:
                                 prev_letter_edge = bbox[2] if cluster_is_latin else bbox[0]
                             continue
+                        legacy_bypass_counts[font_name] = legacy_bypass_counts.get(font_name, 0) + 1
                     # Non-legacy font on this line: trust PyMuPDF's own unicode
                     # value for actual letters/diacritics. Its literal space
                     # character (0x20) is trusted too, with one exception: a
@@ -1035,6 +1083,16 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
             _flush_quran_buffer()
 
             pages_text.append(_fix_known_misdecodes("".join(merged_parts).strip("\n")))
+
+        for _fn, _count in legacy_bypass_counts.items():
+            if _count >= 5:
+                print(
+                    f"legacy_font_decoder: font {_fn!r} is classified as "
+                    f"legacy but {_count} of its spans had no resolvable "
+                    f"embedded font object, so they bypassed decoding and "
+                    f"fell back to the PDF's own (for this font, unreliable) "
+                    f"text instead."
+                )
 
         return "\n\n".join(pages_text).strip()
     finally:
