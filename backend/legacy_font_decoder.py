@@ -274,6 +274,59 @@ def _render_glyph_bitmap(face: "freetype.Face", gid: int) -> np.ndarray:
     return canvas
 
 
+def _span_is_latinish(chars: list) -> bool:
+    """
+    True when a span's own PDF-reported codepoints are predominantly ASCII
+    Latin letters/digits rather than Arabic/Lisan-al-Dawat script. A DTP
+    tool can genuinely draw an auto-inserted field (e.g. a page number) from
+    a *different* embedded font object than the hand-typed label text right
+    next to it on the very same physical printed line (confirmed on a real
+    document: a page-footer line "ص1 من4" where the Arabic label glyphs and
+    the Latin-named digit glyphs are each only correctly resolvable against
+    one specific one of two same-size candidate font objects, and that
+    object differs between the label and the digits) - so a continuity hint
+    gathered from one kind of content must never be handed to the other.
+    """
+    real_chars = [c for c in chars if c[0] and c[0] != 32]
+    if not real_chars:
+        return False
+    latin_count = sum(
+        1 for c in real_chars if 0x0041 <= c[0] <= 0x024F or 0x0030 <= c[0] <= 0x0039
+    )
+    return latin_count / len(real_chars) > 0.5
+
+
+def _span_is_digit_only(chars: list) -> bool:
+    """
+    True when every one of this span's own PDF-reported codepoints (space
+    aside) is a digit - as opposed to a letter, punctuation, or an
+    undecodable sentinel such as the Unicode replacement character.
+
+    A digit glyph's reported codepoint is exactly the one case where
+    `_span_is_latinish` above cannot be trusted to mean what it normally
+    means: confirmed on a real document where a numbered-list marker's "1."
+    is genuinely a Lisan al-Dawat/Arabic-Indic "١." in the font that
+    actually drew it, not the literal ASCII "1." its own reported codepoint
+    says - so classifying it as "Latin content" and handing it a Latin-text
+    anchor (correctly discriminating for actual English prose elsewhere on
+    the very same line) picked the wrong one of two font objects that
+    otherwise tied. A letter's reported codepoint does not have this
+    problem (a reported "x" is never secretly some other letter instead),
+    and neither does an undecodable sentinel like the replacement character
+    (confirmed on another real document: a dedicated heh-reh ligature glyph
+    with no ToUnicode entry at all, reported as exactly that sentinel,
+    whose correct font object *is* only findable through this same
+    continuity - see `_resolve_xref`'s docstring). Only the digit case is
+    excluded here, from being anchor-worthy evidence and from looking one
+    up, falling back to this module's plain, pre-existing tie-break either
+    way.
+    """
+    real_chars = [c for c in chars if c[0] and c[0] != 32]
+    if not real_chars:
+        return False
+    return all(unicodedata.category(chr(c[0])) in ("Nd", "No", "Nl") for c in real_chars)
+
+
 def _shape(font: "hb.Font", word: str) -> List[Tuple[int, int]]:
     """Shapes `word` through HarfBuzz, returns [(glyph_id, source_char_index), ...]."""
     buf = hb.Buffer()
@@ -788,7 +841,65 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                     f"legacy decoding entirely."
                 )
 
-        def _resolve_xref(font_name: str, chars: list) -> Optional[int]:
+        def _score_xref_candidates(font_name: str, chars: list) -> Tuple[Optional[int], float, List[int], bool]:
+            """
+            Scores every embedded font object sharing `font_name` against
+            this specific span's own glyph indices, without any tie-break -
+            `_resolve_xref` below applies the tie-break and is the only
+            other caller. Split out so a cluster's spans can be scanned
+            once, ahead of resolving any of them, to find one with real,
+            *discriminating* positive evidence for that cluster's physical
+            line (see `_resolve_xref`'s docstring for why that matters).
+
+            Returns (best_xref, best_score, pool_xrefs, is_unique).
+            A candidate whose own glyph table is too small to contain one of
+            this span's indices is never right, so only large-enough
+            candidates ("pool") are scored at all; best_score is 0.0 (not an
+            error) whenever no candidate's glyph *names* agree with the
+            PDF's own reported codepoints for this span - the ordinary case
+            for the broken-ToUnicode body text this whole module exists to
+            decode, not a sign that something failed.
+
+            `is_unique` is only True when exactly one candidate achieves
+            best_score and best_score > 0: a plain space or ordinary
+            punctuation glyph routinely has the *same* standard glyph name
+            (and so the same agreement score) in every one of several font
+            objects sharing one font name - real agreement, but no help at
+            all telling those objects apart, so it must not get treated as
+            if it positively identified one specific object the way a
+            letter whose name agrees in only one candidate does.
+            """
+            candidates = list(clean_name_to_xrefs.get(font_name, ()))
+            if not candidates:
+                return None, -1.0, [], False
+            if len(candidates) == 1:
+                return candidates[0], 1.0, candidates, False
+
+            needed = max((c[1] for c in chars if c[1] is not None and c[1] >= 0), default=-1)
+            sized = [(x, len(_embedded_glyph_order(font_bytes_cache[x]))) for x in candidates]
+            fits = [(x, n) for x, n in sized if n > needed]
+            pool = fits if fits else sized
+
+            best_xref, best_score, best_size = None, -1.0, None
+            scores: List[float] = []
+            for xref, size in pool:
+                glyph_order = _embedded_glyph_order(font_bytes_cache[xref])
+                agree = total = 0
+                for cp, gid in ((c[0], c[1]) for c in chars):
+                    if gid is None or gid < 0 or not (0 <= gid < len(glyph_order)) or not cp:
+                        continue
+                    total += 1
+                    named = _char_from_glyph_name(glyph_order[gid])
+                    if named and len(named) == 1 and ord(named) == cp:
+                        agree += 1
+                score = (agree / total) if total else 0.0
+                scores.append(score)
+                if score > best_score or (score == best_score and (best_size is None or size < best_size)):
+                    best_xref, best_score, best_size = xref, score, size
+            is_unique = best_score > 0 and scores.count(best_score) == 1
+            return best_xref, best_score, [x for x, _ in pool], is_unique
+
+        def _resolve_xref(font_name: str, chars: list, preferred_xref: Optional[int] = None) -> Optional[int]:
             """
             Which single embedded font object this specific span's glyph
             indices actually belong to, when more than one object shares
@@ -805,37 +916,39 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
             it is normally exactly right - so whichever candidate's own
             glyph *names* agree with those reported values most often, for
             this span's actual glyphs, is almost certainly the real one.
-            Perfect agreement either way settles it outright; with no
-            agreement at all (as for most of the real body text, which is
-            why this module exists) the smallest candidate that fits is
-            kept as the safest default, same as when no span-level
-            evidence is available at all.
+            Perfect agreement either way settles it outright.
+
+            With no agreement at all for ANY candidate (as for most of the
+            real body text, which is why this module exists), a span this
+            short can have no real evidence of its own at all - confirmed
+            on a real document (a one-glyph span whose only reported
+            codepoint was the Unicode replacement character, for a
+            dedicated heh-reh ligature glyph with no ToUnicode entry at
+            all): two six-way-ambiguous font objects both "fit" (both
+            large enough to contain that glyph index), one by genuine
+            coincidence names that same index after a Latin letter ("x")
+            while the other leaves it unnamed (correctly falling through to
+            shape-matching) - and the previous flat "smallest candidate
+            that fits" tie-break, having no real signal to go on either,
+            happened to prefer the wrong (Latin-naming) one, stamping a
+            stray Latin letter into Lisan al-Dawat prose exactly the way
+            the comment on `_SYMBOL_REF_CODEPOINTS` above already documents
+            for shape-matching's own atlas. `preferred_xref` - the font
+            object a sibling span *on the same physical printed line*
+            already resolved with real agreement, if any - is a much
+            better-grounded default for this zero-evidence case: a DTP
+            tool's per-text-box font subsetting means every span on one
+            printed line is overwhelmingly drawn from the very same font
+            object, so a line that gives firm evidence anywhere on it is
+            good evidence for the rest of that same line too. It is used
+            only when every real candidate is tied at zero agreement, never
+            to override a candidate that actually has its own evidence.
             """
-            candidates = list(clean_name_to_xrefs.get(font_name, ()))
-            if not candidates:
+            best_xref, best_score, pool, _ = _score_xref_candidates(font_name, chars)
+            if best_xref is None:
                 return None
-            if len(candidates) == 1:
-                return candidates[0]
-
-            needed = max((c[1] for c in chars if c[1] is not None and c[1] >= 0), default=-1)
-            sized = [(x, len(_embedded_glyph_order(font_bytes_cache[x]))) for x in candidates]
-            fits = [(x, n) for x, n in sized if n > needed]
-            pool = fits if fits else sized
-
-            best_xref, best_score, best_size = None, -1.0, None
-            for xref, size in pool:
-                glyph_order = _embedded_glyph_order(font_bytes_cache[xref])
-                agree = total = 0
-                for cp, gid in ((c[0], c[1]) for c in chars):
-                    if gid is None or gid < 0 or not (0 <= gid < len(glyph_order)) or not cp:
-                        continue
-                    total += 1
-                    named = _char_from_glyph_name(glyph_order[gid])
-                    if named and len(named) == 1 and ord(named) == cp:
-                        agree += 1
-                score = (agree / total) if total else 0.0
-                if score > best_score or (score == best_score and (best_size is None or size < best_size)):
-                    best_xref, best_score, best_size = xref, score, size
+            if best_score <= 0 and preferred_xref is not None and preferred_xref in pool:
+                return preferred_xref
             return best_xref
 
         # One decode_glyph_run `state` dict per embedded font (xref), reused
@@ -910,6 +1023,23 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
             # citation (e.g. an introductory phrase followed by the ayah).
             flat_fragments: List[Tuple[str, bool]] = []
             for cluster in clusters:
+                # Which embedded font object (see _resolve_xref's docstring)
+                # a sibling span elsewhere on this same physical line
+                # already resolved with real agreement, per font name -
+                # computed once per line, ahead of resolving any individual
+                # span below, since the anchor span for a given font name
+                # can come after the ambiguous one in RTL reading order.
+                cluster_font_anchor: Dict[Tuple[str, bool], int] = {}
+                for _, _cf_name, _cf_chars, _ in cluster:
+                    if _span_is_digit_only(_cf_chars):
+                        continue
+                    _cf_key = (_cf_name, _span_is_latinish(_cf_chars))
+                    if _cf_key in cluster_font_anchor or font_decision.get(_cf_name) is None:
+                        continue
+                    _cf_xref, _cf_score, _, _cf_unique = _score_xref_candidates(_cf_name, _cf_chars)
+                    if _cf_xref is not None and _cf_score > 0 and _cf_unique:
+                        cluster_font_anchor[_cf_key] = _cf_xref
+
                 # Tracks the left edge of the most recent span that drew a real
                 # letter (not a bare diacritic), to size-up the horizontal gap
                 # before the next one. Some fonts (e.g. Quranic typesetting
@@ -996,7 +1126,11 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                     is_quran_span = "quran" in _font_name_lower or "qcf" in _font_name_lower
                     legacy_filename = font_decision.get(font_name)
                     if legacy_filename is not None:
-                        xref = _resolve_xref(font_name, chars)
+                        preferred_xref = (
+                            cluster_font_anchor.get((font_name, _span_is_latinish(chars)))
+                            if not _span_is_digit_only(chars) else None
+                        )
+                        xref = _resolve_xref(font_name, chars, preferred_xref)
                         if xref is not None:
                             glyph_ids = [c[1] for c in chars]
                             decoded = decode_glyph_run(
