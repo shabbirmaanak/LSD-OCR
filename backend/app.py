@@ -9,6 +9,7 @@ import base64
 import asyncio
 import hashlib
 import hmac
+import re
 import time
 import uuid
 import requests
@@ -115,9 +116,35 @@ def _client_ip(request: Optional[Request]) -> str:
         return ""
 
 
+_ANON_ID_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+
+
+def _anon_client_id(request: Optional[Request]) -> str:
+    """The browser-generated, localStorage-persisted anonymous ID sent by
+    frontend/js/anon-id.js, if any (older cached pages, API-only callers,
+    and browsers with JS/storage disabled never send one)."""
+    if request is None:
+        return ""
+    try:
+        raw = (request.headers.get("x-anon-id", "") or "").strip()
+    except Exception:
+        return ""
+    return raw if _ANON_ID_RE.match(raw) else ""
+
+
 def _user_hash(request: Optional[Request]) -> str:
-    """A salted, one-way hash of the caller's IP, used only to estimate how
-    many distinct people used a tool -- the raw IP is never stored."""
+    """A salted, one-way hash identifying the caller, used only to estimate
+    how many distinct people used a tool -- never the raw IP or anonymous ID
+    itself. Prefers the client's persisted anonymous ID over its IP address:
+    a phone's IP on mobile data is reassigned by the carrier far more often
+    than a real visitor actually changes, which otherwise inflates "distinct
+    people" by counting the same person's phone as many different people."""
+    anon_id = _anon_client_id(request)
+    if anon_id:
+        try:
+            return hmac.new(USAGE_SALT.encode("utf-8"), f"anon:{anon_id}".encode("utf-8"), hashlib.sha256).hexdigest()[:16]
+        except Exception:
+            pass
     ip = _client_ip(request)
     if not ip:
         return ""
