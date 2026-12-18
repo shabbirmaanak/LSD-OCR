@@ -702,6 +702,35 @@ document.addEventListener('DOMContentLoaded', () => {
     // room for multipart/form overhead.
     const BLOB_UPLOAD_THRESHOLD_BYTES = 4 * 1024 * 1024;
 
+    // A browser's own File.type sniffing is unreliable for exactly the
+    // formats this tool accepts - confirmed report: a large upload failing
+    // specifically on the Vercel Blob path (small files go straight through
+    // /api/convert's multipart body instead, which only ever looks at the
+    // filename extension and never hits this). Blob's upload token enforces
+    // an allowlist of content types; some mobile browsers/file pickers
+    // report "" or "application/octet-stream" for a perfectly normal PDF or
+    // .docx, which that allowlist then rejects. Deriving the content type
+    // from the filename extension ourselves - the same source of truth the
+    // backend already uses - removes the dependency on that sniffing
+    // entirely instead of trying to allowlist every misreported value.
+    const EXTENSION_MIME_TYPES = {
+        pdf: 'application/pdf',
+        docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        txt: 'text/plain',
+        png: 'image/png',
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        webp: 'image/webp',
+        bmp: 'image/bmp',
+        tif: 'image/tiff',
+        tiff: 'image/tiff',
+    };
+
+    function mimeTypeForFilename(filename) {
+        const ext = (filename.split('.').pop() || '').toLowerCase();
+        return EXTENSION_MIME_TYPES[ext] || 'application/octet-stream';
+    }
+
     async function uploadAndConvertFile(file) {
         const isLargeFile = file.size > BLOB_UPLOAD_THRESHOLD_BYTES;
         updateStatus(`Uploading & extracting ${file.name}...`, true);
@@ -781,6 +810,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 try {
                     blobResult = await upload(file.name, file, {
                         access: 'private',
+                        contentType: mimeTypeForFilename(file.name),
                         handleUploadUrl: '/api/blob-upload-token',
                         multipart: true,
                         abortSignal: uploadController.signal,
