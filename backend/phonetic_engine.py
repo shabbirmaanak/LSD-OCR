@@ -89,20 +89,17 @@ def _escape(s: str) -> str:
     return html.escape(s, quote=False)
 
 
-# English word core: letters, apostrophes, hyphens - matches transliterate.js's
-# former client-side regex exactly (ASCII \w, to mirror JS's default \w semantics).
-_WORD_RE = re.compile(r"^([^\w]*)([\w'\-]*)([^\w]*)$", re.ASCII)
+# English word core: letters, apostrophes, hyphens (ASCII \w, to mirror JS's
+# default \w semantics). Splitting the whole phrase on runs of this class -
+# rather than only trimming lead/trail punctuation off of whitespace-delimited
+# tokens - means words separated by dots, commas or other symbols with no space
+# between them ("thai..mein", "karis...maula") are still found and converted
+# individually, with the separating punctuation passed through untouched.
+_WORD_RUN_RE = re.compile(r"[\w'\-]+", re.ASCII)
 
-# LSD word core: the Arabic Unicode block (U+0600-U+06FF), everything else (incl.
-# ASCII word chars) is leading/trailing punctuation to pass through untouched.
-_LSD_RE = re.compile(r"^([^؀-ۿ\w]*)([؀-ۿ]*)([^؀-ۿ\w]*)$")
-
-
-def _split_core(tok: str, pattern: "re.Pattern") -> Tuple[str, str, str]:
-    m = pattern.match(tok)
-    if m and m.group(2):
-        return m.group(1), m.group(2), m.group(3)
-    return "", "", tok
+# LSD word core: runs of the Arabic Unicode block (U+0600-U+06FF). Same
+# reasoning as _WORD_RUN_RE above, for the reverse direction.
+_LSD_RUN_RE = re.compile(r"[؀-ۿ]+")
 
 
 def convert_text(text: str) -> Dict[str, str]:
@@ -111,52 +108,43 @@ def convert_text(text: str) -> Dict[str, str]:
     if not text:
         return {"html": "", "plainText": ""}
 
-    tokens = re.split(r"(\s+)", text)
+    tokens = _WORD_RUN_RE.split(text)
+    matches = _WORD_RUN_RE.findall(text)
     out_html = []
     out_plain = []
 
-    for tok in tokens:
-        if tok == "" or tok.isspace():
-            out_html.append(tok)
-            out_plain.append(tok)
-            continue
-
-        lead, core, trail = _split_core(tok, _WORD_RE)
-        if not core:
+    for i, tok in enumerate(tokens):
+        if tok:
             out_html.append(_escape(tok))
             out_plain.append(tok)
+        if i >= len(matches):
             continue
+        core = matches[i]
 
         converted, trust, candidates = transliterate_word(core)
-        out_plain.append(lead + converted + trail)
+        out_plain.append(converted)
 
         if trust == "dictionary":
-            out_html.append(_escape(lead) + _escape(converted) + _escape(trail))
+            out_html.append(_escape(converted))
         elif trust == "ambiguous":
             options_json = _escape(json.dumps(candidates, ensure_ascii=False))
             out_html.append(
-                _escape(lead)
-                + f'<span class="phonetic-ambiguous" data-word="{_escape(core)}" '
-                  f'data-options="{options_json}" '
-                  f'title="\'{_escape(core)}\' matches more than one word - click to choose which one">'
-                  f'{_escape(converted)}</span>'
-                + _escape(trail)
+                f'<span class="phonetic-ambiguous" data-word="{_escape(core)}" '
+                f'data-options="{options_json}" '
+                f'title="\'{_escape(core)}\' matches more than one word - click to choose which one">'
+                f'{_escape(converted)}</span>'
             )
         elif trust == "community":
             out_html.append(
-                _escape(lead)
-                + f'<span class="phonetic-community" data-word="{_escape(core)}" '
-                  f'title="\'{_escape(core)}\' was added by the community, not yet reviewed - click to confirm or correct it">'
-                  f'{_escape(converted)}</span>'
-                + _escape(trail)
+                f'<span class="phonetic-community" data-word="{_escape(core)}" '
+                f'title="\'{_escape(core)}\' was added by the community, not yet reviewed - click to confirm or correct it">'
+                f'{_escape(converted)}</span>'
             )
         else:
             out_html.append(
-                _escape(lead)
-                + f'<span class="phonetic-unverified" data-word="{_escape(core)}" '
-                  f'title="\'{_escape(core)}\' isn\'t in the dictionary yet - click to suggest the correct spelling">'
-                  f'{_escape(converted)}</span>'
-                + _escape(trail)
+                f'<span class="phonetic-unverified" data-word="{_escape(core)}" '
+                f'title="\'{_escape(core)}\' isn\'t in the dictionary yet - click to suggest the correct spelling">'
+                f'{_escape(converted)}</span>'
             )
 
     return {"html": "".join(out_html), "plainText": "".join(out_plain)}
@@ -168,52 +156,43 @@ def convert_text_reverse(text: str) -> Dict[str, str]:
     if not text:
         return {"html": "", "plainText": ""}
 
-    tokens = re.split(r"(\s+)", text)
+    tokens = _LSD_RUN_RE.split(text)
+    matches = _LSD_RUN_RE.findall(text)
     out_html = []
     out_plain = []
 
-    for tok in tokens:
-        if tok == "" or tok.isspace():
-            out_html.append(tok)
-            out_plain.append(tok)
-            continue
-
-        lead, core, trail = _split_core(tok, _LSD_RE)
-        if not core:
+    for i, tok in enumerate(tokens):
+        if tok:
             out_html.append(_escape(tok))
             out_plain.append(tok)
+        if i >= len(matches):
             continue
+        core = matches[i]
 
         converted, trust, candidates = transliterate_word_reverse(core)
-        out_plain.append(lead + converted + trail)
+        out_plain.append(converted)
 
         if trust == "dictionary":
-            out_html.append(_escape(lead) + _escape(converted) + _escape(trail))
+            out_html.append(_escape(converted))
         elif trust == "ambiguous":
             options_json = _escape(json.dumps(candidates, ensure_ascii=False))
             out_html.append(
-                _escape(lead)
-                + f'<span class="phonetic-ambiguous" data-word="{_escape(converted)}" data-lsd-word="{_escape(core)}" '
-                  f'data-options="{options_json}" '
-                  f'title="More than one accepted spelling - click to choose which one">'
-                  f'{_escape(converted)}</span>'
-                + _escape(trail)
+                f'<span class="phonetic-ambiguous" data-word="{_escape(converted)}" data-lsd-word="{_escape(core)}" '
+                f'data-options="{options_json}" '
+                f'title="More than one accepted spelling - click to choose which one">'
+                f'{_escape(converted)}</span>'
             )
         elif trust == "community":
             out_html.append(
-                _escape(lead)
-                + f'<span class="phonetic-community" data-word="{_escape(converted)}" data-lsd-word="{_escape(core)}" '
-                  f'title="Added by the community, not yet reviewed - click to confirm or correct it">'
-                  f'{_escape(converted)}</span>'
-                + _escape(trail)
+                f'<span class="phonetic-community" data-word="{_escape(converted)}" data-lsd-word="{_escape(core)}" '
+                f'title="Added by the community, not yet reviewed - click to confirm or correct it">'
+                f'{_escape(converted)}</span>'
             )
         else:
             out_html.append(
-                _escape(lead)
-                + f'<span class="phonetic-unverified" data-word="{_escape(converted)}" data-lsd-word="{_escape(core)}" '
-                  f'title="Not in the dictionary yet - click to add the correct spelling">'
-                  f'{_escape(converted)}</span>'
-                + _escape(trail)
+                f'<span class="phonetic-unverified" data-word="{_escape(converted)}" data-lsd-word="{_escape(core)}" '
+                f'title="Not in the dictionary yet - click to add the correct spelling">'
+                f'{_escape(converted)}</span>'
             )
 
     return {"html": "".join(out_html), "plainText": "".join(out_plain)}
