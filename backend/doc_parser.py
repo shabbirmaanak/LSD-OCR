@@ -4,7 +4,17 @@ Extracts raw text from .docx, .pdf, .txt, and image files.
 """
 
 import io
+import unicodedata
 from typing import Dict, Any
+
+
+def _real_char_count(text: str) -> int:
+    """Non-whitespace character count - a density signal used to tell a
+    genuinely decoded page apart from one that came back hollow (confirmed
+    on a real document: a font recognized by name as a known legacy font
+    whose body text is actually drawn through a second, incompatible font
+    object under the same name - see _extract_pdf_text_layer below)."""
+    return sum(1 for c in text if not c.isspace())
 
 
 def parse_docx(file_bytes: bytes) -> str:
@@ -81,8 +91,36 @@ def _extract_pdf_text_layer(file_bytes: bytes) -> "tuple[str, float]":
                 lines.append(t.strip())
         doc.close()
         plain_text = "\n".join(lines).strip()
+        # PyMuPDF sometimes reports Arabic text as presentation-form glyphs
+        # (one codepoint per already-shaped letterform) rather than base
+        # letters - correct content, but not what the rule engine or a
+        # Word document's own shaping expects. NFKC folds those back to
+        # standard Arabic/Lisan-al-Dawat letters; it is a no-op for text
+        # that was not in presentation form to begin with.
+        plain_text = unicodedata.normalize("NFKC", plain_text)
     except Exception as e:
         print(f"PyMuPDF text extraction error: {e}")
+
+    # A font recognized by name as a known legacy font (e.g. Al-Fatemi) can
+    # still come back hollow for a reason unrelated to the broken-ToUnicode
+    # problem this module exists to fix - confirmed on a real 108-page
+    # document where the body text was actually drawn through a second,
+    # simple TrueType/WinAnsiEncoding font object sharing the same declared
+    # name as the real CID/Identity-H one, whose character codes are not
+    # valid glyph indices into either candidate: every real letter silently
+    # decoded to nothing, leaving a non-empty string of almost pure
+    # whitespace that "legacy_text or plain_text" would otherwise have
+    # trusted over PyMuPDF's own, genuinely complete, text. Comparing real
+    # (non-whitespace) character density catches this without needing to
+    # know the failure mode in advance.
+    if legacy_text and plain_text and _real_char_count(legacy_text) < _real_char_count(plain_text) * 0.5:
+        print(
+            "legacy_font_decoder: output looks mostly hollow "
+            f"({_real_char_count(legacy_text)} real chars vs plain "
+            f"extraction's {_real_char_count(plain_text)}) - falling back "
+            "to plain extraction."
+        )
+        legacy_text = ""
 
     best_text = legacy_text or plain_text
     chars_per_page = (len(best_text) / page_count) if page_count else len(best_text)
@@ -160,6 +198,11 @@ def extract_structured_pdf(file_bytes: bytes) -> list:
                     text = "".join(s.get("text", "") for s in spans).strip()
                     if not text:
                         continue
+                    # Same presentation-form -> base-letter fold as the plain
+                    # extraction path (see _extract_pdf_text_layer) - this
+                    # path reads PyMuPDF's raw per-line text directly and
+                    # never went through that normalization otherwise.
+                    text = unicodedata.normalize("NFKC", text)
                     sizes = [s.get("size", 0) for s in spans]
                     flags_list = [s.get("flags", 0) for s in spans]
                     font_size = max(sizes) if sizes else 12.0
