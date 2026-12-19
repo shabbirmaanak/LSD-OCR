@@ -1231,3 +1231,99 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
         return "\n\n".join(pages_text).strip()
     finally:
         doc.close()
+
+
+def build_glyph_gap_replacements(doc: "fitz.Document") -> Dict[str, str]:
+    """
+    Fixes a narrow PyMuPDF quirk, distinct from the broken-ToUnicode bug the
+    rest of this module decodes around: when a PDF's font has *no* ToUnicode
+    entry at all for some CID (these legacy fonts' ToUnicode tables are
+    often incomplete, not just wrong), page.get_texttrace() honestly reports
+    the Unicode replacement character (U+FFFD) for that glyph - but
+    page.get_text()/get_text("dict") instead silently substitutes
+    chr(glyph_id) as a placeholder. For most glyph ids that renders as an
+    invisible control character nobody notices; for others it happens to
+    land on an ordinary-looking but completely wrong letter. Confirmed on a
+    real document (Muntaza_Akhbar_1.pdf): glyph id 554, a final-form Lisan
+    al-Dawat letter with no ToUnicode entry, surfaces in plain-extracted
+    text as "Ȫ" (U+022A - 554 in decimal, exactly the glyph id).
+
+    A second, unrelated gap this same plain-text path never corrects for:
+    a ToUnicode table that *does* cover a glyph, but (deliberately, by the
+    font producer) maps it to a custom private-use-area codepoint for a
+    pre-composed ligature - e.g. this same document's ToUnicode table maps
+    two glyphs to U+E811/U+E812 for the lam-meem-jeem and beh-heh
+    ligatures. decode_glyph_run already knows these exact codepoints (see
+    _CUSTOM_PUA_LIGATURES above), but only when actually reached through
+    full legacy decoding; plain extraction passes the raw PUA codepoint
+    through untouched. Looked up directly by codepoint here - no shape-
+    matching needed, since the meaning is already known with certainty.
+
+    This only matters for documents whose plain PyMuPDF extraction is what
+    actually gets used (the module-level decode below, which works from
+    glyph ids directly rather than any PDF-reported codepoint, never hits
+    either bug in the first place). Returns a str.maketrans()-ready
+    replacement dict - empty for a document with no legacy font, or whose
+    plain extraction never actually hit either gap.
+    """
+    clean_name_to_xrefs: Dict[str, set] = {}
+    for page in doc:
+        for f in page.get_fonts():
+            clean = re.sub(r"^[A-Z]{6}\+", "", f[3])
+            clean_name_to_xrefs.setdefault(clean, set()).add(f[0])
+
+    legacy_names = {n for n in clean_name_to_xrefs if match_font_key(n)}
+    if not legacy_names:
+        return {}
+
+    gaps: Dict[str, set] = {}
+    replacements: Dict[str, str] = {}
+    for page in doc:
+        for span in page.get_texttrace():
+            font_name = _canonical_font_name(span.get("font", ""), clean_name_to_xrefs.keys())
+            if font_name not in legacy_names:
+                continue
+            for c in span.get("chars", []):
+                if c[0] == 0xFFFD and c[1] is not None and c[1] >= 0:
+                    gaps.setdefault(font_name, set()).add(c[1])
+                    continue
+                override = _CUSTOM_PUA_LIGATURES.get(f"uni{c[0]:04X}") if c[0] else None
+                if override is not None:
+                    replacements[chr(c[0])] = override
+
+    if not gaps:
+        return replacements
+
+    for font_name, gids in gaps.items():
+        xrefs = clean_name_to_xrefs.get(font_name) or set()
+        if not xrefs:
+            continue
+        font_bytes_by_xref = {x: doc.extract_font(x)[3] for x in xrefs}
+        # The richest embedded candidate is the one actually drawing real
+        # body text (see the pre-scan comment in decode_pdf_with_legacy_fonts
+        # above) - a near-empty decoy object sharing the same font name has
+        # no real outline data at these high glyph ids to begin with.
+        rep_xref = max(xrefs, key=lambda x: len(_embedded_glyph_order(font_bytes_by_xref[x])))
+        embedded_bytes = font_bytes_by_xref[rep_xref]
+        filename = match_font_key(font_name)
+        state: dict = {}
+        for gid in sorted(gids):
+            resolved = decode_glyph_run(embedded_bytes, filename, [gid], state=state)
+            if resolved:
+                replacements[chr(gid)] = resolved
+    return replacements
+
+
+def fix_unmapped_glyphs(file_bytes: bytes, text: str) -> str:
+    """Convenience wrapper for callers (e.g. doc_parser.py's plain-text
+    path) that only have the PDF's bytes, not an already-open fitz
+    Document - see build_glyph_gap_replacements for what this actually
+    fixes. A no-op (returns `text` unchanged) when there is nothing to fix."""
+    import fitz
+
+    doc = fitz.open(stream=file_bytes, filetype="pdf")
+    try:
+        replacements = build_glyph_gap_replacements(doc)
+        return text.translate(str.maketrans(replacements)) if replacements else text
+    finally:
+        doc.close()

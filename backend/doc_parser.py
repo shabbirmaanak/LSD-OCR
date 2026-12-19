@@ -78,6 +78,14 @@ def _extract_pdf_text_layer(file_bytes: bytes) -> "tuple[str, float]":
     except Exception as e:
         print(f"Legacy-font glyph decode error (falling back to plain extraction): {e}")
 
+    def _fix_glyph_gaps(text: str) -> str:
+        try:
+            from backend.legacy_font_decoder import fix_unmapped_glyphs
+            return fix_unmapped_glyphs(file_bytes, text)
+        except Exception as e:
+            print(f"Glyph-gap fix error (leaving text as PyMuPDF reported it): {e}")
+            return text
+
     plain_text = ""
     page_count = 0
     try:
@@ -98,6 +106,12 @@ def _extract_pdf_text_layer(file_bytes: bytes) -> "tuple[str, float]":
         # standard Arabic/Lisan-al-Dawat letters; it is a no-op for text
         # that was not in presentation form to begin with.
         plain_text = unicodedata.normalize("NFKC", plain_text)
+        # A legacy font's ToUnicode table is often incomplete rather than
+        # wrong - PyMuPDF silently fills an uncovered glyph with chr(its own
+        # glyph id) instead, which for some glyph ids is a real, wrong-
+        # looking letter (see fix_unmapped_glyphs). No-op for a document
+        # with no legacy font, or whose extraction never hit this gap.
+        plain_text = _fix_glyph_gaps(plain_text)
     except Exception as e:
         print(f"PyMuPDF text extraction error: {e}")
 
@@ -181,7 +195,13 @@ def extract_structured_pdf(file_bytes: bytes) -> list:
     """
     try:
         import fitz
+        from backend.legacy_font_decoder import build_glyph_gap_replacements
         doc = fitz.open(stream=file_bytes, filetype="pdf")
+        try:
+            glyph_gap_table = str.maketrans(build_glyph_gap_replacements(doc))
+        except Exception as e:
+            print(f"Glyph-gap fix error (leaving text as PyMuPDF reported it): {e}")
+            glyph_gap_table = {}
         pages_layout = []
         for page in doc:
             page_width = page.rect.width
@@ -203,6 +223,10 @@ def extract_structured_pdf(file_bytes: bytes) -> list:
                     # path reads PyMuPDF's raw per-line text directly and
                     # never went through that normalization otherwise.
                     text = unicodedata.normalize("NFKC", text)
+                    # Same ToUnicode-gap fix as the plain extraction path
+                    # (see build_glyph_gap_replacements) - a no-op table
+                    # when this document never hit that specific gap.
+                    text = text.translate(glyph_gap_table)
                     sizes = [s.get("size", 0) for s in spans]
                     flags_list = [s.get("flags", 0) for s in spans]
                     font_size = max(sizes) if sizes else 12.0
