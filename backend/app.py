@@ -22,6 +22,7 @@ from pydantic import BaseModel
 
 from backend.converter_engine import convert_text, PRESETS, ALKANZ_NORMAL_RULES
 from backend.docx_generator import generate_lsd_docx, generate_lsd_docx_structured
+from backend import font_embedder
 from backend.doc_parser import extract_text_from_file, extract_structured_pdf, pdf_looks_scanned
 from backend.awraq_engine import generate_awraq_sets, MIN_PAGES_PER_SET, MAX_PAGES_PER_SET
 from backend.paginator import add_page_numbers_any, SUPPORTED_EXTENSIONS as PAGINATOR_EXTENSIONS
@@ -714,20 +715,27 @@ async def export_docx(req: ExportDocxRequest):
     Generates downloadable Microsoft Word (.docx) document with native RTL formatting.
     """
     try:
+        embeddable = font_embedder.resolve_embeddable_font(req.font_name)
+        export_font_name = embeddable[0] if embeddable else req.font_name
+
         pages_payload = [{
             "page_num": 1,
             "text": req.text,
             "image_bytes": None
         }]
-        
+
         docx_bytes = generate_lsd_docx(
             pages_data=pages_payload,
             document_title=req.title or "Lisan al Dawat Document",
             include_images=False,
-            font_name=req.font_name,
+            font_name=export_font_name,
             font_size=req.font_size
         )
-        
+
+        if embeddable:
+            family_name, font_path = embeddable
+            docx_bytes = font_embedder.embed_font(docx_bytes, family_name, font_path)
+
         ascii_filename = "LSD_Converted_Document.docx"
         encoded_filename = quote(f"{req.title or 'LSD_Converted_Document'}.docx")
         
@@ -754,12 +762,19 @@ async def export_docx_layout(req: ExportDocxLayoutRequest):
         if not req.layout_blocks or not any(page for page in req.layout_blocks):
             raise HTTPException(status_code=400, detail="No layout data to export. Convert a text-layer PDF first.")
 
+        embeddable = font_embedder.resolve_embeddable_font(req.font_name)
+        export_font_name = embeddable[0] if embeddable else req.font_name
+
         docx_bytes = generate_lsd_docx_structured(
             pages_layout=req.layout_blocks,
             document_title=req.title or "Lisan al Dawat Document",
-            font_name=req.font_name,
+            font_name=export_font_name,
             base_font_size=req.font_size
         )
+
+        if embeddable:
+            family_name, font_path = embeddable
+            docx_bytes = font_embedder.embed_font(docx_bytes, family_name, font_path)
 
         ascii_filename = "LSD_Converted_Document_Layout.docx"
         encoded_filename = quote(f"{req.title or 'LSD_Converted_Document_Layout'}.docx")
