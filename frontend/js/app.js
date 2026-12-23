@@ -788,7 +788,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 // forward overall. The stall watchdog stays as a backstop
                 // for a connection that's truly dead, not just flaky.
                 const uploadController = new AbortController();
-                const STALL_TIMEOUT_MS = 45000;
+                // 90s, not 45s: @vercel/blob's multipart part size is a fixed
+                // 8MB (not configurable - checked the library's own source),
+                // so the very first progress update can't arrive until that
+                // whole first part lands. On a slow-but-working upload link,
+                // 45s wasn't always enough time for that, which killed
+                // connections that would otherwise have finished.
+                const STALL_TIMEOUT_MS = 90000;
                 let stallTimer = setTimeout(() => uploadController.abort(), STALL_TIMEOUT_MS);
                 const resetStallTimer = () => {
                     clearTimeout(stallTimer);
@@ -827,7 +833,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         const diag = realProgressEventCount === 0
                             ? "no upload progress was ever reported - the connection likely never managed to start sending the file"
                             : `progress reached ${lastRealPercentage}% (${realProgressEventCount} updates) before it stopped`;
-                        throw new Error(`Upload stalled after ${elapsedS}s - no progress for 45 seconds (${diag}). This can happen on a weak or carrier-restricted mobile connection - please try again, ideally on Wi-Fi.`);
+                        throw new Error(`Upload stalled after ${elapsedS}s - no progress for 90 seconds (${diag}). This can happen on a weak or carrier-restricted mobile connection - please try again, ideally on Wi-Fi.`);
                     }
                     throw new Error(`Upload failed: ${uploadErr && uploadErr.message ? uploadErr.message : uploadErr}`);
                 } finally {
