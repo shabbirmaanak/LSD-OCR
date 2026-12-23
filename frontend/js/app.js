@@ -875,13 +875,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 showPreloader("Uploading Large File...", "Sending it straight to secure storage before conversion begins");
 
                 // Previously uploaded straight from the browser to vercel.com
-                // (via @vercel/blob/client + api/blob-upload-token.mjs). That
-                // repeatedly stalled for at least one real user - on mobile
-                // data AND on their own home Wi-Fi, with nothing else on this
-                // site affected - pointing at the network path to that one
-                // external domain, not at our code (confirmed separately: our
-                // own endpoints and Vercel's API both respond fine directly).
-                // So instead, every byte now goes browser -> our own domain
+                // (via @vercel/blob/client). That repeatedly stalled for at
+                // least one real user - on mobile data AND on their own home
+                // Wi-Fi, with nothing else on this site affected - and turned
+                // out to be a store-configuration mismatch (private access
+                // requested on a store that only supports public), not a
+                // network problem. So instead, every byte now goes browser -> our own domain
                 // (api/chunked-upload.mjs), in small pieces safely under
                 // Vercel's ~4.5MB function body limit, and gets reassembled
                 // there - never one long direct connection to an outside host.

@@ -10,10 +10,6 @@
       "use": "@vercel/node"
     },
     {
-      "src": "api/blob-upload-token.mjs",
-      "use": "@vercel/node"
-    },
-    {
       "src": "api/chunked-upload.mjs",
       "use": "@vercel/node"
     },
@@ -46,10 +42,6 @@
     {
       "src": "/api/awraq/blob-auth",
       "dest": "/api/awraq-blob-auth.js"
-    },
-    {
-      "src": "/api/blob-upload-token",
-      "dest": "/api/blob-upload-token.mjs"
     },
     {
       "src": "/api/chunked-upload",

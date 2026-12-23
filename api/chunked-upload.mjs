@@ -1,19 +1,19 @@
 import { put, get, del } from '@vercel/blob';
 
-// Replaces the Document Converter's old large-file path (api/blob-upload-token.mjs
-// + the browser uploading straight to vercel.com via @vercel/blob/client). That
-// direct browser-to-vercel.com upload has repeatedly stalled for at least one
-// real user -- on mobile data and on their own home Wi-Fi, with nothing else on
-// this site affected -- which points at something on the network path to that
-// one external domain, not at our code or Vercel's API (both checked out fine
-// directly). So instead, every byte now travels browser -> tools.iqrapedia.in
-// (a destination proven reliable for that user every time) -> Vercel Blob, in
-// small pieces well under Vercel's ~4.5MB serverless function body cap, rather
-// than one long direct connection to an external domain.
+// Replaces the Document Converter's old large-file path (the browser uploading
+// straight to vercel.com via @vercel/blob/client). That direct browser-to-
+// vercel.com upload repeatedly stalled for at least one real user -- on mobile
+// data and on their own home Wi-Fi, with nothing else on this site affected --
+// and turned out to be a store-configuration mismatch (it requested private
+// access on a store that only supports public), not a network problem. So
+// instead, every byte now travels browser -> tools.iqrapedia.in (a destination
+// proven reliable for that user every time) -> Vercel Blob, in small pieces
+// well under Vercel's ~4.5MB serverless function body cap, rather than one
+// long direct connection to an external domain.
 //
 // Protocol (one action per request, via the X-Action header):
-//   chunk    - body is the raw chunk bytes. Stored as its own small private
-//              blob at converter-uploads/{sessionId}/{index}.part.
+//   chunk    - body is the raw chunk bytes. Stored as its own small blob at
+//              converter-uploads/{sessionId}/{index}.part.
 //   finalize - reads every chunk back (server-to-server, not subject to the
 //              browser's flaky path), concatenates them in order, writes the
 //              real file as one blob, deletes the temporary chunk blobs, and

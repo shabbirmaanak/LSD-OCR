@@ -80,7 +80,7 @@ def test_scanned_pdf_convert_endpoint_rejected():
 
 def test_convert_endpoint_via_blob_url(monkeypatch):
     # Large files skip multipart entirely and arrive as a blob_url instead
-    # (see api/blob-upload-token.mjs + the frontend's BLOB_UPLOAD_THRESHOLD_BYTES
+    # (see api/chunked-upload.mjs + the frontend's BLOB_UPLOAD_THRESHOLD_BYTES
     # branch); this exercises that path without touching the real Blob service.
     import backend.app as app_module
 
