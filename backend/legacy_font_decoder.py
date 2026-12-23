@@ -565,10 +565,12 @@ def decode_glyph_run(
     glyph_ids: List[int],
     *,
     state: Optional[dict] = None,
-) -> str:
+    return_segments: bool = False,
+):
     """
     glyph_ids: glyph indices as drawn, in reading order, for text sharing one
-    embedded (sub-setted) font. Returns decoded, NFKC-normalized text.
+    embedded (sub-setted) font. Returns decoded, NFKC-normalized text (or,
+    with `return_segments=True`, a `(text, segments)` pair - see below).
 
     Each glyph is decoded by its own embedded PostScript name first (exact,
     not a guess); shape-matching against the reference atlas only covers the
@@ -586,6 +588,21 @@ def decode_glyph_run(
     occurrences (the overwhelming majority in real text) are a dict lookup
     instead of a re-render. Output is identical either way; omit `state`
     for a one-off call (e.g. a test) and it behaves exactly as before.
+
+    `return_segments=True` additionally returns `segments`, a list the same
+    length as `glyph_ids` giving the (NFKC-normalized) text each individual
+    glyph contributed - "" for one that contributed nothing (a ligature's
+    skipped second half, or a glyph whose shape never matched). This exists
+    so a caller can insert a word-break at a specific glyph boundary
+    *without* ever splitting `glyph_ids` itself into separate calls: this
+    font represents some single letters (e.g. "ٹ") as more than one
+    physical glyph shape that only resolves correctly when matched as one
+    contiguous run (confirmed: splitting such a pair into two separate
+    decode_glyph_run calls, even with no space inserted at all, silently
+    turned "ٹ" into "طط" in a real document) - so the full, real glyph
+    sequence a line was actually drawn with must always reach this function
+    in one call; `segments` lets a caller recover *where* in the result each
+    input glyph's contribution landed, entirely after the fact.
     """
     if state is None:
         state = {}
@@ -599,6 +616,7 @@ def decode_glyph_run(
     decode_cache: Dict[int, str] = state.setdefault("decode_cache", {})
 
     chars: List[str] = []
+    segments: List[str] = []
     for gid in glyph_ids:
         if gid is None or gid < 0:
             # No separate glyph was drawn for this character slot: the
@@ -607,18 +625,21 @@ def decode_glyph_run(
             # for the text layer. It is never a real space - every such
             # slot in this font has a genuine letter's codepoint, never 0x20 -
             # so skip it rather than splitting the word with a space.
+            segments.append("")
             continue
 
         if 0 <= gid < len(glyph_order):
             ch = _char_from_glyph_name(glyph_order[gid])
             if ch is not None:
                 chars.append(ch)
+                segments.append(ch)
                 continue
 
         if gid in decode_cache:
             cached = decode_cache[gid]
             if cached:
                 chars.append(cached)
+            segments.append(cached)
             continue
 
         if "face" not in state:
@@ -638,6 +659,7 @@ def decode_glyph_run(
 
         if face is None:
             decode_cache[gid] = ""
+            segments.append("")
             continue
 
         bmp = _render_glyph_bitmap(face, gid)
@@ -652,9 +674,13 @@ def decode_glyph_run(
         decode_cache[gid] = result
         if result:
             chars.append(result)
+        segments.append(result)
 
-    text = "".join(chars)
-    return unicodedata.normalize("NFKC", text)
+    text = unicodedata.normalize("NFKC", "".join(chars))
+    if not return_segments:
+        return text
+    segments = [unicodedata.normalize("NFKC", s) if s else "" for s in segments]
+    return text, segments
 
 
 _MISDECODE_FIXES = [
@@ -1133,12 +1159,113 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                         )
                         xref = _resolve_xref(font_name, chars, preferred_xref)
                         if xref is not None:
+                            # This font embeds no space glyph for body text at
+                            # all - a whole printed line is one continuous run
+                            # of glyphs with no separator character anywhere,
+                            # which is why decode_glyph_run alone never
+                            # produces a word break. A dictionary-guessed word
+                            # break (tried previously) turned out unreliable on
+                            # real text, since Lisan al-Dawat attaches pronoun
+                            # suffixes directly with no space and the guess
+                            # can't always tell a real attached suffix from a
+                            # real word boundary. The typesetter's own real
+                            # word gaps are still recoverable without any
+                            # guessing, though: measured across thousands of
+                            # glyph pairs in a real document, two letters
+                            # joined within one word sit with their rendered
+                            # ink (bbox, not the glyph's advance origin - a
+                            # ligature's own left/right side bearing pollutes
+                            # an origin-to-origin gap) within about 0.2pt of
+                            # each other, while a real word boundary always
+                            # leaves a distinctly larger visual gap (observed
+                            # minimum ~0.66pt, typically ~1.6-1.9pt) - the same
+                            # kind of geometric signal already used for
+                            # Quranic per-letter fonts below, just applied per
+                            # *glyph* here since this font draws many letters
+                            # as one span instead of one span per letter.
+                            #
+                            # The full glyph sequence is still decoded in one
+                            # single decode_glyph_run call, exactly as before
+                            # this gap check existed: some single letters in
+                            # this font (e.g. "ٹ") are drawn as more than one
+                            # physical glyph shape that only resolves right
+                            # when matched together as one contiguous run -
+                            # confirmed by a real regression, splitting such a
+                            # pair into two separate decode_glyph_run calls
+                            # (even with no space inserted at all) silently
+                            # turned "ٹ" into "طط". `return_segments` instead
+                            # reports, after the fact, which glyph each piece
+                            # of the already-decoded text came from, so a word
+                            # break can be inserted at the right position
+                            # without ever touching what gets decoded.
+                            def _forward_edge(cb):
+                                return cb[2] if cluster_is_latin else cb[0]
+
+                            def _backward_edge(cb):
+                                return cb[0] if cluster_is_latin else cb[2]
+
+                            height = max((bbox[3] - bbox[1]) if bbox else 0.0, 1.0)
+                            threshold = max(0.6, 0.05 * height)
+
                             glyph_ids = [c[1] for c in chars]
-                            decoded = decode_glyph_run(
+                            _text, segments = decode_glyph_run(
                                 font_bytes_cache[xref], legacy_filename, glyph_ids,
                                 state=font_state_cache.setdefault(xref, {}),
+                                return_segments=True,
                             )
-                            flat_fragments.append((decoded, is_quran_span))
+
+                            parts: List[str] = []
+                            pending_space = False
+                            last_forward_edge = None
+                            for c, seg in zip(chars, segments):
+                                cbbox = c[3]
+                                if last_forward_edge is not None and cbbox is not None:
+                                    gap = (
+                                        _backward_edge(cbbox) - last_forward_edge
+                                        if cluster_is_latin
+                                        else last_forward_edge - _backward_edge(cbbox)
+                                    )
+                                    if gap > threshold:
+                                        pending_space = True
+                                if cbbox is not None:
+                                    last_forward_edge = _forward_edge(cbbox)
+                                if seg:
+                                    # A known mis-decode (see _MISDECODE_FIXES):
+                                    # this font's shape-matcher resolves a
+                                    # non-joining noon-ghunna (ں) to a single
+                                    # glyph whose own atlas label is the
+                                    # two-character string "ثم" - fixed up
+                                    # below once the whole page's text is
+                                    # joined, but only when that glyph's
+                                    # output is still glued with no space to
+                                    # whatever came before. ں is non-joining
+                                    # (it draws with a real, measurable gap to
+                                    # its own left) but is still always a
+                                    # word-*final* letter glued onto the word
+                                    # before it, never a break of its own - so
+                                    # a gap measured right before this exact
+                                    # glyph is never trusted as a real word
+                                    # break, the same evidence this module
+                                    # already acts on just downstream.
+                                    if seg == "ثم":
+                                        pending_space = False
+                                    if pending_space and parts:
+                                        parts.append(" ")
+                                    parts.append(seg)
+                                    pending_space = False
+                            decoded = "".join(parts)
+
+                            prefix = ""
+                            first_bbox = chars[0][3] if chars else None
+                            if has_letter and prev_letter_edge is not None and first_bbox:
+                                gap = (
+                                    _backward_edge(first_bbox) - prev_letter_edge
+                                    if cluster_is_latin
+                                    else prev_letter_edge - _backward_edge(first_bbox)
+                                )
+                                if gap > threshold:
+                                    prefix = " "
+                            flat_fragments.append((prefix + decoded, is_quran_span))
                             if has_letter and bbox:
                                 prev_letter_edge = bbox[2] if cluster_is_latin else bbox[0]
                             continue
