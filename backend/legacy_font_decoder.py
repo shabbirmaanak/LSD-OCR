@@ -47,6 +47,7 @@ from fontTools.ttLib import TTFont
 from PIL import Image
 
 from backend.quran_matcher import match_quran_citation
+from backend.word_segmenter import repair_missing_word_breaks
 
 # Font tools also append a dotted suffix to a "uniXXXX" name for a
 # stylistic/positional alternate glyph (e.g. "uni062A.tall.init" for a tall
@@ -1228,7 +1229,8 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                     f"text instead."
                 )
 
-        return "\n\n".join(pages_text).strip()
+        full_text = "\n\n".join(pages_text).strip()
+        return repair_missing_word_breaks(full_text)
     finally:
         doc.close()
 
