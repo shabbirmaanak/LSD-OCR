@@ -731,6 +731,106 @@ document.addEventListener('DOMContentLoaded', () => {
         return EXTENSION_MIME_TYPES[ext] || 'application/octet-stream';
     }
 
+    // Raw bytes per request to api/chunked-upload - comfortably under
+    // Vercel's ~4.5MB function body cap (no base64 inflation: sent as
+    // application/octet-stream, not JSON), and small enough that no single
+    // request needs a long-lived connection even on a weak link.
+    const UPLOAD_CHUNK_SIZE_BYTES = 3 * 1024 * 1024;
+    const UPLOAD_CHUNK_CONCURRENCY = 3;
+    const UPLOAD_CHUNK_TIMEOUT_MS = 30000;
+    const UPLOAD_CHUNK_MAX_ATTEMPTS = 3;
+
+    function newUploadSessionId() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+            return window.crypto.randomUUID();
+        }
+        return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
+
+    async function postChunkedUpload(action, { headers = {}, body } = {}) {
+        const response = await fetch('/api/chunked-upload', {
+            method: 'POST',
+            headers: { 'X-Action': action, ...headers },
+            body,
+        });
+        const data = await safeJson(response);
+        if (!response.ok) {
+            throw new Error(data.error || `Request failed (HTTP ${response.status})`);
+        }
+        return data;
+    }
+
+    async function uploadOneChunkWithRetry(sessionId, index, chunkBlob) {
+        let lastErr;
+        for (let attempt = 1; attempt <= UPLOAD_CHUNK_MAX_ATTEMPTS; attempt++) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), UPLOAD_CHUNK_TIMEOUT_MS);
+            try {
+                await postChunkedUpload('chunk', {
+                    headers: {
+                        'Content-Type': 'application/octet-stream',
+                        'X-Session-Id': sessionId,
+                        'X-Chunk-Index': String(index),
+                    },
+                    body: chunkBlob,
+                });
+                clearTimeout(timer);
+                return;
+            } catch (err) {
+                clearTimeout(timer);
+                lastErr = controller.signal.aborted
+                    ? new Error(`timed out after ${UPLOAD_CHUNK_TIMEOUT_MS / 1000}s`)
+                    : err;
+                if (attempt < UPLOAD_CHUNK_MAX_ATTEMPTS) {
+                    await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+                }
+            }
+        }
+        throw new Error(`Part ${index + 1} failed after ${UPLOAD_CHUNK_MAX_ATTEMPTS} attempts (${lastErr && lastErr.message ? lastErr.message : lastErr}). Please try uploading again.`);
+    }
+
+    // Splits `file` into small pieces, uploads them to our own domain with
+    // limited concurrency and per-piece retries, then asks the server to
+    // reassemble them. Returns {url, filename} - the same shape /api/convert
+    // already expects for a blob-backed upload.
+    async function uploadFileInChunks(file, onProgress) {
+        const sessionId = newUploadSessionId();
+        const totalChunks = Math.max(1, Math.ceil(file.size / UPLOAD_CHUNK_SIZE_BYTES));
+        const indexQueue = Array.from({ length: totalChunks }, (_, i) => i);
+        let completedChunks = 0;
+
+        const worker = async () => {
+            while (indexQueue.length > 0) {
+                const index = indexQueue.shift();
+                const start = index * UPLOAD_CHUNK_SIZE_BYTES;
+                const end = Math.min(start + UPLOAD_CHUNK_SIZE_BYTES, file.size);
+                await uploadOneChunkWithRetry(sessionId, index, file.slice(start, end));
+                completedChunks += 1;
+                if (onProgress) onProgress(Math.round((completedChunks / totalChunks) * 100));
+            }
+        };
+        await Promise.all(Array.from({ length: Math.min(UPLOAD_CHUNK_CONCURRENCY, totalChunks) }, worker));
+
+        let lastErr;
+        for (let attempt = 1; attempt <= 2; attempt++) {
+            try {
+                return await postChunkedUpload('finalize', {
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        sessionId,
+                        chunkCount: totalChunks,
+                        filename: file.name,
+                        contentType: mimeTypeForFilename(file.name),
+                    }),
+                });
+            } catch (err) {
+                lastErr = err;
+                if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 1500));
+            }
+        }
+        throw new Error(`Could not finish assembling the upload: ${lastErr && lastErr.message ? lastErr.message : lastErr}`);
+    }
+
     async function uploadAndConvertFile(file) {
         const isLargeFile = file.size > BLOB_UPLOAD_THRESHOLD_BYTES;
         updateStatus(`Uploading & extracting ${file.name}...`, true);
@@ -773,75 +873,21 @@ document.addEventListener('DOMContentLoaded', () => {
                 const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
                 updateStatus(`Uploading large file ${file.name} (${sizeMb} MB)...`, true);
                 showPreloader("Uploading Large File...", "Sending it straight to secure storage before conversion begins");
-                const { upload } = await import('https://esm.sh/@vercel/blob@2.9.0/client');
 
-                // multipart:true splits the upload into independent 8MB
-                // parts. Confirmed from @vercel/blob's own source: every
-                // part (and a non-multipart single request) is wrapped in
-                // up to 10 automatic retries on a transient network error,
-                // but a single-request upload's retry restarts the ENTIRE
-                // file from byte 0 - on a connection with any instability
-                // that looks exactly like the progress bar resetting to
-                // ~0% and climbing back to ~99% over and over (reported:
-                // 5 full cycles on mobile Chrome). With multipart, a failed
-                // part only redoes that one part, so progress keeps moving
-                // forward overall. The stall watchdog stays as a backstop
-                // for a connection that's truly dead, not just flaky.
-                const uploadController = new AbortController();
-                // 90s, not 45s: @vercel/blob's multipart part size is a fixed
-                // 8MB (not configurable - checked the library's own source),
-                // so the very first progress update can't arrive until that
-                // whole first part lands. On a slow-but-working upload link,
-                // 45s wasn't always enough time for that, which killed
-                // connections that would otherwise have finished.
-                const STALL_TIMEOUT_MS = 90000;
-                let stallTimer = setTimeout(() => uploadController.abort(), STALL_TIMEOUT_MS);
-                const resetStallTimer = () => {
-                    clearTimeout(stallTimer);
-                    stallTimer = setTimeout(() => uploadController.abort(), STALL_TIMEOUT_MS);
-                };
-
-                // Diagnostic-only state: this does not change upload behavior,
-                // it just lets a failure message say whether any real byte
-                // progress happened before the watchdog fired, since that
-                // distinguishes "a slow finish" from "never started sending
-                // bytes at all" - two very different root causes that look
-                // identical from the preloader's decorative fake-progress
-                // animation alone.
-                let realProgressEventCount = 0;
-                let lastRealPercentage = 0;
-                const uploadStartedAt = Date.now();
-
-                let blobResult;
-                try {
-                    blobResult = await upload(file.name, file, {
-                        access: 'private',
-                        contentType: mimeTypeForFilename(file.name),
-                        handleUploadUrl: '/api/blob-upload-token',
-                        multipart: true,
-                        abortSignal: uploadController.signal,
-                        onUploadProgress: ({ percentage }) => {
-                            resetStallTimer();
-                            realProgressEventCount += 1;
-                            lastRealPercentage = Math.round(percentage);
-                            setPreloaderPercent(lastRealPercentage);
-                        },
-                    });
-                } catch (uploadErr) {
-                    if (uploadController.signal.aborted) {
-                        const elapsedS = Math.round((Date.now() - uploadStartedAt) / 1000);
-                        const diag = realProgressEventCount === 0
-                            ? "no upload progress was ever reported - the connection likely never managed to start sending the file"
-                            : `progress reached ${lastRealPercentage}% (${realProgressEventCount} updates) before it stopped`;
-                        throw new Error(`Upload stalled after ${elapsedS}s - no progress for 90 seconds (${diag}). This can happen on a weak or carrier-restricted mobile connection - please try again, ideally on Wi-Fi.`);
-                    }
-                    throw new Error(`Upload failed: ${uploadErr && uploadErr.message ? uploadErr.message : uploadErr}`);
-                } finally {
-                    clearTimeout(stallTimer);
-                }
-
-                formData.append('blob_url', blobResult.url);
-                formData.append('blob_filename', file.name);
+                // Previously uploaded straight from the browser to vercel.com
+                // (via @vercel/blob/client + api/blob-upload-token.mjs). That
+                // repeatedly stalled for at least one real user - on mobile
+                // data AND on their own home Wi-Fi, with nothing else on this
+                // site affected - pointing at the network path to that one
+                // external domain, not at our code (confirmed separately: our
+                // own endpoints and Vercel's API both respond fine directly).
+                // So instead, every byte now goes browser -> our own domain
+                // (api/chunked-upload.mjs), in small pieces safely under
+                // Vercel's ~4.5MB function body limit, and gets reassembled
+                // there - never one long direct connection to an outside host.
+                const finalBlob = await uploadFileInChunks(file, (percent) => setPreloaderPercent(percent));
+                formData.append('blob_url', finalBlob.url);
+                formData.append('blob_filename', finalBlob.filename || file.name);
                 showPreloader("Extracting & Converting Document...", "Applying Lisan al-Dawat rules and preserving original layout");
             } else {
                 formData.append('file', file);
