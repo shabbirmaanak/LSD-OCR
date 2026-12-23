@@ -85,7 +85,7 @@ export default async function handler(request, response) {
       }
 
       await put(chunkPathname(sessionId, index), buffer, {
-        access: 'private',
+        access: 'public',
         contentType: 'application/octet-stream',
         addRandomSuffix: false,
         allowOverwrite: true,
@@ -110,7 +110,7 @@ export default async function handler(request, response) {
       for (let i = 0; i < chunkCount; i++) {
         const pathname = chunkPathname(sessionId, i);
         pathnames.push(pathname);
-        const blob = await get(pathname, { access: 'private' });
+        const blob = await get(pathname, { access: 'public' });
         if (!blob || !blob.stream) {
           throw new Error(`Missing uploaded part ${i + 1} of ${chunkCount} - please try uploading again`);
         }
@@ -124,7 +124,7 @@ export default async function handler(request, response) {
 
       const finalPathname = `uploads/${sessionId}-${sanitizeFilename(filename)}`;
       const result = await put(finalPathname, combined, {
-        access: 'private',
+        access: 'public',
         contentType: contentType || 'application/octet-stream',
         addRandomSuffix: true,
         multipart: combined.length > 20 * 1024 * 1024,

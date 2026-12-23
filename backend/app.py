@@ -597,13 +597,18 @@ async def convert_document(
 
         if blob_url:
             # Large files skip the multipart path entirely: the browser
-            # uploads them straight to Vercel Blob (see api/blob-upload-token.mjs),
-            # bypassing the platform's ~4.5MB serverless function body limit,
-            # and hands us just the resulting URL to fetch and discard.
+            # uploads them in small pieces to our own domain (see
+            # api/chunked-upload.mjs), which reassembles them in Vercel Blob
+            # and hands us just the resulting URL to fetch and discard. This
+            # store only supports public access (confirmed directly: a
+            # private put/get against it 400s with "Cannot use private
+            # access on a public store") - the blob's pathname already
+            # carries an unguessable per-upload session id, and it's deleted
+            # again moments later in the `finally` below.
             filename = blob_filename or blob_url.rsplit('/', 1)[-1]
             from vercel import blob as vercel_blob
             try:
-                result = await vercel_blob.get_blob(blob_url, access="private")
+                result = await vercel_blob.get_blob(blob_url, access="public")
                 content = result.body
             except Exception as e:
                 raise HTTPException(status_code=502, detail=f"Could not retrieve the uploaded file: {e}")

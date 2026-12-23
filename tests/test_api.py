@@ -117,7 +117,7 @@ def test_convert_endpoint_via_blob_url(monkeypatch):
     data = response.json()
     assert data["success"] is True
     assert data["filename"] == "sample.txt"
-    assert calls["get"] == [("https://example.public.blob.vercel-storage.com/sample-abc123.txt", "private")]
+    assert calls["get"] == [("https://example.public.blob.vercel-storage.com/sample-abc123.txt", "public")]
     assert calls["delete"] == ["https://example.public.blob.vercel-storage.com/sample-abc123.txt"]
 
 
