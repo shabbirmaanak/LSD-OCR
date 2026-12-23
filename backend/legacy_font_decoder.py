@@ -1230,7 +1230,14 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                 )
 
         full_text = "\n\n".join(pages_text).strip()
-        return repair_missing_word_breaks(full_text)
+        # Disabled for now: over-fragments real text on real documents worse
+        # than validation samples suggested (confirmed live by a tester on
+        # the actual Document Converter - whole lines chopped into
+        # meaningless 1-3 character pieces). See backend/word_segmenter.py
+        # and task #70/#71 for the investigation and planned rework before
+        # this is turned back on.
+        # return repair_missing_word_breaks(full_text)
+        return full_text
     finally:
         doc.close()
 
