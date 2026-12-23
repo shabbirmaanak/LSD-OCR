@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import time
 from typing import Dict, Optional, Tuple
 
@@ -164,45 +165,49 @@ def segment(text: str, freq: Dict[str, int]) -> Tuple[str, int]:
     return " ".join(w for w, _ in pieces), unknown_chars
 
 
-def repair_missing_word_breaks(text: str, min_run_len: int = 10) -> str:
-    """Applies `segment` to every line of `text` that has no spaces at all
-    and is long enough to plausibly be several glued words rather than one
-    genuine long word - the exact symptom of a legacy font with no space
-    glyph at all (see this module's docstring). A line that already has
-    spaces, or is short, is left untouched; so is a line where the
-    dictionary isn't available, or wasn't enough to produce a confident
-    full segmentation (see _MAX_UNKNOWN_CHAR_FRACTION above) - this never
-    makes already-correct text worse, it only ever tries to fix text that
-    is currently 100% unreadable word-boundary-wise."""
+_ARABIC_RUN_RE = re.compile(r"[\u0600-\u06ff\u0750-\u077f]+")
+
+# A run shorter than this is left alone outright, even if it isn't in the
+# dictionary at all - most genuine single Lisan al-Dawat words (without
+# harakat) fall at or under this length, so this is what keeps the repair
+# safe for a document that's already correctly spaced: a single real short
+# word is never a segmentation candidate in the first place. It's set well
+# under MAX_WORD_LEN (the longest word `segment` will ever consider as one
+# piece) rather than near it, because real multi-word glued runs - e.g. a
+# short table-of-contents heading - are often shorter than that ceiling;
+# confirmed directly on a real sample document, whose glued chapter
+# headings run 12-20 characters for 2-3 words.
+_MIN_REPAIR_RUN_LEN = 12
+
+
+def repair_missing_word_breaks(text: str) -> str:
+    """Finds every maximal run of Arabic-range letters in `text` - stopping
+    at whitespace, digits, Latin text and punctuation, not just at line
+    breaks, so a glued run earlier on an otherwise-normal line (a table-of-
+    contents entry's dotted leader and folio marker, for instance) is still
+    caught - and, for any run longer than one word could legitimately be
+    (_MIN_REPAIR_RUN_LEN), replaces it with `segment`'s best guess at
+    putting its spaces back. A run short enough to be one real word, or
+    one where the dictionary wasn't enough to produce a confident full
+    segmentation (see _MAX_UNKNOWN_CHAR_FRACTION above), is left exactly
+    as it was - this never changes already-correct text, it only tries to
+    fix a run that could not possibly be a single word as it stands."""
     if not text:
         return text
     freq = get_word_frequencies()
     if not freq:
         return text
-    lines = text.split("\n")
-    out_lines = []
-    for line in lines:
-        stripped = line.strip()
-        if " " in line or len(stripped) < min_run_len:
-            out_lines.append(line)
-            continue
-        # Only touch runs that are predominantly Lisan al-Dawat/Arabic-range
-        # letters - a long space-less line of digits, Latin text or
-        # punctuation (a page number run, a URL, ...) is not this bug.
-        letters = [c for c in stripped if c.isalpha()]
-        if len(letters) < min_run_len:
-            out_lines.append(line)
-            continue
-        arabic_range = sum(1 for c in letters if "\u0600" <= c <= "\u06ff" or "\u0750" <= c <= "\u077f")
-        if arabic_range / len(letters) < 0.8:
-            out_lines.append(line)
-            continue
-        segmented, unknown_chars = segment(stripped, freq)
-        if unknown_chars / len(stripped) > _MAX_UNKNOWN_CHAR_FRACTION:
-            # Too little of this line matched the dictionary to trust the
+
+    def _repair(match: "re.Match[str]") -> str:
+        run = match.group(0)
+        if len(run) < _MIN_REPAIR_RUN_LEN:
+            return run
+        segmented, unknown_chars = segment(run, freq)
+        if unknown_chars / len(run) > _MAX_UNKNOWN_CHAR_FRACTION:
+            # Too little of this run matched the dictionary to trust the
             # split it came up with - leave it glued rather than show a
             # guess that looks like a real, confident sentence but isn't.
-            out_lines.append(line)
-            continue
-        out_lines.append(line.replace(stripped, segmented, 1))
-    return "\n".join(out_lines)
+            return run
+        return segmented
+
+    return _ARABIC_RUN_RE.sub(_repair, text)
