@@ -201,18 +201,40 @@ def extract_structured_pdf(file_bytes: bytes) -> list:
     before each line - so the exported docx can approximate the original
     page's look (headings, centering, spacing) instead of flat paragraphs.
     Returns [] for scanned/image-only PDFs (no extractable text).
+
+    A document set in a known legacy LSD font (see legacy_font_decoder's
+    docstring) needs its *text* shape-matched the same way the plain
+    "Export Word" path already does - PyMuPDF's own per-span text is
+    unreliable for these fonts (that is exactly the bug this module's
+    decoder exists to work around). This function still derives every
+    line's font size/bold/italic/alignment/spacing from PyMuPDF's own
+    `page.get_text("dict")` geometry (unaffected by that bug), but swaps
+    in the real decoder's text for a page's lines whenever it produced
+    the exact same number of lines as this function's own geometry-based
+    walk found on that page - i.e. only when the two independent
+    line-groupings agree, so a disagreement (e.g. a word-wrap edge case)
+    never risks pairing a line's decoded text with the wrong line's
+    layout metadata. A page where they disagree simply keeps today's
+    raw-PyMuPDF-text behavior for that page alone.
     """
     try:
         import fitz
-        from backend.legacy_font_decoder import build_glyph_gap_replacements
+        from backend.legacy_font_decoder import build_glyph_gap_replacements, decode_pdf_with_legacy_fonts
         doc = fitz.open(stream=file_bytes, filetype="pdf")
         try:
             glyph_gap_table = str.maketrans(build_glyph_gap_replacements(doc))
         except Exception as e:
             print(f"Glyph-gap fix error (leaving text as PyMuPDF reported it): {e}")
             glyph_gap_table = {}
+
+        legacy_pages_lines = None
+        try:
+            _, legacy_pages_lines = decode_pdf_with_legacy_fonts(file_bytes, return_lines=True)
+        except Exception as e:
+            print(f"Legacy-font decode error during layout extraction (keeping PyMuPDF's own text): {e}")
+
         pages_layout = []
-        for page in doc:
+        for page_index, page in enumerate(doc):
             page_width = page.rect.width
             raw = page.get_text("dict")
             lines_out = []
@@ -259,6 +281,16 @@ def extract_structured_pdf(file_bytes: bytes) -> list:
                         "align": align,
                         "space_before": round(max(space_before, 0.0), 1)
                     })
+            legacy_lines = (
+                legacy_pages_lines[page_index]
+                if legacy_pages_lines is not None and page_index < len(legacy_pages_lines)
+                else None
+            )
+            if legacy_lines is not None and len(legacy_lines) == len(lines_out):
+                for line_meta, legacy_line in zip(lines_out, legacy_lines):
+                    decoded_text = legacy_line["text"].strip()
+                    if decoded_text:
+                        line_meta["text"] = decoded_text
             pages_layout.append(lines_out)
         doc.close()
         return pages_layout

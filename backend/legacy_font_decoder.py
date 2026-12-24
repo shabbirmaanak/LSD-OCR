@@ -858,7 +858,11 @@ def _canonical_font_name(raw_name: str, known_names) -> str:
     return raw_name
 
 
-def decode_pdf_with_legacy_fonts(file_bytes: bytes, flag_low_confidence: bool = False) -> Optional[str]:
+def decode_pdf_with_legacy_fonts(
+    file_bytes: bytes,
+    flag_low_confidence: bool = False,
+    return_lines: bool = False,
+):
     """
     Reconstructs a PDF's text when any page uses a known legacy LSD font,
     by glyph-shape matching instead of trusting the PDF's own (possibly
@@ -877,6 +881,21 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes, flag_low_confidence: bool = 
     without needing any of those steps to know about them - a caller wants
     this only occasionally (to surface uncertainty to a reader), so this
     defaults to off and costs nothing extra when unused.
+
+    `return_lines=True` additionally returns, alongside the usual flat
+    text, a `pages_lines: List[List[dict]]` - one entry per PDF page
+    (always, even a blank one, so a caller can zip it 1:1 against its own
+    per-page loop), each a list of `{"text", "font_size", "bold",
+    "italic", "bbox"}` dicts, one per physical printed line in that page's
+    own top-to-bottom order. This lets a caller that needs per-line layout
+    metadata (e.g. a "keep original layout" export) pair correctly-decoded
+    text with geometry it derives itself, instead of trusting PyMuPDF's
+    own (for these fonts, unreliable) per-span text directly. A line whose
+    cluster touches Quranic-font text is NOT run through the
+    citation-snapping match below (see the comment at its one call site):
+    unlike the flat per-page text, a per-line record has no single
+    original line to attach a multi-line citation match to, so it keeps
+    its own best-effort glyph decode instead.
     """
     import fitz
 
@@ -958,7 +977,7 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes, flag_low_confidence: bool = 
                 font_decision[font_name] = None  # ordinary font: trust PyMuPDF's own text
 
         if not any(v is not None for v in font_decision.values()):
-            return None
+            return (None, None) if return_lines else None
 
         # Defensive self-check against the exact bug class _canonical_font_name
         # fixes: a font drawn with real text (it has samples) but absent from
@@ -1092,6 +1111,7 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes, flag_low_confidence: bool = 
         # own docstring for why this matters for documents with many pages.
         font_state_cache: Dict[int, dict] = {}
         pages_text: List[str] = []
+        pages_lines: List[List[dict]] = []
         # Counts spans that were classified as legacy (font_decision says so)
         # but whose embedded font object _resolve_xref couldn't pin down, so
         # they fall through to trusting the PDF's own (for these fonts,
@@ -1100,6 +1120,7 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes, flag_low_confidence: bool = 
         legacy_bypass_counts: Dict[str, int] = {}
 
         for tt in page_tt_cache:
+            page_lines: List[dict] = []
             rows = []  # (y0, x0, font_name, [(unicode_cp, gid, origin), ...], bbox)
             # Some DTP-produced PDFs paint the exact same run of glyphs twice,
             # at the exact same position (e.g. a faux-bold effect done by
@@ -1125,7 +1146,7 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes, flag_low_confidence: bool = 
                 seen_spans.add(signature)
                 x0 = min(c[2][0] for c in chars)
                 y0 = chars[0][2][1]
-                rows.append((y0, x0, font_name, chars, bbox))
+                rows.append((y0, x0, font_name, chars, bbox, span.get("size", 12.0), span.get("flags", 0)))
 
             # Group spans into physical lines by vertical position. A fixed
             # bucket size is unsafe: some fonts (e.g. Quranic typesetting
@@ -1141,13 +1162,13 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes, flag_low_confidence: bool = 
             clusters: List[List[tuple]] = []
             cluster_max_y0 = None
             cluster_max_height = 0.0
-            for y0, x0, font_name, chars, bbox in rows:
+            for y0, x0, font_name, chars, bbox, size, flags in rows:
                 height = (bbox[3] - bbox[1]) if bbox else 0.0
                 tolerance = max(10.0, 0.8 * max(cluster_max_height, height))
                 if cluster_max_y0 is None or y0 - cluster_max_y0 > tolerance:
                     clusters.append([])
                     cluster_max_height = 0.0
-                clusters[-1].append((x0, font_name, chars, bbox))
+                clusters[-1].append((x0, font_name, chars, bbox, size, flags))
                 cluster_max_y0 = y0
                 cluster_max_height = max(cluster_max_height, height)
 
@@ -1166,7 +1187,7 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes, flag_low_confidence: bool = 
                 # span below, since the anchor span for a given font name
                 # can come after the ambiguous one in RTL reading order.
                 cluster_font_anchor: Dict[Tuple[str, bool], int] = {}
-                for _, _cf_name, _cf_chars, _ in cluster:
+                for _, _cf_name, _cf_chars, _, _, _ in cluster:
                     if _span_is_digit_only(_cf_chars):
                         continue
                     _cf_key = (_cf_name, _span_is_latinish(_cf_chars))
@@ -1198,7 +1219,7 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes, flag_low_confidence: bool = 
                 # of "Always...") still gets its spans stitched back
                 # together in right-to-left order, landing the opening word
                 # at the end of the line instead of the start.
-                cluster_chars = [c for _, _, s_chars, _ in cluster for c in s_chars]
+                cluster_chars = [c for _, _, s_chars, _, _, _ in cluster for c in s_chars]
                 cluster_real_chars = [c for c in cluster_chars if c[0] and c[0] != 32]
                 cluster_latin_count = sum(
                     1 for c in cluster_real_chars
@@ -1210,7 +1231,23 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes, flag_low_confidence: bool = 
                 )
                 prev_letter_edge = None
                 cluster_order = sorted(cluster, key=lambda r: r[0] if cluster_is_latin else -r[0])
-                for x0, font_name, chars, bbox in cluster_order:
+                _line_start = len(flat_fragments)
+                _line_max_size = 0.0
+                _line_bold = False
+                _line_italic = False
+                _line_bbox = None
+                for x0, font_name, chars, bbox, size, flags in cluster_order:
+                    _line_max_size = max(_line_max_size, size or 0.0)
+                    _line_bold = _line_bold or bool(flags & 16)
+                    _line_italic = _line_italic or bool(flags & 2)
+                    if bbox:
+                        if _line_bbox is None:
+                            _line_bbox = list(bbox)
+                        else:
+                            _line_bbox[0] = min(_line_bbox[0], bbox[0])
+                            _line_bbox[1] = min(_line_bbox[1], bbox[1])
+                            _line_bbox[2] = max(_line_bbox[2], bbox[2])
+                            _line_bbox[3] = max(_line_bbox[3], bbox[3])
                     # RTL reading order is right-to-left, i.e. descending x.
                     # Different PDF producers paint a span's glyphs in
                     # different internal orders - some left-to-right
@@ -1427,6 +1464,31 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes, flag_low_confidence: bool = 
                     if has_letter and bbox:
                         prev_letter_edge = bbox[2] if cluster_is_latin else bbox[0]
                 flat_fragments.append(("\n", False))
+                if return_lines:
+                    # One record per physical printed line, for a caller
+                    # that needs per-line layout metadata (font size,
+                    # bold/italic, position) alongside correctly-decoded
+                    # text - e.g. the "keep original layout" Word export,
+                    # which used to source its text straight from
+                    # PyMuPDF's own (for a legacy font, unreliable)
+                    # ToUnicode-based extraction instead of this decoder.
+                    # Deliberately NOT run through the Quran-citation
+                    # snapping below: that can combine several original
+                    # lines into one matched ayah, which has no single
+                    # original line/bbox to attach the match to - a line
+                    # touching Quranic-font text here keeps its own
+                    # best-effort glyph decode instead, same as the
+                    # plain-text path falls back to when a citation match
+                    # isn't confident.
+                    _line_text = "".join(t for t, _ in flat_fragments[_line_start:-1])
+                    if _line_text.strip():
+                        page_lines.append({
+                            "text": _line_text,
+                            "font_size": round(_line_max_size, 1) if _line_max_size else 12.0,
+                            "bold": _line_bold,
+                            "italic": _line_italic,
+                            "bbox": tuple(_line_bbox) if _line_bbox else None,
+                        })
 
             # Quranic citations are set in their own dedicated typesetting font
             # (e.g. me_quran) that draws nearly every letter as its own span;
@@ -1464,6 +1526,8 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes, flag_low_confidence: bool = 
             _flush_quran_buffer()
 
             pages_text.append(_fix_known_misdecodes("".join(merged_parts).strip("\n")))
+            if return_lines:
+                pages_lines.append(page_lines)
 
         for _fn, _count in legacy_bypass_counts.items():
             if _count >= 5:
@@ -1483,7 +1547,7 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes, flag_low_confidence: bool = 
         # and task #70/#71 for the investigation and planned rework before
         # this is turned back on.
         # return repair_missing_word_breaks(full_text)
-        return full_text
+        return (full_text, pages_lines) if return_lines else full_text
     finally:
         doc.close()
 
