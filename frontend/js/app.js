@@ -904,6 +904,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 editor.setOutputText(convertedText);
                 editor.setStats(data.replacements_count || 0);
+                editor.setLowConfidenceSpans(data.low_confidence_spans || []);
                 setLayoutBlocks(data.layout_blocks);
                 setUploadedImage(data.image_base64 ? file : null, data.image_base64);
 

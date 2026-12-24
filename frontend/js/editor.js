@@ -9,6 +9,12 @@ class TextEditor {
         this.fontSelect = document.getElementById(fontSelectId);
         this.stats = document.getElementById(statsId);
 
+        this.confidenceView = document.getElementById('output-confidence-view');
+        this.confidenceToggleBtn = document.getElementById('btn-toggle-confidence');
+        this.confidenceToggleLabel = document.getElementById('confidence-toggle-label');
+        this.lowConfidenceSpans = [];
+        this.showingConfidenceView = false;
+
         this.init();
     }
 
@@ -42,8 +48,79 @@ class TextEditor {
                 if (this.input) this.input.value = '';
                 if (this.output) this.output.value = '';
                 this.setStats(0);
+                this.setLowConfidenceSpans([]);
             });
         }
+
+        if (this.confidenceToggleBtn) {
+            this.confidenceToggleBtn.addEventListener('click', () => this.toggleConfidenceView());
+        }
+
+        if (this.output) {
+            // A direct edit (typing, not a setOutputText() call) invalidates
+            // the tracked spans the exact same way - otherwise a later
+            // toggle to the highlight view would mark the wrong letters.
+            this.output.addEventListener('input', () => this.setLowConfidenceSpans([]));
+        }
+    }
+
+    /**
+     * `spans` is the API's `low_confidence_spans`: [[start, end], ...]
+     * character offsets into the *current* output text, each covering a
+     * letter the decoder's shape-matcher wasn't fully sure about (see
+     * backend/legacy_font_decoder.py's decode_glyph_run). Call with []
+     * (the default whenever output text comes from anywhere but a fresh
+     * PDF conversion - typing, pasting, the sample text, fix-spaced,
+     * reverse order) to hide the toggle, since stale spans would no
+     * longer line up with different text.
+     */
+    setLowConfidenceSpans(spans) {
+        this.lowConfidenceSpans = Array.isArray(spans) ? spans : [];
+        if (this.confidenceToggleBtn) {
+            const has = this.lowConfidenceSpans.length > 0;
+            this.confidenceToggleBtn.classList.toggle('hidden', !has);
+            this.confidenceToggleBtn.classList.toggle('flex', has);
+        }
+        if (this.confidenceToggleLabel) {
+            const n = this.lowConfidenceSpans.length;
+            this.confidenceToggleLabel.textContent = `${n} uncertain letter${n === 1 ? '' : 's'}`;
+        }
+        if (this.lowConfidenceSpans.length === 0 && this.showingConfidenceView) {
+            this.showConfidenceView(false);
+        } else if (this.showingConfidenceView) {
+            this.renderConfidenceView();
+        }
+    }
+
+    toggleConfidenceView() {
+        this.showConfidenceView(!this.showingConfidenceView);
+    }
+
+    showConfidenceView(show) {
+        this.showingConfidenceView = show && this.lowConfidenceSpans.length > 0;
+        if (this.output) this.output.classList.toggle('hidden', this.showingConfidenceView);
+        if (this.confidenceView) this.confidenceView.classList.toggle('hidden', !this.showingConfidenceView);
+        if (this.confidenceToggleBtn) {
+            this.confidenceToggleBtn.classList.toggle('text-amber-900', this.showingConfidenceView);
+        }
+        if (this.showingConfidenceView) this.renderConfidenceView();
+    }
+
+    renderConfidenceView() {
+        if (!this.confidenceView || !this.output) return;
+        const text = this.output.value || '';
+        const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const spans = [...this.lowConfidenceSpans].sort((a, b) => a[0] - b[0]);
+        let html = '';
+        let pos = 0;
+        for (const [start, end] of spans) {
+            if (start < pos || end > text.length || end <= start) continue;
+            html += escapeHtml(text.slice(pos, start));
+            html += `<mark class="low-confidence-letter" title="The decoder wasn't fully sure about this - a different letter scored close behind.">${escapeHtml(text.slice(start, end))}</mark>`;
+            pos = end;
+        }
+        html += escapeHtml(text.slice(pos));
+        this.confidenceView.innerHTML = html;
     }
 
     setFont(fontName) {
@@ -71,6 +148,11 @@ class TextEditor {
 
     setOutputText(val) {
         if (this.output) this.output.value = val;
+        // Any direct text replacement invalidates previously-tracked
+        // low-confidence spans (they're character offsets into the old
+        // text) - a fresh PDF conversion re-sets them right after this,
+        // via its own setLowConfidenceSpans call.
+        this.setLowConfidenceSpans([]);
     }
 
     getOutputText() {

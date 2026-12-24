@@ -24,6 +24,7 @@ from backend.converter_engine import convert_text, PRESETS, ALKANZ_NORMAL_RULES
 from backend.docx_generator import generate_lsd_docx, generate_lsd_docx_structured
 from backend import font_embedder
 from backend.doc_parser import extract_text_from_file, extract_structured_pdf, pdf_looks_scanned
+from backend.legacy_font_decoder import strip_low_confidence_markers
 from backend.awraq_engine import generate_awraq_sets, MIN_PAGES_PER_SET, MAX_PAGES_PER_SET
 from backend.paginator import add_page_numbers_any, SUPPORTED_EXTENSIONS as PAGINATOR_EXTENSIONS
 from backend import db
@@ -643,7 +644,7 @@ async def convert_document(
                     detail="This PDF looks like a scan or photo saved as a PDF rather than a typed document - automatic reading of a scan isn't accurate enough yet to give you a real result. If you have the original Word file, or a PDF that was typed/printed digitally (not scanned), upload that instead."
                 )
 
-            raw_text = await asyncio.to_thread(extract_text_from_file, content, filename)
+            raw_text = await asyncio.to_thread(extract_text_from_file, content, filename, True)
 
             if ext == 'pdf':
                 extracted_layout = await asyncio.to_thread(extract_structured_pdf, content)
@@ -674,6 +675,15 @@ async def convert_document(
             preset_key=preset
         )
 
+        # raw_text can carry low-confidence sentinel markers (see
+        # extract_text_from_file's flag_low_confidence) that convert_text's
+        # rule substitutions leave untouched - stripped only now, once
+        # convert_text has had its say, so the returned spans land on the
+        # actual positions of the text a reader sees, not raw_text's own
+        # (different, pre-substitution) positions.
+        converted_text, low_confidence_spans = strip_low_confidence_markers(converted_text)
+        raw_text, _ = strip_low_confidence_markers(raw_text)
+
         converted_layout = None
         if structured_layout:
             converted_layout = []
@@ -698,7 +708,8 @@ async def convert_document(
             "replacements_count": replacements_count,
             "preset_used": preset,
             "image_base64": image_base64,
-            "layout_blocks": converted_layout
+            "layout_blocks": converted_layout,
+            "low_confidence_spans": low_confidence_spans
         })
         
     except HTTPException:

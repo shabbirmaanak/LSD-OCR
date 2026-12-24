@@ -269,3 +269,14 @@ html, body {
     font-family: 'Inter', system-ui, sans-serif;
     font-size: 0.95rem;
 }
+
+/* Decode-confidence highlighting (see #output-confidence-view): marks a
+   letter the legacy-font decoder's shape matcher wasn't fully sure about -
+   a real, different letter scored close behind the one shown. */
+#output-confidence-view mark.low-confidence-letter {
+    background: var(--gilt-soft);
+    color: var(--ink);
+    border-bottom: 2px solid var(--gilt);
+    border-radius: 2px;
+    cursor: help;
+}

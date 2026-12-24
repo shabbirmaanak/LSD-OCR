@@ -61,7 +61,7 @@ def parse_pdf_via_ocr(file_bytes: bytes) -> str:
         return ""
 
 
-def _extract_pdf_text_layer(file_bytes: bytes) -> "tuple[str, float]":
+def _extract_pdf_text_layer(file_bytes: bytes, flag_low_confidence: bool = False) -> "tuple[str, float]":
     """
     The non-OCR half of PDF text extraction, shared by `parse_pdf` (which
     falls back to OCR when this comes up empty/sparse) and `pdf_looks_scanned`
@@ -70,11 +70,17 @@ def _extract_pdf_text_layer(file_bytes: bytes) -> "tuple[str, float]":
     chars_per_page) - the same density signal a real typed page reliably
     clears by a wide margin, and a genuine scan's leftover/empty text layer
     reliably does not.
+
+    `flag_low_confidence=True` forwards to decode_pdf_with_legacy_fonts, so a
+    legacy-font page's returned text comes back with its uncertain stretches
+    wrapped in sentinel markers (see that function's docstring) - a no-op for
+    a document with no legacy font, since there's nothing from this module
+    to flag in that case.
     """
     legacy_text = ""
     try:
         from backend.legacy_font_decoder import decode_pdf_with_legacy_fonts
-        legacy_text = decode_pdf_with_legacy_fonts(file_bytes) or ""
+        legacy_text = decode_pdf_with_legacy_fonts(file_bytes, flag_low_confidence=flag_low_confidence) or ""
     except Exception as e:
         print(f"Legacy-font glyph decode error (falling back to plain extraction): {e}")
 
@@ -157,7 +163,7 @@ def pdf_looks_scanned(file_bytes: bytes) -> bool:
     return not (best_text and chars_per_page >= 20)
 
 
-def parse_pdf(file_bytes: bytes) -> str:
+def parse_pdf(file_bytes: bytes, flag_low_confidence: bool = False) -> str:
     """
     Extracts text from PDF file bytes using PyMuPDF (fitz).
     A real text layer always wins over OCR, however much of the page a
@@ -169,8 +175,11 @@ def parse_pdf(file_bytes: bytes) -> str:
     there's no text layer at all, or it's so sparse per page that it
     looks like leftover garbage from an earlier failed OCR pass on a
     genuine scan, rather than real content.
+
+    `flag_low_confidence=True` is passed straight through to
+    `_extract_pdf_text_layer` - see its docstring.
     """
-    best_text, chars_per_page = _extract_pdf_text_layer(file_bytes)
+    best_text, chars_per_page = _extract_pdf_text_layer(file_bytes, flag_low_confidence=flag_low_confidence)
 
     # A real typed page in this script normally runs to hundreds of
     # characters; a handful of characters per page is the signature of a
@@ -258,13 +267,20 @@ def extract_structured_pdf(file_bytes: bytes) -> list:
         return []
 
 
-def extract_text_from_file(file_bytes: bytes, filename: str) -> str:
-    """Determines file type and extracts clean text."""
+def extract_text_from_file(file_bytes: bytes, filename: str, flag_low_confidence: bool = False) -> str:
+    """
+    Determines file type and extracts clean text.
+
+    `flag_low_confidence=True` is passed straight through to `parse_pdf` for
+    a PDF upload - see `decode_pdf_with_legacy_fonts`'s docstring. Ignored
+    for every other file type: there's nothing from this module to flag in
+    a .docx, image or plain-text upload.
+    """
     fname = filename.lower()
     if fname.endswith('.docx'):
         return parse_docx(file_bytes)
     elif fname.endswith('.pdf'):
-        return parse_pdf(file_bytes)
+        return parse_pdf(file_bytes, flag_low_confidence=flag_low_confidence)
     elif fname.endswith(('.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff')):
         try:
             from backend.ocr_engine import extract_text_from_image

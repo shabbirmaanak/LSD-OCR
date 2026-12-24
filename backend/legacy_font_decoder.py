@@ -142,6 +142,36 @@ CANVAS = 64
 _MIN_MATCH_SCORE = 0.30
 _RENDER_PX = 80
 
+# A shape-match whose winning score beats the best *different*-letter
+# candidate by less than this is flagged low-confidence (see
+# decode_glyph_run's docstring) - evidence-based: scanning every glyph
+# actually used in a real document, every genuine ambiguity found (ہ/م, ب/م,
+# ن/ذ, ه/غ, ھ/ه, ...) had a gap under 0.04, while ordinary, uncontested
+# matches ran well clear of 0.05.
+_LOW_CONFIDENCE_GAP = 0.05
+
+# Harakat/diacritics are small, visually simple marks that tie with each
+# other constantly (checked directly: flagging every near-tie unfiltered on
+# a real document flagged ~1,900 spots, almost all of them a fatha/kasra- or
+# sukun/shadda-style tie) - confusing one diacritic for another barely
+# changes a word's meaning and swamps the signal that actually matters.
+# Confidence flagging is restricted to candidates that involve a genuine
+# consonant letter on *both* sides of the tie, which brings it down to the
+# real, meaning-changing confusions this exists to catch.
+
+# Sentinel pair marking a low-confidence stretch of decoded text, inserted
+# only when a caller opts in (see decode_pdf_with_legacy_fonts's
+# `flag_low_confidence`). Chosen from the Unicode Private Use Area, which
+# never collides with real text or with this module's own PUA glyph-name
+# overrides (those are all in the E8xx block, see _CUSTOM_PUA_LIGATURES) -
+# ordinary non-whitespace characters, so they ride unchanged through every
+# later text-level step (geometric space insertion, _fix_known_misdecodes,
+# NFKC normalization, convert_text's rule substitutions, page joining) and
+# are stripped back out, converted to position data, only once the final
+# user-facing text is assembled.
+_LOW_CONF_START = "\ue050"
+_LOW_CONF_END = "\ue051"
+
 # Letters that connect only to a PRECEDING letter (never to the one after):
 # they have just an isolated form and a final form, never initial/medial.
 NON_JOINING_LETTERS = set("اآأؤإدذرزژڈڑوےۓةں")
@@ -188,6 +218,7 @@ _PLAUSIBLE_BASE_LETTERS = set(
     "،؛؟"  # Arabic comma/semicolon/question mark
 )
 CONSONANT_LETTERS = sorted(_PLAUSIBLE_BASE_LETTERS - set(_HARAKAT) - set(_PUNCT_AND_TATWEEL))
+_CONSONANT_SET = frozenset(CONSONANT_LETTERS)
 
 _PLAUSIBLE_CODEPOINTS = set(ord(c) for c in _PLAUSIBLE_BASE_LETTERS) | set(range(0x0020, 0x007F))
 
@@ -603,6 +634,19 @@ def decode_glyph_run(
     sequence a line was actually drawn with must always reach this function
     in one call; `segments` lets a caller recover *where* in the result each
     input glyph's contribution landed, entirely after the fact.
+
+    With `return_segments=True`, also returns `low_confidence`, a list the
+    same length as `glyph_ids` of bools: True wherever a glyph was resolved
+    by shape-matching (not an exact embedded-name lookup) and the winning
+    letter's score beat the best *different*-letter candidate by less than
+    `_LOW_CONFIDENCE_GAP` - a real, measured risk, not a hypothetical one:
+    scanning every glyph actually used in a real document found several
+    genuinely different letters (ہ/م, ب/م, ن/ذ, ه/غ, ھ/ه) scoring this close,
+    well above `_MIN_MATCH_SCORE`, so the decoder was confidently printing a
+    letter that may well be wrong. Raising the render resolution does not
+    fix this (checked directly - some of these pairs flip which one wins at
+    higher resolution), so a caller that cares should surface the
+    uncertainty rather than trust a close win.
     """
     if state is None:
         state = {}
@@ -617,6 +661,8 @@ def decode_glyph_run(
 
     chars: List[str] = []
     segments: List[str] = []
+    low_confidence: List[bool] = []
+    low_conf_cache: Dict[int, bool] = state.setdefault("low_conf_cache", {})
     for gid in glyph_ids:
         if gid is None or gid < 0:
             # No separate glyph was drawn for this character slot: the
@@ -626,6 +672,7 @@ def decode_glyph_run(
             # slot in this font has a genuine letter's codepoint, never 0x20 -
             # so skip it rather than splitting the word with a space.
             segments.append("")
+            low_confidence.append(False)
             continue
 
         if 0 <= gid < len(glyph_order):
@@ -633,6 +680,7 @@ def decode_glyph_run(
             if ch is not None:
                 chars.append(ch)
                 segments.append(ch)
+                low_confidence.append(False)
                 continue
 
         if gid in decode_cache:
@@ -640,6 +688,7 @@ def decode_glyph_run(
             if cached:
                 chars.append(cached)
             segments.append(cached)
+            low_confidence.append(low_conf_cache.get(gid, False))
             continue
 
         if "face" not in state:
@@ -659,10 +708,13 @@ def decode_glyph_run(
 
         if face is None:
             decode_cache[gid] = ""
+            low_conf_cache[gid] = False
             segments.append("")
+            low_confidence.append(False)
             continue
 
         bmp = _render_glyph_bitmap(face, gid)
+        is_low_conf = False
         if bmp.sum() <= 0.5:
             result = " "  # blank glyph: a real space/kashida spacer the font drew
         else:
@@ -670,17 +722,29 @@ def decode_glyph_run(
             sims = (matrix @ vec) / (norms * (np.linalg.norm(vec) + 1e-6))
             best = int(np.argmax(sims))
             result = labels[best] if sims[best] >= _MIN_MATCH_SCORE else ""
+            if result and any(ch in _CONSONANT_SET for ch in result):
+                order = np.argsort(-sims)
+                for idx in order:
+                    if labels[idx] != result:
+                        if (
+                            sims[best] - sims[idx] < _LOW_CONFIDENCE_GAP
+                            and any(ch in _CONSONANT_SET for ch in labels[idx])
+                        ):
+                            is_low_conf = True
+                        break
 
         decode_cache[gid] = result
+        low_conf_cache[gid] = is_low_conf
         if result:
             chars.append(result)
         segments.append(result)
+        low_confidence.append(is_low_conf)
 
     text = unicodedata.normalize("NFKC", "".join(chars))
     if not return_segments:
         return text
     segments = [unicodedata.normalize("NFKC", s) if s else "" for s in segments]
-    return text, segments
+    return text, segments, low_confidence
 
 
 _MISDECODE_FIXES = [
@@ -694,6 +758,38 @@ _MISDECODE_FIXES = [
     # a space, so this only ever touches the mis-decoded, glued case.
     (re.compile(r"(?<=\S)ثم"), "ں"),
 ]
+
+
+def strip_low_confidence_markers(text: str) -> "Tuple[str, List[List[int]]]":
+    """
+    Removes the `_LOW_CONF_START`/`_LOW_CONF_END` sentinel pairs a
+    `flag_low_confidence=True` decode leaves in its text (see
+    `decode_pdf_with_legacy_fonts`'s docstring), returning the clean text
+    plus a list of `[start, end]` character spans - offsets into the
+    *clean* text, not the marked-up one - covering what was between each
+    pair. A caller applies this once, after every other text-level step
+    (space insertion, _fix_known_misdecodes, convert_text's rule
+    substitutions, ...) a document's text normally goes through, so the
+    spans always land on the actual positions of the final text a reader
+    sees, however much those steps changed the text's length along the
+    way. A no-op (returns the text unchanged, with no spans) for text with
+    no markers in it.
+    """
+    if _LOW_CONF_START not in text:
+        return text, []
+    out: List[str] = []
+    spans: List[List[int]] = []
+    open_start: Optional[int] = None
+    for ch in text:
+        if ch == _LOW_CONF_START:
+            open_start = len(out)
+        elif ch == _LOW_CONF_END:
+            if open_start is not None:
+                spans.append([open_start, len(out)])
+                open_start = None
+        else:
+            out.append(ch)
+    return "".join(out), spans
 
 
 def _fix_known_misdecodes(text: str) -> str:
@@ -762,12 +858,25 @@ def _canonical_font_name(raw_name: str, known_names) -> str:
     return raw_name
 
 
-def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
+def decode_pdf_with_legacy_fonts(file_bytes: bytes, flag_low_confidence: bool = False) -> Optional[str]:
     """
     Reconstructs a PDF's text when any page uses a known legacy LSD font,
     by glyph-shape matching instead of trusting the PDF's own (possibly
     broken) ToUnicode table. Returns None if no legacy font is present, so
     callers can fall back to normal extraction for ordinary documents.
+
+    `flag_low_confidence=True` wraps every low-confidence shape-matched
+    stretch of text (see decode_glyph_run's docstring) in a pair of
+    sentinel characters (`_LOW_CONF_START`/`_LOW_CONF_END`) instead of
+    leaving the returned text exactly as before. These are ordinary,
+    non-whitespace Private Use Area characters, chosen so they ride
+    unchanged through every later text-level step this module and its
+    callers already apply (geometric space insertion above, the
+    `_fix_known_misdecodes` regex, NFKC normalization, a rules-based
+    find/replace pass such as converter_engine.convert_text, page joining)
+    without needing any of those steps to know about them - a caller wants
+    this only occasionally (to surface uncertainty to a reader), so this
+    defaults to off and costs nothing extra when unused.
     """
     import fitz
 
@@ -1208,7 +1317,7 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                             threshold = max(0.6, 0.05 * height)
 
                             glyph_ids = [c[1] for c in chars]
-                            _text, segments = decode_glyph_run(
+                            _text, segments, low_conf = decode_glyph_run(
                                 font_bytes_cache[xref], legacy_filename, glyph_ids,
                                 state=font_state_cache.setdefault(xref, {}),
                                 return_segments=True,
@@ -1217,7 +1326,8 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                             parts: List[str] = []
                             pending_space = False
                             last_forward_edge = None
-                            for c, seg in zip(chars, segments):
+                            in_low_conf = False
+                            for c, seg, seg_low_conf in zip(chars, segments, low_conf):
                                 cbbox = c[3]
                                 if last_forward_edge is not None and cbbox is not None:
                                     gap = (
@@ -1251,8 +1361,17 @@ def decode_pdf_with_legacy_fonts(file_bytes: bytes) -> Optional[str]:
                                         pending_space = False
                                     if pending_space and parts:
                                         parts.append(" ")
+                                    if flag_low_confidence:
+                                        if seg_low_conf and not in_low_conf:
+                                            parts.append(_LOW_CONF_START)
+                                            in_low_conf = True
+                                        elif in_low_conf and not seg_low_conf:
+                                            parts.append(_LOW_CONF_END)
+                                            in_low_conf = False
                                     parts.append(seg)
                                     pending_space = False
+                            if in_low_conf:
+                                parts.append(_LOW_CONF_END)
                             decoded = "".join(parts)
 
                             prefix = ""
