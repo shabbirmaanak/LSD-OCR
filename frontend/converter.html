@@ -110,6 +110,10 @@
                         <i class="fa-solid fa-triangle-exclamation text-amber-500"></i>
                         <span id="confidence-toggle-label"></span>
                     </button>
+                    <button id="btn-toggle-spelling" title="Review possible spelling mistakes, powered by Lisanly" class="hidden items-center gap-1.5 text-rose-700 hover:text-rose-900 font-semibold">
+                        <i class="fa-solid fa-spell-check text-rose-500"></i>
+                        <span id="spelling-toggle-label"></span>
+                    </button>
                     <div id="replacement-stats" class="text-[#8a6a1e] font-semibold">
                         <span>0 Replacements Made</span>
                     </div>
@@ -171,6 +175,10 @@
                                 <button id="btn-fix-spaced" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-[#f3ede3] transition text-left" title="Rejoin isolated letters separated by spaces (e.g. ت س ل س ل -> تسلسل)">
                                     <i class="fa-solid fa-link w-3.5 text-slate-400"></i>
                                     <span>Fix spaced letters</span>
+                                </button>
+                                <button id="btn-check-spelling" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-[#f3ede3] transition text-left" title="Re-check spelling against the Lisanly dictionary, e.g. after editing the text">
+                                    <i class="fa-solid fa-spell-check w-3.5 text-slate-400"></i>
+                                    <span>Check spelling</span>
                                 </button>
                                 <button id="btn-reverse-flow" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-[#f3ede3] transition text-left" title="Flip/reverse word order per line">
                                     <i class="fa-solid fa-right-left w-3.5 text-slate-400"></i>
@@ -241,7 +249,11 @@
                     <div class="relative z-10 max-w-[900px] w-full mx-auto flex-1 flex flex-col">
                         <textarea id="output-editor" dir="rtl" aria-label="Document text — paste, type, or upload a document to convert" class="w-full min-h-[500px] sm:min-h-[600px] flex-1 bg-transparent border-0 text-slate-800 font-al-fatemi text-lg sm:text-xl leading-relaxed focus:outline-none resize-y p-2"></textarea>
                         <div id="output-confidence-view" dir="rtl" aria-label="Document text with uncertain letters highlighted (read-only — switch back to edit)" class="hidden w-full min-h-[500px] sm:min-h-[600px] flex-1 bg-transparent text-slate-800 font-al-fatemi text-lg sm:text-xl leading-relaxed whitespace-pre-wrap p-2"></div>
+                        <div id="output-spelling-view" dir="rtl" aria-label="Document text with possible spelling mistakes highlighted (read-only — switch back to edit)" class="hidden w-full min-h-[500px] sm:min-h-[600px] flex-1 bg-transparent text-slate-800 font-al-fatemi text-lg sm:text-xl leading-relaxed whitespace-pre-wrap p-2"></div>
                         <textarea id="input-editor" class="hidden"></textarea>
+
+                        <!-- Spelling suggestion popover: positioned next to the clicked mark by editor.js -->
+                        <div id="spell-popover" class="hidden absolute z-30 bg-white border border-stone-200/80 rounded-2xl shadow-2xl p-4 w-72 max-w-[90vw] flex flex-col gap-2.5" role="dialog" aria-label="Spelling suggestion"></div>
                     </div>
                 </div>
             </div>

@@ -280,3 +280,20 @@ html, body {
     border-radius: 2px;
     cursor: help;
 }
+
+/* Spelling-issue highlighting (see #output-spelling-view): a word the
+   Lisanly dictionary doesn't recognize, or recognizes a different
+   preferred spelling for - checked by the same engine as the Lisanly
+   browser extension and keyboard, red for spelling (no close/trusted
+   match) and teal for a known word written a different way (house
+   style, Arabic/English hint, letter form). */
+#output-spelling-view mark.spell-issue {
+    background: transparent;
+    color: inherit;
+    border-bottom: 2px solid #c8372d;
+    border-radius: 2px;
+    cursor: pointer;
+}
+#output-spelling-view mark.spell-issue.spell-issue-style {
+    border-bottom-color: #0d7a73;
+}

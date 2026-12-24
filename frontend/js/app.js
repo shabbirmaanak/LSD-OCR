@@ -67,7 +67,34 @@ document.addEventListener('DOMContentLoaded', () => {
     editor.setOutputText = function (val) {
         _setOutputText(val);
         updateCanvasEmptyHint();
+        checkSpelling(val);
     };
+
+    // Lisanly spell check: the same dictionary/engine the Lisanly browser
+    // extension and keyboard use, already live at /api/lisanly/check.
+    // Swallows its own errors - a spelling review is a bonus on top of the
+    // conversion, never something that should block or alarm over it if
+    // the dictionary service is briefly unavailable.
+    let spellCheckSeq = 0;
+    async function checkSpelling(text) {
+        const mySeq = ++spellCheckSeq;
+        if (!text || !text.trim()) { editor.setSpellIssues([]); return; }
+        const MAX_CHARS = 20000;
+        const capped = text.length > MAX_CHARS ? text.slice(0, MAX_CHARS) : text;
+        try {
+            const response = await fetch('/api/lisanly/check', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: capped, ignored: Array.from(editor.ignoredSpellWords || []) })
+            });
+            if (mySeq !== spellCheckSeq) return; // a newer check superseded this one
+            const data = await safeJson(response);
+            editor.setSpellIssues((data && Array.isArray(data.issues)) ? data.issues : []);
+        } catch (err) {
+            console.warn('Lisanly spell check unavailable:', err);
+            if (mySeq === spellCheckSeq) editor.setSpellIssues([]);
+        }
+    }
 
     function updateCanvasEmptyHint() {
         const hint = document.getElementById('canvas-empty-hint');
@@ -181,23 +208,29 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (!modal || !btnOpen) return;
 
-        function openModal() {
+        function openModal(prefillWord) {
             const outputEditor = document.getElementById('output-editor');
             const selected = outputEditor ? outputEditor.value.substring(outputEditor.selectionStart, outputEditor.selectionEnd) : '';
-            originalField.value = selected || '';
+            originalField.value = prefillWord || selected || '';
             correctedField.value = '';
             contextField.value = '';
             statusMsg.classList.add('hidden');
             modal.classList.remove('hidden');
+            if (prefillWord) correctedField.focus();
         }
 
         function closeModal() {
             modal.classList.add('hidden');
         }
 
-        btnOpen.addEventListener('click', openModal);
+        btnOpen.addEventListener('click', () => openModal());
         if (btnClose) btnClose.addEventListener('click', closeModal);
         if (btnCancel) btnCancel.addEventListener('click', closeModal);
+
+        // The spell-check popover's "Suggest a fix" button (no dictionary
+        // suggestion to offer, e.g. a name it doesn't know) opens this same
+        // modal, pre-filled with the flagged word.
+        document.addEventListener('lisanly:suggest-fix', (e) => openModal(e.detail && e.detail.word));
 
         if (btnSubmit) {
             btnSubmit.addEventListener('click', async () => {
@@ -501,6 +534,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 const fixed = lines.map(line => rejoinSpacedArabicLetters(line));
                 editor.setOutputText(fixed.join('\n'));
                 updateStatus("Disconnected letter spaces rejoined successfully!", false);
+            });
+        }
+
+        const btnCheckSpelling = document.getElementById('btn-check-spelling');
+        if (btnCheckSpelling) {
+            btnCheckSpelling.addEventListener('click', async () => {
+                const currentText = editor.getOutputText();
+                if (!currentText) return;
+                updateStatus("Checking spelling against the Lisanly dictionary...", false);
+                await checkSpelling(currentText);
+                updateStatus("Ready for instant conversion", false);
+                if (editor.spellIssues.length) editor.showSpellingView(true);
+                else if (window.showToast) window.showToast("No spelling issues found.", "success");
             });
         }
 

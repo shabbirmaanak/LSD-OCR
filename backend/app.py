@@ -1388,6 +1388,30 @@ async def read_office():
     return {"message": "Office converter page not found."}
 
 
+@app.post("/api/lisanly/check")
+async def dev_lisanly_check(request: Request):
+    # Dev-only route (local uvicorn): in production vercel.json routes
+    # /api/lisanly/check straight to api/lisanly-check.cjs, which this app
+    # never sees. Locally there's no Node function running, so this just
+    # forwards the request to the real, already-live production checker -
+    # same dictionary, same engine - purely so the converter page's spelling
+    # review can be exercised end-to-end without a Vercel dev server.
+    import asyncio
+    import requests
+    body = await request.body()
+    try:
+        r = await asyncio.to_thread(
+            requests.post,
+            "https://tools.iqrapedia.in/api/lisanly/check",
+            data=body,
+            headers={"Content-Type": "application/json"},
+            timeout=15,
+        )
+        return Response(content=r.content, status_code=r.status_code, media_type="application/json")
+    except Exception as e:
+        return JSONResponse({"error": f"Dev proxy to Lisanly failed: {e}"}, status_code=503)
+
+
 @app.get("/pagination")
 async def read_pagination():
     pagination_file = os.path.join(frontend_dir, "pagination.html")
