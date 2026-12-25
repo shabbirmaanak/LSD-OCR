@@ -3,132 +3,266 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Phonetic Typing - Lisan al-Dawat Tools</title>
+    <title>Phonetic Typing — Lisan al-Dawat Tools</title>
     <meta name="description" content="Type English phonetically and see it transliterated into Lisanul Dawat script live, in either direction — free, offline, no login.">
     <!-- Favicon -->
     <link rel="icon" type="image/png" href="/static/img/logo.png">
-    <!-- Google Fonts: Amiri, Scheherazade New, Inter -->
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#1D4D90',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#003672',
+        'light-on-primary-container': '#9FC0FF',
+        'light-secondary': '#795900',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#D4A53A',
+        'light-on-secondary-container': '#261900',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#EEF4FB',
+        'light-on-background': '#161C21',
+        'light-surface': '#EEF4FB',
+        'light-surface-bright': '#F6FAFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F6FAFF',
+        'light-surface-container': '#E8EEF5',
+        'light-surface-container-high': '#E3E9F0',
+        'light-on-surface': '#161C21',
+        'light-surface-variant': '#DFE2EE',
+        'light-on-surface-variant': '#434750',
+        'light-outline': '#737782',
+        'light-outline-variant': '#C3C6D2',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '6px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Gelasio"', 'serif'],
+        'headline': ['"Gelasio"', 'serif'],
+        'title': ['"PT Sans"', 'sans-serif'],
+        'body': ['"PT Sans"', 'sans-serif'],
+        'label': ['"PT Sans"', 'sans-serif'],
+        'mono': ['"PT Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '700' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+      },
+    },
+  },
+};
+</script>
+    <!-- Google Fonts: Gelasio, PT Sans, PT Mono (design system) + Amiri (editor content font fallback) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Scheherazade+New:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- FontAwesome Icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Custom CSS -->
+    <link href="https://fonts.googleapis.com/css2?family=Gelasio:wght@600;700&family=PT+Sans:wght@400;700&family=PT+Mono&family=Amiri:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+    <!-- Custom CSS (font-face declarations for Al Kanz / Kanz family, #phonetic-output placeholder, unverified-word underline styles) -->
     <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    </style>
 </head>
-<body class="bg-[#fbfaf7] text-slate-800 min-h-screen flex flex-col antialiased selection:bg-[#1d4d90] selection:text-white">
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+<div class="min-h-screen flex flex-col">
 
-    <div class="gold-rule"></div>
+    <!-- Shared App Header -->
+    <header class="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant">
+        <div class="max-w-6xl mx-auto px-gutter-md sm:px-gutter-lg h-16 flex items-center justify-between gap-gutter-sm sm:gap-gutter-md">
+            <a href="/" class="flex items-center gap-gutter-sm min-w-0">
+                <img src="/static/img/logo.png" alt="Lisan al-Dawat Tools logo" class="w-9 h-9 rounded-sm object-contain border border-light-outline-variant bg-light-surface-container-lowest p-0.5 shrink-0">
+                <span class="font-headline text-title-md text-light-on-surface truncate">Lisan al-Dawat Tools</span>
+            </a>
 
-    <!-- Toast Notifications -->
-    <div id="toast-container" class="fixed bottom-4 inset-x-0 z-[60] flex flex-col items-center gap-2 pointer-events-none px-4"></div>
+            <nav aria-label="Toolkit navigation" class="hidden lg:flex items-center gap-gutter-xs min-w-0">
+                <a href="/" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">All Tools</a>
+                <a href="/awraq" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Awraq</a>
+                <a href="/pagination" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Pagination</a>
+                <a href="/doubletap" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Double-Tap</a>
+                <a href="/lisanly" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Lisanly</a>
+                <a href="/phonetic" class="px-gutter-xs py-gutter-xs rounded-sm bg-light-surface-variant text-light-primary font-body text-label-lg whitespace-nowrap">Phonetic</a>
+                <a href="/converter" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Converter</a>
+                <a href="/office" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Office</a>
+            </nav>
 
-    <!-- Navigation Header -->
-    <header class="bg-white/90 backdrop-blur-md border-b border-[#e7e2d6] sticky top-0 z-40 px-4 py-3 shadow-sm">
-        <div class="max-w-[1600px] mx-auto flex items-center justify-between gap-2">
-            <div class="flex items-center gap-3">
-                <a href="/" title="Back to all tools" class="shrink-0">
-                    <img src="/static/img/logo.png" alt="Lisan Al Dawat Logo" class="w-10 h-10 rounded-xl border border-amber-600/30 object-contain bg-amber-50/20 p-0.5 shadow-sm hover:scale-105 transition">
-                </a>
-                <div class="flex flex-col leading-tight">
-                    <a href="/" class="text-base sm:text-lg font-bold text-[#1d4d90] tracking-wide hover:underline w-fit">
-                        Phonetic Typing
-                    </a>
-                    <p class="hidden sm:block text-[11px] text-slate-500">Type English phonetically and see it turned into Lisanul Dawat script live — free, no login, corrected by the community.</p>
-                </div>
-            </div>
-
-            <div class="flex items-center gap-2">
-                <a href="/" class="bg-white hover:bg-[#f3ede3] text-slate-600 border border-[#d6cbba] px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
-                    <i class="fa-solid fa-grip text-slate-400"></i>
-                    <span>All Tools</span>
-                </a>
+            <div class="flex items-center gap-gutter-xs shrink-0">
+                <span role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm sm:px-gutter-md py-gutter-xs rounded-full bg-light-surface-variant text-light-on-surface-variant font-body text-label-sm whitespace-nowrap shrink-0">
+                    <span class="material-symbols-outlined text-body-md text-light-primary" aria-hidden="true">shield</span>
+                    <span>100% Offline<span class="hidden sm:inline"> &middot; No AI</span></span>
+                </span>
+                <button type="button" aria-label="Toggle navigation menu" onclick="document.getElementById('mobile-nav').classList.toggle('hidden')" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-sm border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:border-light-primary transition-colors duration-state-change">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">menu</span>
+                </button>
             </div>
         </div>
+        <nav id="mobile-nav" aria-label="Mobile toolkit navigation" class="hidden lg:hidden border-t border-light-outline-variant bg-light-surface-container-low px-gutter-md py-gutter-sm grid grid-cols-2 gap-gutter-xs">
+            <a href="/" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">All Tools</a>
+            <a href="/awraq" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Awraq</a>
+            <a href="/pagination" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Pagination</a>
+            <a href="/doubletap" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Double-Tap</a>
+            <a href="/lisanly" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Lisanly</a>
+            <a href="/phonetic" class="px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-variant text-light-primary font-body text-label-lg">Phonetic</a>
+            <a href="/converter" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Converter</a>
+            <a href="/office" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Office</a>
+        </nav>
     </header>
 
-    <!-- Main Workspace Container -->
-    <main class="flex-1 flex flex-col max-w-[1600px] w-full mx-auto p-3 sm:p-5 gap-4">
+    <main class="flex-1 max-w-6xl w-full mx-auto px-gutter-lg py-gutter-xl flex flex-col gap-gutter-xl">
 
-        <div class="flex-1 flex flex-col gap-4">
-            <section class="bg-white border border-[#e7e2d6] rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 relative overflow-hidden">
-                <div class="absolute top-0 left-0 right-0 h-[3px]" style="background:linear-gradient(90deg,#d4a53a,#8a6a1e)"></div>
-                <p id="phonetic-info-text" class="text-xs text-slate-600 flex items-center gap-2">
-                    <i class="fa-solid fa-keyboard text-[#8a6a1e]"></i>
+        <!-- Hero -->
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md border-b border-light-outline-variant pb-gutter-lg">
+            <div class="flex flex-col gap-gutter-xs max-w-2xl">
+                <span class="font-mono text-label-sm text-light-secondary">LIVE BIDIRECTIONAL TRANSLITERATION</span>
+                <h1 class="font-headline text-headline-lg text-light-on-surface">Phonetic Typing</h1>
+                <p id="phonetic-info-text" class="font-body text-body-lg text-light-on-surface-variant">
                     <span>Type English phonetically (e.g. "mane kehjo") - works for WhatsApp-style messages too - and see it transliterated into Lisanul Dawat live. A word shown with a dotted underline isn't in the dictionary yet, so it's left unchanged — click it to add the correct spelling and help grow the shared dictionary.</span>
                 </p>
-                <button id="btn-swap-direction" class="bg-[#8a6a1e] hover:bg-[#6e5417] text-white font-semibold px-3 py-2 rounded-xl text-xs shadow-sm transition flex items-center gap-1.5 whitespace-nowrap shrink-0">
-                    <i class="fa-solid fa-right-left"></i>
-                    <span>Swap Direction</span>
-                </button>
+            </div>
+            <button id="btn-swap-direction" type="button" class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-body text-label-lg hover:border-light-primary transition-colors duration-state-change shrink-0">
+                <span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">swap_horiz</span>
+                <span>Swap Direction</span>
+            </button>
+        </div>
+
+        <!-- Dual Transliteration Panes -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg">
+            <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+                <header class="flex items-center justify-between">
+                    <h2 id="phonetic-input-label" class="font-body text-title-md text-light-on-surface flex items-center gap-gutter-xs"></h2>
+                    <button id="btn-phonetic-clear" type="button" class="font-body text-label-sm text-light-on-surface-variant hover:text-light-primary">Clear</button>
+                </header>
+                <textarea id="phonetic-input" dir="ltr" rows="10" class="w-full flex-1 rounded-sm border border-light-outline-variant bg-light-surface p-gutter-md font-body text-body-lg text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary resize-y min-h-[360px]" placeholder="Type phonetically, e.g. mane kehjo"></textarea>
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+                    <p class="font-body text-body-md text-light-on-surface-variant">Click any underlined word to add its spelling to the shared dictionary.</p>
+                    <button id="phonetic-transliterate-btn" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors duration-state-change shrink-0">
+                        <span class="material-symbols-outlined text-title-md" aria-hidden="true">translate</span>
+                        <span>Transliterate</span>
+                    </button>
+                </div>
             </section>
 
-            <section class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-4 min-h-[500px]">
-                <div class="bg-white border border-[#e7e2d6] rounded-2xl flex flex-col shadow-sm">
-                    <div class="bg-[#faf7f2] p-3 border-b border-[#e7e2d6] flex items-center justify-between">
-                        <span id="phonetic-input-label" class="font-bold text-sm text-slate-700 flex items-center gap-2"><i class="fa-solid fa-font text-slate-500"></i> English (Phonetic)</span>
-                        <button id="btn-phonetic-clear" class="text-rose-600 hover:bg-rose-100 font-semibold py-1.5 px-2.5 rounded-lg text-xs transition">
-                            <i class="fa-solid fa-trash-can text-xs"></i> Clear
+            <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+                <header class="flex items-center justify-between gap-gutter-sm">
+                    <h2 id="phonetic-output-label" class="font-body text-title-md text-light-primary flex items-center gap-gutter-xs"></h2>
+                    <div class="flex items-center gap-gutter-xs shrink-0">
+                        <button type="button" onclick="window.openAddPhoneticWord()" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm border border-light-outline-variant bg-light-surface-container-low font-body text-label-sm text-light-on-surface hover:border-light-primary">
+                            <span class="material-symbols-outlined text-body-md" aria-hidden="true">add</span>
+                            <span>Add Word</span>
+                        </button>
+                        <button id="btn-phonetic-copy" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-light-primary text-light-on-primary font-body text-label-sm hover:bg-light-primary-container">
+                            <span class="material-symbols-outlined text-body-md" aria-hidden="true">content_copy</span>
+                            <span>Copy</span>
                         </button>
                     </div>
-                    <textarea id="phonetic-input" dir="ltr" class="flex-1 p-4 bg-[#fbf9f5] border-0 text-slate-800 text-lg leading-relaxed focus:outline-none resize-y min-h-[400px]" placeholder="Type phonetically, e.g. mane kehjo"></textarea>
-                </div>
-
-                <div class="bg-white border border-[#e7e2d6] rounded-2xl flex flex-col shadow-sm">
-                    <div class="bg-[#faf7f2] p-3 border-b border-[#e7e2d6] flex items-center justify-between">
-                        <span id="phonetic-output-label" class="font-bold text-sm text-[#8a6a1e] flex items-center gap-2"><i class="fa-solid fa-wand-magic-sparkles text-[#8a6a1e]"></i> Lisanul Dawat Output</span>
-                        <div class="flex items-center gap-1">
-                            <button onclick="window.openAddPhoneticWord()" class="text-[#8a6a1e] hover:bg-[#8a6a1e]/10 font-semibold py-1.5 px-2.5 rounded-lg text-xs transition">
-                                <i class="fa-solid fa-plus"></i> Add Word
-                            </button>
-                            <button id="btn-phonetic-copy" class="text-slate-600 hover:bg-[#f3ede3] font-semibold py-1.5 px-2.5 rounded-lg text-xs transition">
-                                <i class="fa-solid fa-copy"></i> Copy
-                            </button>
-                        </div>
-                    </div>
-                    <div id="phonetic-output" dir="rtl" data-placeholder="Your transliteration will appear here..." class="flex-1 p-4 bg-[#fbf9f5] font-al-fatemi text-xl leading-relaxed min-h-[400px] whitespace-pre-wrap"></div>
+                </header>
+                <div id="phonetic-output" dir="rtl" data-placeholder="Your transliteration will appear here..." class="flex-1 min-h-[360px] rounded-sm border border-light-outline-variant bg-light-surface-container-low p-gutter-md font-al-fatemi text-xl text-light-on-surface leading-relaxed whitespace-pre-wrap"></div>
+                <div class="flex items-center justify-between font-mono text-mono-md text-light-on-surface-variant">
+                    <span>Community-corrected dictionary</span>
+                    <span id="phonetic-word-count">0 words</span>
                 </div>
             </section>
         </div>
 
     </main>
 
-    <footer class="px-5 py-5 text-center text-[11px] text-slate-400">
-        <p>Developed by Shabbir Maanak</p>
-    </footer>
-
-    <!-- Add / Correct Phonetic Word Modal -->
-    <div id="phonetic-word-modal" class="hidden fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white border border-stone-200/80 rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl flex flex-col gap-3">
-            <div class="flex items-center justify-between">
-                <h3 class="font-bold text-[#8a6a1e] text-sm flex items-center gap-2">
-                    <i class="fa-solid fa-plus"></i>
-                    <span>Add / Correct Word</span>
-                </h3>
-                <button id="btn-close-phonetic-modal" class="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 hover:bg-stone-100 transition">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-            <p class="text-xs text-slate-500">Submitted entries are reviewed before they're added to the shared dictionary.</p>
-
-            <label class="text-xs font-bold text-slate-700">English word (phonetic)</label>
-            <input id="phonetic-word-english" dir="ltr" type="text" class="w-full border border-stone-200 rounded-xl p-2 text-sm bg-stone-50 focus:outline-none focus:border-[#1d4d90]" placeholder="e.g. kehjo">
-
-            <label class="text-xs font-bold text-slate-700">Lisanul Dawat spelling</label>
-            <input id="phonetic-word-lsd" dir="rtl" type="text" class="w-full border border-stone-200 rounded-xl p-2 text-lg font-amiri bg-stone-50 focus:outline-none focus:border-[#1d4d90]" placeholder="کھجو">
-
-            <div class="flex items-center justify-end gap-2 pt-1">
-                <button id="btn-cancel-phonetic-word" class="text-xs font-semibold text-slate-500 px-3 py-2 rounded-xl hover:bg-stone-100">Cancel</button>
-                <button id="btn-submit-phonetic-word" class="text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 px-4 py-2 rounded-xl shadow-sm">Submit</button>
-            </div>
-            <p id="phonetic-word-status-msg" class="text-xs hidden"></p>
+    <!-- Shared Footer -->
+    <footer class="border-t border-light-outline-variant bg-light-surface-container-low">
+        <div class="max-w-6xl mx-auto px-gutter-lg py-gutter-lg flex flex-col sm:flex-row items-center justify-between gap-gutter-sm">
+            <p class="font-body text-body-md text-light-on-surface-variant">Built for the Dawoodi Bohra community &middot; 100% offline, no AI, no data leaves the community</p>
+            <p class="font-body text-label-sm text-light-on-surface-variant">Developed by <a href="https://www.shabbirmaanak.com/" target="_blank" rel="noopener noreferrer" class="text-light-primary hover:underline">Shabbir Maanak</a></p>
         </div>
-    </div>
+    </footer>
+</div>
 
-    <!-- Scripts -->
-    <script src="/static/js/anon-id.js"></script>
-    <script src="/static/js/phonetic.js"></script>
+<!-- Add / Correct Phonetic Word Modal -->
+<div id="phonetic-word-modal" class="hidden fixed inset-0 z-50 bg-light-on-surface/50 backdrop-blur-sm flex items-center justify-center p-gutter-md">
+    <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg max-w-md w-full shadow-2xl flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between">
+            <h3 class="font-headline text-title-lg text-light-secondary flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-lg" aria-hidden="true">add_circle</span>
+                <span>Add / Correct Word</span>
+            </h3>
+            <button id="btn-close-phonetic-modal" class="w-8 h-8 flex items-center justify-center rounded-full text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+            </button>
+        </div>
+        <p class="font-body text-body-md text-light-on-surface-variant">Submitted entries are reviewed before they're added to the shared dictionary.</p>
+
+        <label class="font-body text-label-lg text-light-on-surface">English word (phonetic)</label>
+        <input id="phonetic-word-english" dir="ltr" type="text" class="w-full rounded-sm border border-light-outline-variant p-gutter-sm font-body text-body-md bg-light-surface-container-low focus:outline-none focus:border-light-primary" placeholder="e.g. kehjo">
+
+        <label class="font-body text-label-lg text-light-on-surface">Lisanul Dawat spelling</label>
+        <input id="phonetic-word-lsd" dir="rtl" type="text" class="w-full rounded-sm border border-light-outline-variant p-gutter-sm font-amiri text-lg bg-light-surface-container-low focus:outline-none focus:border-light-primary" placeholder="کھجو">
+
+        <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+            <button id="btn-cancel-phonetic-word" class="font-body text-label-sm font-semibold text-light-on-surface-variant px-gutter-md py-gutter-sm rounded-sm hover:bg-light-surface-container-low">Cancel</button>
+            <button id="btn-submit-phonetic-word" class="font-body text-label-sm font-semibold text-light-on-primary bg-light-primary hover:bg-light-primary-container px-gutter-lg py-gutter-sm rounded-sm">Submit</button>
+        </div>
+        <p id="phonetic-word-status-msg" class="font-body text-label-sm hidden"></p>
+    </div>
+</div>
+
+<!-- Scripts -->
+<script src="/static/js/anon-id.js"></script>
+<script src="/static/js/phonetic.js"></script>
+<script>
+    (function () {
+        // Stitch's mockup includes a manual "Transliterate" button, but the real
+        // conversion already runs live (debounced) on every keystroke via
+        // phonetic.js's own 'input' listener -- this button just forces that same
+        // real pipeline to run immediately, it doesn't add a second code path.
+        const transliterateBtn = document.getElementById('phonetic-transliterate-btn');
+        const input = document.getElementById('phonetic-input');
+        if (transliterateBtn && input) {
+            transliterateBtn.addEventListener('click', () => {
+                input.dispatchEvent(new Event('input'));
+            });
+        }
+
+        // Live word count in the output footer, derived from the real converted
+        // output currently on screen (never a fabricated/placeholder number).
+        const output = document.getElementById('phonetic-output');
+        const countEl = document.getElementById('phonetic-word-count');
+        function updateCount() {
+            const text = (output.textContent || '').trim();
+            const n = text ? text.split(/\s+/).length : 0;
+            countEl.textContent = n + (n === 1 ? ' word' : ' words');
+        }
+        if (output && countEl) {
+            new MutationObserver(updateCount).observe(output, { childList: true, characterData: true, subtree: true });
+            updateCount();
+        }
+    })();
+</script>
 </body>
 </html>

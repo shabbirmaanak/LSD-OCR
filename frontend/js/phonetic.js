@@ -29,8 +29,8 @@ document.addEventListener('DOMContentLoaded', () => {
             phoneticInput.placeholder = 'Type phonetically, e.g. mane kehjo';
             phoneticOutput.setAttribute('dir', 'rtl');
             phoneticOutput.setAttribute('data-placeholder', 'Your transliteration will appear here...');
-            phoneticInputLabel.innerHTML = '<i class="fa-solid fa-font text-slate-500"></i> English (Phonetic)';
-            phoneticOutputLabel.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles text-emerald-700"></i> Lisanul Dawat Output';
+            phoneticInputLabel.innerHTML = '<span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-hidden="true">keyboard</span> English (Phonetic)';
+            phoneticOutputLabel.innerHTML = '<span class="material-symbols-outlined text-body-md text-light-primary" aria-hidden="true">auto_fix_high</span> Lisanul Dawat Output';
             phoneticInfoText.querySelector('span').textContent = 'Type English phonetically (e.g. "mane kehjo") - works for WhatsApp-style messages too - and see it transliterated into Lisanul Dawat live. A word shown with a dotted underline isn\'t in the dictionary yet, so it\'s left unchanged — click it to add the correct spelling and help grow the shared dictionary.';
         } else {
             phoneticInput.setAttribute('dir', 'rtl');
@@ -39,8 +39,8 @@ document.addEventListener('DOMContentLoaded', () => {
             phoneticInput.placeholder = 'پیسٹ یا ٹائپ کریں...';
             phoneticOutput.setAttribute('dir', 'ltr');
             phoneticOutput.setAttribute('data-placeholder', 'Your phonetic guess will appear here...');
-            phoneticInputLabel.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles text-slate-500"></i> Lisanul Dawat (Script)';
-            phoneticOutputLabel.innerHTML = '<i class="fa-solid fa-font text-emerald-700"></i> English (Phonetic) Output';
+            phoneticInputLabel.innerHTML = '<span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-hidden="true">auto_fix_high</span> Lisanul Dawat (Script)';
+            phoneticOutputLabel.innerHTML = '<span class="material-symbols-outlined text-body-md text-light-primary" aria-hidden="true">keyboard</span> English (Phonetic) Output';
             phoneticInfoText.querySelector('span').textContent = 'Paste or type Lisanul Dawat script - e.g. from an old WhatsApp message - and see the phonetic English spelling live. A word shown with a dotted underline isn\'t in the dictionary yet, so it\'s left unchanged — click it to add the correct spelling and help grow the shared dictionary.';
         }
     }

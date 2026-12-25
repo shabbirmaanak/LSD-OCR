@@ -1,313 +1,411 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lisanly</title>
-<meta name="claude:search" content="Lisanly is a free spell checker for Lisan al-Dawat, written in Arabic script. Type or paste text into the editor: unknown words get a red wavy underline, house-style spellings get a teal one, and suggestion cards beside the text fix a word in one click. Like Grammarly, for Lisan al-Dawat, with a landing page explaining how it works and what comes next.">
+<title>Lisanly — Lisan al-Dawat Spell Checker</title>
+<meta name="claude:search" content="Lisanly is a free spell checker for Lisan al-Dawat, written in Arabic script. Type or paste text into the editor: unknown words get a red wavy underline, house-style spellings get a blue one, and suggestion cards beside the text fix a word in one click. Like Grammarly, for Lisan al-Dawat, with a landing page explaining how it works and what comes next.">
 <meta name="description" content="Lisanly is a free spell checker for Lisan al-Dawat. Paste your text, see mistakes underlined, fix them in one click.">
+<link rel="icon" type="image/png" href="/static/img/logo.png">
+<!-- Tailwind CSS CDN (shared toolkit design system) -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#1D4D90',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#003672',
+        'light-on-primary-container': '#9FC0FF',
+        'light-secondary': '#795900',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#D4A53A',
+        'light-on-secondary-container': '#261900',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#EEF4FB',
+        'light-on-background': '#161C21',
+        'light-surface': '#EEF4FB',
+        'light-surface-bright': '#F6FAFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F6FAFF',
+        'light-surface-container': '#E8EEF5',
+        'light-surface-container-high': '#E3E9F0',
+        'light-on-surface': '#161C21',
+        'light-surface-variant': '#DFE2EE',
+        'light-on-surface-variant': '#434750',
+        'light-outline': '#737782',
+        'light-outline-variant': '#C3C6D2',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '6px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Gelasio"', 'serif'],
+        'headline': ['"Gelasio"', 'serif'],
+        'title': ['"PT Sans"', 'sans-serif'],
+        'body': ['"PT Sans"', 'sans-serif'],
+        'label': ['"PT Sans"', 'sans-serif'],
+        'mono': ['"PT Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '700' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+      },
+    },
+  },
+};
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Gelasio:wght@600;700&family=PT+Sans:wght@400;700&family=PT+Mono&family=Noto+Naskh+Arabic:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+<!-- Lisanly's own script font: the real product font for correctly-shaped Lisan al-Dawat glyphs -->
 <link rel="preload" href="/static/fonts/kanz-al-lulu.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
 @font-face{font-family:"Kanz al Lulu";src:url(/static/fonts/kanz-al-lulu.woff2) format("woff2");font-display:swap}
-/* VOICE calm, exact, warm: an everyday tool for a scholar's script
-   IDEA a scribe's proof sheet: the page of Lisan text with the corrector's marks and margin notes
-   PICTURE the live editor itself, red and teal underlines, margin cards with one-click fixes
-   COLOUR white paper, lapis #1d3f8f bands, vermilion #c8372d for errors, teal #0d7a73 for house style
-   TYPE Noto Naskh Arabic for Lisan, Instrument Sans for the interface
-   LAYOUT nav; lapis hero with the editor in it (3/5 text + 2/5 notes); how it works; house style; private; next; FAQ; footer. phone: stacked */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1322);--ink:light-dark(#141a2b,#e6eaf4);--mut:light-dark(#5b6378,#9aa3ba);--line:light-dark(#dfe3ec,#273049);--panel:light-dark(#f5f7fb,#151d31);--lap:light-dark(#1d3f8f,#2a4fa8);--lapd:light-dark(#16316f,#1b2f66);--err:light-dark(#c8372d,#ff7a6e);--var:light-dark(#0d7a73,#4fd1c5);--hi:light-dark(#fde9e6,#3a1f22);--hiv:light-dark(#dff4f1,#123230)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-html{scroll-behavior:smooth;scroll-padding-top:72px}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
-.band{padding:clamp(36px,5vw,80px) max(5vw,16px)}
-.in{max-width:1240px;margin:0 auto}
-a{color:inherit}
+
+/* --- Lisanly editor mechanism ---------------------------------------
+   This block is deliberately kept structurally identical to the real,
+   already-working product (same selectors / same font+padding coupling
+   between #hl and #txt so the live wavy-underline overlay stays pixel
+   -aligned with the real textarea text) -- only the color variables are
+   retuned to the shared sapphire/gilt design tokens used site-wide. */
+:root{--mut:#434750;--line:#C3C6D2;--panel:#F6FAFF;--lap:#1D4D90;--err:#BA1A1A;--var:#1D4D90;--hi:rgba(186,26,26,.08);--hiv:rgba(29,77,144,.08)}
 .ar{font-family:"Kanz al Lulu","Noto Naskh Arabic",serif;direction:rtl;unicode-bidi:isolate}
-h1,h2,h3{text-wrap:balance;margin:0}
-h1{font-size:clamp(34px,5vw,52px);line-height:1.05;letter-spacing:-.025em;font-weight:700}
-h2{font-size:clamp(28px,3.4vw,38px);line-height:1.08;letter-spacing:-.02em;margin-bottom:10px}
-h3{font-size:18px;line-height:1.3;margin-bottom:6px}
-.lead{color:var(--mut);margin:0 0 28px;max-width:62ch;font-size:17px}
-nav{position:sticky;top:0;z-index:5;background:var(--lap);color:#fff;border-bottom:1px solid rgba(255,255,255,.12)}
-nav .in{display:flex;align-items:center;justify-content:space-between;gap:8px 20px;flex-wrap:wrap;padding:10px max(5vw,16px);max-width:none}
-.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;text-decoration:none;letter-spacing:-.01em}
-.logo svg{width:30px;height:30px;flex:none}
-nav ul{display:flex;gap:4px 18px;list-style:none;margin:0;padding:0;flex-wrap:wrap;font-size:15px}
-nav ul a{text-decoration:none;color:#dfe6fb;padding:6px 0;display:inline-block}
-nav ul a:hover{color:#fff;text-decoration:underline;text-underline-offset:4px}
-.hero{background:var(--lap);color:#fff;padding-top:clamp(28px,4vw,56px)}
-.hero .top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:16px 40px;margin-bottom:28px}
-.hero p.sub{margin:12px 0 0;max-width:58ch;color:#dfe6fb;font-size:18px}
-.stat{display:flex;gap:28px;font-variant-numeric:tabular-nums}
-.stat b{display:block;font-size:30px;line-height:1.1}
-.stat span{font-size:13px;color:#cdd7f5;white-space:nowrap}
-.sheet{background:var(--bg);color:var(--ink);border-radius:14px;padding:clamp(14px,2vw,22px);box-shadow:0 24px 60px -24px rgba(0,0,0,.45);display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:22px;align-items:start}
-.ed{position:relative;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.ed{position:relative;border:1px solid var(--line);border-radius:6px;background:#fff}
 .ed textarea,.ed .hl{font:22px/2.1 "Kanz al Lulu","Noto Naskh Arabic",serif;padding:18px 22px;direction:rtl;text-align:right;white-space:pre-wrap;overflow-wrap:break-word;margin:0;border:0;width:100%;letter-spacing:0}
 .ed .hl{position:absolute;inset:0;color:transparent;pointer-events:none;overflow:hidden}
-.ed textarea{position:relative;display:block;background:transparent;color:var(--ink);resize:none;min-height:320px;overflow:hidden;outline:none;border-radius:10px}
+.ed textarea{position:relative;display:block;background:transparent;color:#161C21;resize:none;min-height:256px;overflow:hidden;outline:none;border-radius:6px}
 .ed:focus-within{border-color:var(--lap);box-shadow:0 0 0 3px color-mix(in srgb,var(--lap) 25%,transparent)}
 .hl mark{color:transparent;background:none;text-decoration:underline wavy var(--err);text-decoration-thickness:2px;text-underline-offset:10px;border-radius:4px}
 .hl mark.v{text-decoration-color:var(--var)}
 .hl mark.on{background:var(--hi)}.hl mark.v.on{background:var(--hiv)}
-.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
-button,.btn{font:600 15px/1 "Instrument Sans",sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
-button:hover,.btn:hover{border-color:var(--lap)}
-button:focus-visible,.btn:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid color-mix(in srgb,var(--lap) 45%,transparent);outline-offset:2px}
-button:disabled{opacity:.45;cursor:default}
-button.pri{background:var(--lap);color:#fff;border-color:var(--lap)}
-.bar .ok{color:var(--var);font-size:14px;font-weight:600}
-.nh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px}
-.nh h2{font-size:20px;margin:0}.nh small{color:var(--mut);font-size:13px}
-.quote:empty{display:none}
-.quote{border:1px solid var(--lap);border-radius:10px;padding:12px 14px;margin-bottom:10px;background:var(--bg)}
-.quote .kind{color:var(--lap)}
-.qopt{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
-.qopt:first-of-type{border-top:0;margin-top:4px;padding-top:0}
-.qtext{font-size:24px;line-height:1.9;margin:2px 0}
-.qref{font-size:13px;color:var(--mut)}
-.qmean{font-size:14px;color:var(--mut);margin:4px 0}
-.qmean .ar{font-size:19px;line-height:1.7;color:var(--ink)}
-.quote .acts button.pri{background:var(--lap);color:#fff;border-color:var(--lap)}
-.qcredit{font-size:12px;color:var(--mut);margin-top:8px}
-.notes{display:grid;gap:10px;max-height:560px;overflow:auto;padding:2px}
-.card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--panel);cursor:pointer}
-.card.on{border-color:var(--err);background:var(--bg);box-shadow:0 2px 0 var(--hi)}
+#notes{display:grid;gap:10px;max-height:560px;overflow:auto;padding:2px}
+.card{border:1px solid var(--line);border-radius:6px;padding:12px 14px;background:var(--panel);cursor:pointer;font-family:"PT Sans",sans-serif}
+.card.on{border-color:var(--err);background:#fff;box-shadow:0 2px 0 var(--hi)}
 .card.v.on{border-color:var(--var);box-shadow:0 2px 0 var(--hiv)}
-.kind{font-size:13px;font-weight:600;color:var(--err)}.v .kind{color:var(--var)}
+.kind{font-size:13px;font-weight:700;color:var(--err)}.v .kind{color:var(--var)}
 .word{font:26px/1.5 "Kanz al Lulu","Noto Naskh Arabic",serif;direction:rtl}
 .word s{text-decoration-color:var(--err)}.v .word s{text-decoration-color:var(--var)}
 .why{font-size:14px;color:var(--mut);margin:2px 0 8px}
 .sug{display:flex;flex-wrap:wrap;gap:8px;direction:rtl}
-.sug button{font:22px/1 "Kanz al Lulu","Noto Naskh Arabic",serif;padding:0 14px;border-color:var(--var)}
+.sug button{font:22px/1 "Kanz al Lulu","Noto Naskh Arabic",serif;min-height:40px;padding:0 14px;border-radius:6px;border:1px solid var(--var);background:#fff;color:#161C21;cursor:pointer}
+.sug button:hover{background:var(--hiv)}
 .acts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
-.acts button{font-size:14px;min-height:40px;padding:0 12px;background:transparent}
-.empty{border:1px dashed var(--line);border-radius:10px;padding:22px;color:var(--mut);text-align:center}
-.empty b{display:block;color:var(--var);font-size:17px;margin-bottom:4px}
-.fold{height:clamp(28px,4vw,56px);background:linear-gradient(var(--lap) 50%,var(--bg) 50%)}
-.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
-.step{border-top:3px solid var(--lap);padding-top:14px}
-.step p{margin:0;color:var(--mut)}
-.demo{font:24px/2 "Kanz al Lulu","Noto Naskh Arabic",serif;direction:rtl;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 16px;margin-bottom:14px;text-align:right}
-.demo u{text-decoration:underline wavy var(--err);text-decoration-thickness:2px;text-underline-offset:9px}
-.demo u.v{text-decoration-color:var(--var)}
-.demo .fix{display:inline-block;font-size:20px;border:1px solid var(--var);border-radius:8px;padding:0 10px;line-height:1.7;margin-inline-start:8px}
-.alt{background:var(--panel);border-block:1px solid var(--line)}
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
-.pairs{display:grid;gap:8px}
-.pair{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 16px;direction:rtl;text-align:center}
-.pair .ar{display:block;font-size:28px;line-height:1.6}
+.acts button{font:600 13px "PT Sans",sans-serif;min-height:36px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:transparent;color:#161C21;cursor:pointer}
+.acts button:hover{border-color:var(--lap)}
+.empty{border:1px dashed var(--line);border-radius:6px;padding:22px;color:var(--mut);text-align:center;font-family:"PT Sans",sans-serif;font-size:14px}
+.empty b{display:block;color:var(--lap);font-size:16px;margin-bottom:4px;font-family:"Gelasio",serif}
+.quote:empty{display:none}
+.quote{border:1px solid var(--lap);border-radius:6px;padding:12px 14px;margin-bottom:10px;background:#fff;font-family:"PT Sans",sans-serif}
+.quote .kind{color:var(--lap)}
+.qopt{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.qopt:first-of-type{border-top:0;margin-top:4px;padding-top:0}
+.qtext{font-size:22px;line-height:1.9;margin:2px 0}
+.qref{font-size:13px;color:var(--mut)}
+.qmean{font-size:14px;color:var(--mut);margin:4px 0}
+.qmean .ar{font-size:18px;line-height:1.7;color:#161C21}
+.quote .acts button.pri{background:var(--lap);color:#fff;border-color:var(--lap)}
+.qcredit{font-size:12px;color:var(--mut);margin-top:8px}
+#nCount:empty{display:none}
+#flash:empty{display:none}
+.mine{font-family:"PT Sans",sans-serif}
+.mine .ar{font-size:18px;color:#161C21}
+#pairs{display:grid;gap:8px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px 16px;direction:rtl;text-align:center}
+.pair .ar{display:block;font-size:26px;line-height:1.6}
 .pair .old .ar{color:var(--mut);text-decoration:line-through;text-decoration-color:var(--var)}
-.pair .arw{color:var(--var);font-weight:700;font-size:20px}
-.pair small{display:block;font-size:13px;color:var(--mut);direction:ltr}
-.ticks .ar,.step p .ar,.why .ar{font-size:1.25em;line-height:1}
-.ticks{list-style:none;padding:0;margin:0;display:grid;gap:14px}
-.ticks li{padding-inline-start:30px;position:relative}
-.ticks li::before{content:"";position:absolute;left:2px;top:6px;width:14px;height:8px;border-left:3px solid var(--var);border-bottom:3px solid var(--var);transform:rotate(-45deg)}
-.rail{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:10px}
-.st{padding:0 16px 0 0;position:relative}
-.st .dot{width:22px;height:22px;border-radius:50%;background:var(--bg);border:4px solid var(--lap);position:relative;z-index:1}
-.st.now .dot{background:var(--lap)}
-.st::before{content:"";position:absolute;top:9px;left:0;right:0;height:4px;background:var(--lap)}
-.st:last-child::before{right:auto;width:50%;background:linear-gradient(90deg,var(--lap),transparent)}
-.st h3{margin-top:14px}.st p{font-size:15px;margin:0 0 6px;color:var(--mut)}
-.st .t{font-size:13px;font-weight:600;color:var(--lap)}
-.st .btn-dl{display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:9px 14px;border-radius:8px;background:var(--lap);color:#fff;font-size:14px;font-weight:600;text-decoration:none;border:0;font-family:inherit;cursor:pointer}
-.st .btn-dl:hover{filter:brightness(1.12)}
-.st .btn-dl svg{width:16px;height:16px;flex:none}
-.st .btn-dl[aria-disabled=true]{background:transparent;color:var(--mut);border:1px dashed var(--line);cursor:not-allowed;filter:none}
-.st .cd{display:block;margin-top:8px;font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
-.st .cd b{color:var(--ink);font-weight:600}
-.st details{margin-top:10px;background:transparent;border-color:var(--line)}
-.st summary{padding:8px 12px;font-size:13px}
-.st summary::after{font-size:18px}
-.st details ol{margin:0;padding:0 12px 10px 30px;font-size:13px;color:var(--mut)}
-.st details li{margin:3px 0}
-.st code{font-size:12px;background:rgba(127,127,127,.15);padding:1px 4px;border-radius:4px}
-.faq{max-width:780px;display:grid;gap:10px}
-details{border:1px solid var(--line);border-radius:10px;background:var(--bg)}
-summary{cursor:pointer;padding:14px 18px;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:12px}
-summary::after{content:"+";color:var(--lap);font-size:22px;line-height:1}
-details[open] summary::after{content:"–"}
-details p{margin:0;padding:0 18px 16px;color:var(--mut)}
-.mine{margin-top:14px;font-size:14px;color:var(--mut)}
-.mine .ar{font-size:18px;color:var(--ink)}
-footer{background:var(--lapd);color:#cdd7f5;font-size:14px}
-footer .in{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 32px}
-footer b{color:#fff}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-@media(max-width:900px){.rail{grid-template-columns:minmax(0,1fr)}.st{padding:0 0 20px 40px}.st .dot{position:absolute;left:0;top:0}.st::before{top:0;bottom:0;left:9px;right:auto;width:4px;height:auto}.st:last-child::before{width:4px;background:linear-gradient(var(--lap),transparent)}.st h3{margin-top:0}}
-@media(max-width:820px){.sheet,.two,.steps{grid-template-columns:minmax(0,1fr)}.notes{max-height:62vh}}
-@media(max-width:600px){nav ul{display:none}.ed textarea,.ed .hl{font-size:20px;padding:14px 16px}.ed textarea{min-height:220px}.stat{gap:18px}.stat b{font-size:24px}.hero p.sub{font-size:16px}.sheet{border-radius:12px}}
-@media(prefers-reduced-motion:no-preference){.card{transition:border-color .15s,background .15s}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+.pair .arw{color:var(--var);font-weight:700;font-size:18px}
+.pair small{display:block;font-size:12px;color:var(--mut);direction:ltr;font-family:"PT Sans",sans-serif}
+/* Toolbar + suggestion-action buttons: a fallback for the ones lisanly-app.js
+   renders at runtime with no class of their own (Ignore / Add to my words /
+   quote Insert buttons) -- Tailwind utility classes on the buttons written
+   directly in this file take precedence over this plain-element default. */
+button{font:600 14px "PT Sans",sans-serif}
 </style>
 </head>
-<body>
-<nav aria-label="Main">
- <div class="in">
-  <a class="logo" href="#top"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#fff"/><path d="M7 20c3 3 6 3 9 0s6-3 9 0" fill="none" stroke="#c8372d" stroke-width="2.6" stroke-linecap="round"/><path d="M10 9h12M10 14h8" stroke="#1d3f8f" stroke-width="2.6" stroke-linecap="round"/></svg>Lisanly</a>
-  <ul>
-   <li><a href="#checker">Checker</a></li>
-   <li><a href="#how">How it works</a></li>
-   <li><a href="#style">House style</a></li>
-   <li><a href="#next">Downloads</a></li>
-   <li><a href="#faq">Questions</a></li>
-  </ul>
- </div>
-</nav>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+<div class="min-h-screen flex flex-col">
 
-<header class="band hero" id="top">
- <div class="in">
-  <div class="top">
-   <div>
-    <h1>Write Lisan al-Dawat without spelling mistakes</h1>
-    <p class="sub">Lisanly is a free spell checker for Lisan al-Dawat. Type or paste your text below. Mistakes get underlined, and one tap fixes them.</p>
-   </div>
-   <div class="stat" aria-live="polite">
-    <div><b id="sW">0</b><span>words checked</span></div>
-    <div><b id="sE">0</b><span>to review</span></div>
-    <div><b id="sD">16,000</b><span>words known</span></div>
-   </div>
-  </div>
-  <div class="sheet" id="checker">
-   <div>
-    <div class="ed">
-     <div class="hl" id="hl" aria-hidden="true"></div>
-     <textarea id="txt" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Lisan text to check" dir="rtl" lang="ar" placeholder="لكهو…"></textarea>
-    </div>
-    <div class="bar">
-     <button id="bCopy" class="pri">Copy text</button>
-     <button id="bUndo" disabled>Undo</button>
-     <button id="bSample">Example</button>
-     <button id="bClear">Clear</button>
-     <span id="flash" class="ok" aria-live="polite"></span>
-    </div>
-   </div>
-   <aside aria-label="Suggestions">
-    <div class="nh"><h2>Suggestions</h2><small id="nCount"></small></div>
-    <div class="quote" id="quote" aria-live="polite"></div>
-    <div class="notes" id="notes"></div>
-    <p class="mine" id="mine"></p>
-   </aside>
-  </div>
- </div>
-</header>
-<div class="fold" aria-hidden="true"></div>
+    <!-- Shared App Header -->
+    <header class="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant">
+        <div class="max-w-6xl mx-auto px-gutter-md sm:px-gutter-lg h-16 flex items-center justify-between gap-gutter-sm sm:gap-gutter-md">
+            <a href="/" class="flex items-center gap-gutter-sm min-w-0">
+                <img src="/static/img/logo.png" alt="Lisan al-Dawat Tools logo" class="w-9 h-9 rounded-sm object-contain border border-light-outline-variant bg-light-surface-container-lowest p-0.5 shrink-0">
+                <span class="font-headline text-title-md text-light-on-surface truncate">Lisan al-Dawat Tools</span>
+            </a>
 
-<main>
-<section class="band" id="how">
- <div class="in">
-  <h2>How Lisanly checks your writing</h2>
-  <p class="lead">Lisanly knows about 16,000 Lisan al-Dawat words and how often each one is used. It understands Arabic-script letters that look or sound alike, so its suggestions are usually the word you meant.</p>
-  <div class="steps">
-   <div class="step">
-    <div class="demo">كتاب <u>پڑهےا</u></div>
-    <h3>Red line: not a known word</h3>
-    <p>The word isn't in the dictionary. Lisanly shows the closest known words, most common first. Names and new words can be added to your own list.</p>
-   </div>
-   <div class="step">
-    <div class="demo"><u class="v">آج</u><span class="fix">اْج</span></div>
-    <h3>Teal line: house style</h3>
-    <p>The word is real but written in an older form. Lisanly suggests the spelling used in the newest books.</p>
-   </div>
-   <div class="step">
-    <div class="demo"><u class="v">کتاب</u><span class="fix">كتاب</span></div>
-    <h3>Teal line: letter form</h3>
-    <p>Urdu or Persian letter shapes like <span class="ar">ک</span> and <span class="ar">ی</span> are swapped for the forms Lisan al-Dawat uses, like <span class="ar">ك</span> and <span class="ar">ي</span>.</p>
-   </div>
-  </div>
- </div>
-</section>
+            <nav aria-label="Toolkit navigation" class="hidden lg:flex items-center gap-gutter-xs min-w-0">
+                <a href="/" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">All Tools</a>
+                <a href="/awraq" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Awraq</a>
+                <a href="/pagination" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Pagination</a>
+                <a href="/doubletap" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Double-Tap</a>
+                <a href="/lisanly" class="px-gutter-xs py-gutter-xs rounded-sm bg-light-surface-variant text-light-primary font-body text-label-lg whitespace-nowrap">Lisanly</a>
+                <a href="/phonetic" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Phonetic</a>
+                <a href="/converter" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Converter</a>
+                <a href="/office" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Office</a>
+            </nav>
 
-<section class="band alt" id="style">
- <div class="in two">
-  <div>
-   <h2>One house style: the newest books</h2>
-   <p class="lead">Older texts often spell the same word two ways. Lisanly follows the newest books (1447H and 1448H): where they use one form at least 70% of the time, that form is treated as correct. About 420 spellings are covered so far.</p>
-   <ul class="ticks">
-    <li>Aspirated h is written <span class="ar">ه</span> inside a word, so <span class="ar">چهے</span> and <span class="ar">گهر</span>.</li>
-    <li>A standalone long a is written <span class="ar">اْ</span>, so <span class="ar">اْج</span> and <span class="ar">اْپ</span>.</li>
-    <li>Short final vowels keep <span class="ar">ھ</span>, as in <span class="ar">كھ</span> and <span class="ar">يھ</span>.</li>
-   </ul>
-  </div>
-  <div class="pairs" id="pairs"></div>
- </div>
-</section>
+            <div class="flex items-center gap-gutter-xs shrink-0">
+                <span role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm sm:px-gutter-md py-gutter-xs rounded-full bg-light-surface-variant text-light-on-surface-variant font-body text-label-sm whitespace-nowrap shrink-0">
+                    <span class="material-symbols-outlined text-body-md text-light-primary" aria-hidden="true">shield</span>
+                    <span>100% Offline<span class="hidden sm:inline"> &middot; No AI</span></span>
+                </span>
+                <button type="button" aria-label="Toggle navigation menu" onclick="document.getElementById('mobile-nav').classList.toggle('hidden')" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-sm border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:border-light-primary transition-colors duration-state-change">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">menu</span>
+                </button>
+            </div>
+        </div>
+        <nav id="mobile-nav" aria-label="Mobile toolkit navigation" class="hidden lg:hidden border-t border-light-outline-variant bg-light-surface-container-low px-gutter-md py-gutter-sm grid grid-cols-2 gap-gutter-xs">
+            <a href="/" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">All Tools</a>
+            <a href="/awraq" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Awraq</a>
+            <a href="/pagination" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Pagination</a>
+            <a href="/doubletap" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Double-Tap</a>
+            <a href="/lisanly" class="px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-variant text-light-primary font-body text-label-lg">Lisanly</a>
+            <a href="/phonetic" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Phonetic</a>
+            <a href="/converter" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Converter</a>
+            <a href="/office" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Office</a>
+        </nav>
+    </header>
 
-<section class="band" id="private">
- <div class="in two">
-  <div>
-   <h2>Your writing is never kept</h2>
-   <p class="lead">Lisanly checks your text and forgets it straight away. Nothing you type is saved on our side, so it is safe for letters, araz and personal notes.</p>
-  </div>
-  <ul class="ticks">
-   <li>Free to use, with no account and no ads.</li>
-   <li>Works on phones, tablets and computers.</li>
-   <li>Words you add with "Add to my words" are saved only in this browser.</li>
-  </ul>
- </div>
-</section>
+    <main class="flex-1 max-w-6xl w-full mx-auto px-gutter-lg py-gutter-xl flex flex-col gap-gutter-xl" id="top">
 
-<section class="band alt" id="next">
- <div class="in">
-  <h2>Lisanly everywhere you write</h2>
-  <p class="lead">Use the website now, or add Lisanly to your browser and Android phone. Buttons switch on as each one is released.</p>
-  <div class="rail">
-   <div class="st now"><div class="dot"></div><h3>Website</h3><p>Paste, check and copy back. This page.</p><div class="t">Available now</div><span class="cd">Released 11 Dec 2026</span>
-    <a class="btn-dl" href="#checker">Open the checker</a></div>
-   <div class="st now"><div class="dot"></div><h3>Browser extension</h3><p>Underlines as you type in Gmail, WhatsApp Web and most sites, in Chrome and Edge.</p><div class="t">Available now · test version 0.1.6</div><span class="cd">Released 12 Dec 2026</span>
-    <a class="btn-dl" href="/static/downloads/lisanly-extension.zip" download><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v9m0 0L4.5 7M8 10.5 11.5 7M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Download extension</a>
-    <details><summary>How to install</summary><ol>
-     <li>Unzip the file. You get a <b>lisanly-extension</b> folder.</li>
-     <li>Open <code>chrome://extensions</code> (Edge: <code>edge://extensions</code>).</li>
-     <li>Turn on <b>Developer mode</b>.</li>
-     <li>Click <b>Load unpacked</b> and pick the folder.</li>
-     <li>Pin Lisanly from the puzzle-piece menu.</li>
-    </ol></details></div>
-   <div class="st now"><div class="dot"></div><h3>Phone keyboard</h3><p>A Lisan keyboard with suggestions above the keys, for Android phones and tablets (Android 7 and newer).</p><div class="t">Available now · version 1.0.0</div><span class="cd">Released 12 Dec 2026</span>
-    <a class="btn-dl" href="/static/downloads/lisanly-keyboard.apk" download>Download for Android</a>
-    <details><summary>How to install</summary><ol>
-     <li>Open this page on your phone and tap the button.</li>
-     <li>When asked, allow installing apps from your browser.</li>
-     <li>Open the Lisanly app and tap <b>Turn on Lisanly keyboard</b>, then press <b>OK</b> twice.</li>
-     <li>Tap <b>Switch to Lisanly</b>.</li>
-     <li>Installed the 11 Dec test version? Uninstall it first.</li>
-    </ol></details></div>
-   <div class="st"><div class="dot"></div><h3>Word and Outlook</h3><p>A Lisanly panel inside Microsoft Office, on Windows, Mac and the web.</p><div class="t">In progress</div>
-    <span class="btn-dl" role="button" aria-disabled="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v9m0 0L4.5 7M8 10.5 11.5 7M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Not out yet</span>
-    <span class="cd" data-release="2026-12-14T00:00:00+05:30"></span></div>
-   <div class="st"><div class="dot"></div><h3>Grammar</h3><p>Checks beyond spelling, such as verb agreement, once experts have reviewed examples.</p><div class="t">Later</div>
-    <span class="btn-dl" role="button" aria-disabled="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v9m0 0L4.5 7M8 10.5 11.5 7M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Not out yet</span>
-    <span class="cd" data-release="2027-04-01T00:00:00+05:30"></span></div>
-  </div>
- </div>
-</section>
+        <!-- Hero + Stats Strip -->
+        <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-gutter-lg border-b border-light-outline-variant pb-gutter-lg">
+            <div class="flex flex-col gap-gutter-xs max-w-2xl">
+                <span class="font-mono text-label-sm text-light-secondary">SPELL CHECKER &middot; 1447H &amp; 1448H HOUSE STYLE</span>
+                <h1 class="font-headline text-headline-lg text-light-on-surface">Lisanly</h1>
+                <p class="font-body text-body-lg text-light-on-surface-variant">Write Lisan al-Dawat without spelling mistakes. Mistakes are underlined, and one tap fixes them.</p>
+            </div>
+            <div class="grid grid-cols-3 gap-gutter-sm shrink-0" aria-live="polite">
+                <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-sm px-gutter-md py-gutter-sm text-center">
+                    <div id="sW" class="font-mono text-title-lg text-light-on-surface tabular-nums">0</div>
+                    <div class="font-body text-label-sm text-light-on-surface-variant">words checked</div>
+                </div>
+                <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-sm px-gutter-md py-gutter-sm text-center">
+                    <div id="sE" class="font-mono text-title-lg text-light-error tabular-nums">0</div>
+                    <div class="font-body text-label-sm text-light-on-surface-variant">to review</div>
+                </div>
+                <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-sm px-gutter-md py-gutter-sm text-center">
+                    <div id="sD" class="font-mono text-title-lg text-light-primary tabular-nums">16,000</div>
+                    <div class="font-body text-label-sm text-light-on-surface-variant">words known</div>
+                </div>
+            </div>
+        </div>
 
-<section class="band" id="faq">
- <div class="in">
-  <h2>Questions</h2>
-  <div class="faq">
-   <details><summary>Is Lisanly really free?</summary><p>Yes. Lisanly is free for everyone, with no account and no ads.</p></details>
-   <details><summary>Where do the words come from?</summary><p>The word list was counted from published Lisan al-Dawat texts. Lisanly keeps single words and how often they appear, nothing more. It has not yet been reviewed by experts, so it may still miss some correct words or accept a rare typo.</p></details>
-   <details><summary>It marked a correct word. What should I do?</summary><p>Tap "Add to my words" on the card and Lisanly will accept it from then on in this browser. Names of people and places are often not in the list yet.</p></details>
-   <details><summary>Does it check grammar?</summary><p>Not yet. Today Lisanly checks spelling and house style. Grammar checks are on the plan for later.</p></details>
-   <details><summary>Can I type with harakat?</summary><p>Yes. Lisanly ignores harakat and tatweel when it checks, and keeps them in your text.</p></details>
-  </div>
- </div>
-</section>
-</main>
+        <!-- Main Split: RTL Editor + Suggestions Inspector -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start" id="checker">
+            <section class="lg:col-span-8 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+                <header class="flex flex-wrap items-center justify-between gap-gutter-sm border-b border-light-outline-variant pb-gutter-sm">
+                    <div class="flex items-center gap-gutter-xs">
+                        <button type="button" id="bSample" class="px-gutter-sm py-gutter-xs rounded-sm border border-light-outline-variant bg-light-surface-container-low font-body text-label-sm text-light-on-surface hover:border-light-primary">Example</button>
+                        <button type="button" id="bUndo" disabled class="px-gutter-sm py-gutter-xs rounded-sm border border-light-outline-variant bg-light-surface-container-low font-body text-label-sm text-light-on-surface hover:border-light-primary disabled:opacity-40 disabled:cursor-default">Undo</button>
+                        <button type="button" id="bClear" class="px-gutter-sm py-gutter-xs rounded-sm border border-light-outline-variant bg-light-surface-container-low font-body text-label-sm text-light-on-surface-variant hover:text-light-on-surface">Clear</button>
+                    </div>
+                    <div class="flex items-center gap-gutter-sm">
+                        <span id="flash" class="font-body text-label-sm text-light-primary" aria-live="polite"></span>
+                        <button type="button" id="bCopy" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container">
+                            <span class="material-symbols-outlined text-title-md" aria-hidden="true">content_copy</span>
+                            <span>Copy text</span>
+                        </button>
+                    </div>
+                </header>
 
-<footer class="band">
- <div class="in">
-  <div><b>Lisanly</b> · a free spell checker for Lisan al-Dawat</div>
-  <div>Spelling follows the books of 1447H and 1448H.</div>
- </div>
-</footer>
+                <div class="ed">
+                    <div class="hl" id="hl" aria-hidden="true"></div>
+                    <textarea id="txt" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Lisan text to check" dir="rtl" lang="ar" placeholder="لكهو&hellip;"></textarea>
+                </div>
+
+                <footer class="flex flex-wrap items-center gap-gutter-lg font-body text-label-sm text-light-on-surface-variant">
+                    <span class="inline-flex items-center gap-gutter-xs">
+                        <span class="w-3 h-0.5 bg-light-error inline-block"></span>
+                        <span>Red line: not a known word</span>
+                    </span>
+                    <span class="inline-flex items-center gap-gutter-xs">
+                        <span class="w-3 h-0.5 bg-light-primary inline-block"></span>
+                        <span>Emerald line: 1447H/1448H house style &amp; letter form</span>
+                    </span>
+                </footer>
+            </section>
+
+            <aside class="lg:col-span-4 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+                <div class="flex items-center justify-between">
+                    <h2 class="font-headline text-headline-md text-light-on-surface">Suggestions</h2>
+                    <span id="nCount" class="px-gutter-sm py-gutter-xs rounded-full bg-light-error-container text-light-on-error-container font-mono text-label-sm tabular-nums"></span>
+                </div>
+                <div class="quote" id="quote" aria-live="polite"></div>
+                <div id="notes"></div>
+                <p class="mine" id="mine"></p>
+            </aside>
+        </div>
+
+        <!-- House Style -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-xl items-start border-t border-light-outline-variant pt-gutter-xl" id="style">
+            <div class="flex flex-col gap-gutter-md">
+                <h2 class="font-headline text-headline-md text-light-on-surface">One house style: the newest books</h2>
+                <p class="font-body text-body-lg text-light-on-surface-variant">Older texts often spell the same word two ways. Lisanly follows the newest books (1447H and 1448H): where they use one form at least 70% of the time, that form is treated as correct. About 420 spellings are covered so far.</p>
+                <ul class="flex flex-col gap-gutter-sm font-body text-body-md text-light-on-surface-variant">
+                    <li class="flex items-start gap-gutter-sm"><span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">check</span><span>Aspirated h is written <span class="ar text-title-md text-light-on-surface">ه</span> inside a word, so <span class="ar text-title-md text-light-on-surface">چهے</span> and <span class="ar text-title-md text-light-on-surface">گهر</span>.</span></li>
+                    <li class="flex items-start gap-gutter-sm"><span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">check</span><span>A standalone long a is written <span class="ar text-title-md text-light-on-surface">اْ</span>, so <span class="ar text-title-md text-light-on-surface">اْج</span> and <span class="ar text-title-md text-light-on-surface">اْپ</span>.</span></li>
+                    <li class="flex items-start gap-gutter-sm"><span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">check</span><span>Short final vowels keep <span class="ar text-title-md text-light-on-surface">ھ</span>, as in <span class="ar text-title-md text-light-on-surface">كھ</span> and <span class="ar text-title-md text-light-on-surface">يھ</span>.</span></li>
+                </ul>
+            </div>
+            <div id="pairs"></div>
+        </section>
+
+        <!-- Privacy -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-xl items-start border-t border-light-outline-variant pt-gutter-xl" id="private">
+            <div class="flex flex-col gap-gutter-xs">
+                <h2 class="font-headline text-headline-md text-light-on-surface">Your writing is never kept</h2>
+                <p class="font-body text-body-lg text-light-on-surface-variant">Lisanly checks your text and forgets it straight away. Nothing you type is saved on our side, so it is safe for letters, araz and personal notes.</p>
+            </div>
+            <ul class="flex flex-col gap-gutter-sm font-body text-body-md text-light-on-surface-variant">
+                <li class="flex items-start gap-gutter-sm"><span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">check</span><span>Free to use, with no account and no ads.</span></li>
+                <li class="flex items-start gap-gutter-sm"><span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">check</span><span>Works on phones, tablets and computers.</span></li>
+                <li class="flex items-start gap-gutter-sm"><span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">check</span><span>Words you add with "Add to my words" are saved only in this browser.</span></li>
+            </ul>
+        </section>
+
+        <!-- Downloads -->
+        <section class="flex flex-col gap-gutter-lg border-t border-light-outline-variant pt-gutter-xl" id="next">
+            <div class="flex flex-col gap-gutter-xs max-w-2xl">
+                <h2 class="font-headline text-headline-md text-light-on-surface">Lisanly everywhere you write</h2>
+                <p class="font-body text-body-lg text-light-on-surface-variant">Use the website now, or add Lisanly to your browser and Android phone. Buttons switch on as each one is released.</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg">
+
+                <article class="bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+                    <span class="font-mono text-label-sm text-light-primary">AVAILABLE NOW &middot; WEB &amp; EXTENSION</span>
+                    <h3 class="font-body text-title-md text-light-on-surface">Browser Extension (v0.1.6)</h3>
+                    <p class="font-body text-body-md text-light-on-surface-variant">Underlines as you type in Gmail, WhatsApp Web, and most sites in Chrome and Edge.</p>
+                    <span class="font-mono text-label-sm text-light-on-surface-variant">Released 12 Dec 2026</span>
+                    <a href="/static/downloads/lisanly-extension.zip" download class="btn-dl inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors duration-state-change mt-gutter-xs">
+                        <span class="material-symbols-outlined text-title-md" aria-hidden="true">download</span>
+                        <span>Download extension</span>
+                    </a>
+                    <details class="mt-gutter-xs">
+                        <summary class="cursor-pointer font-body text-label-sm text-light-on-surface-variant hover:text-light-primary">How to install</summary>
+                        <ol class="list-decimal pl-gutter-lg font-body text-body-md text-light-on-surface-variant flex flex-col gap-gutter-xs pt-gutter-xs">
+                            <li>Unzip the file. You get a <b class="text-light-on-surface">lisanly-extension</b> folder.</li>
+                            <li>Open <code class="font-mono text-label-sm bg-light-surface-container px-1 rounded-sm">chrome://extensions</code> (Edge: <code class="font-mono text-label-sm bg-light-surface-container px-1 rounded-sm">edge://extensions</code>).</li>
+                            <li>Turn on <b class="text-light-on-surface">Developer mode</b>.</li>
+                            <li>Click <b class="text-light-on-surface">Load unpacked</b> and pick the folder.</li>
+                            <li>Pin Lisanly from the puzzle-piece menu.</li>
+                        </ol>
+                    </details>
+                </article>
+
+                <article class="bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+                    <span class="font-mono text-label-sm text-light-primary">AVAILABLE NOW &middot; ANDROID 7+</span>
+                    <h3 class="font-body text-title-md text-light-on-surface">Android Phone Keyboard (v1.0.0)</h3>
+                    <p class="font-body text-body-md text-light-on-surface-variant">A Lisan keyboard with live spelling suggestions above the keys for phones and tablets.</p>
+                    <span class="font-mono text-label-sm text-light-on-surface-variant">Released 12 Dec 2026</span>
+                    <a href="/static/downloads/lisanly-keyboard.apk" download class="btn-dl inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors duration-state-change mt-gutter-xs">
+                        <span class="material-symbols-outlined text-title-md" aria-hidden="true">download</span>
+                        <span>Download for Android</span>
+                    </a>
+                    <details class="mt-gutter-xs">
+                        <summary class="cursor-pointer font-body text-label-sm text-light-on-surface-variant hover:text-light-primary">How to install</summary>
+                        <ol class="list-decimal pl-gutter-lg font-body text-body-md text-light-on-surface-variant flex flex-col gap-gutter-xs pt-gutter-xs">
+                            <li>Open this page on your phone and tap the button.</li>
+                            <li>When asked, allow installing apps from your browser.</li>
+                            <li>Open the Lisanly app and tap <b class="text-light-on-surface">Turn on Lisanly keyboard</b>, then press <b class="text-light-on-surface">OK</b> twice.</li>
+                            <li>Tap <b class="text-light-on-surface">Switch to Lisanly</b>.</li>
+                            <li>Installed the 11 Dec test version? Uninstall it first.</li>
+                        </ol>
+                    </details>
+                </article>
+
+                <article class="bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+                    <span class="font-mono text-label-sm text-light-secondary">IN PROGRESS &middot; OFFICE</span>
+                    <h3 class="font-body text-title-md text-light-on-surface">Word &amp; Outlook Add-in</h3>
+                    <p class="font-body text-body-md text-light-on-surface-variant">A Lisanly panel inside Microsoft Office on Windows, Mac, and the web &mdash; coming soon.</p>
+                    <span class="cd font-mono text-label-sm text-light-on-surface-variant" data-release="2026-12-14T00:00:00+05:30"></span>
+                    <span role="button" aria-disabled="true" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-sm border border-dashed border-light-outline-variant text-light-on-surface-variant font-body text-label-lg mt-gutter-xs">
+                        <span class="material-symbols-outlined text-title-md" aria-hidden="true">download</span>
+                        <span>Not out yet</span>
+                    </span>
+                </article>
+
+                <article class="bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+                    <span class="font-mono text-label-sm text-light-secondary">LATER</span>
+                    <h3 class="font-body text-title-md text-light-on-surface">Grammar</h3>
+                    <p class="font-body text-body-md text-light-on-surface-variant">Checks beyond spelling, such as verb agreement, once experts have reviewed examples.</p>
+                    <span class="cd font-mono text-label-sm text-light-on-surface-variant" data-release="2027-04-01T00:00:00+05:30"></span>
+                    <span role="button" aria-disabled="true" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-sm border border-dashed border-light-outline-variant text-light-on-surface-variant font-body text-label-lg mt-gutter-xs">
+                        <span class="material-symbols-outlined text-title-md" aria-hidden="true">download</span>
+                        <span>Not out yet</span>
+                    </span>
+                </article>
+
+            </div>
+        </section>
+
+        <!-- FAQ -->
+        <section class="flex flex-col gap-gutter-lg border-t border-light-outline-variant pt-gutter-xl" id="faq">
+            <h2 class="font-headline text-headline-md text-light-on-surface">Questions</h2>
+            <div class="flex flex-col gap-gutter-sm max-w-3xl">
+                <details class="border border-light-outline-variant rounded-md bg-light-surface-container-lowest">
+                    <summary class="cursor-pointer px-gutter-lg py-gutter-md font-body text-label-lg text-light-on-surface">Is Lisanly really free?</summary>
+                    <p class="px-gutter-lg pb-gutter-md font-body text-body-md text-light-on-surface-variant">Yes. Lisanly is free for everyone, with no account and no ads.</p>
+                </details>
+                <details class="border border-light-outline-variant rounded-md bg-light-surface-container-lowest">
+                    <summary class="cursor-pointer px-gutter-lg py-gutter-md font-body text-label-lg text-light-on-surface">Where do the words come from?</summary>
+                    <p class="px-gutter-lg pb-gutter-md font-body text-body-md text-light-on-surface-variant">The word list was counted from published Lisan al-Dawat texts. Lisanly keeps single words and how often they appear, nothing more. It has not yet been reviewed by experts, so it may still miss some correct words or accept a rare typo.</p>
+                </details>
+                <details class="border border-light-outline-variant rounded-md bg-light-surface-container-lowest">
+                    <summary class="cursor-pointer px-gutter-lg py-gutter-md font-body text-label-lg text-light-on-surface">It marked a correct word. What should I do?</summary>
+                    <p class="px-gutter-lg pb-gutter-md font-body text-body-md text-light-on-surface-variant">Tap "Add to my words" on the card and Lisanly will accept it from then on in this browser. Names of people and places are often not in the list yet.</p>
+                </details>
+                <details class="border border-light-outline-variant rounded-md bg-light-surface-container-lowest">
+                    <summary class="cursor-pointer px-gutter-lg py-gutter-md font-body text-label-lg text-light-on-surface">Does it check grammar?</summary>
+                    <p class="px-gutter-lg pb-gutter-md font-body text-body-md text-light-on-surface-variant">Not yet. Today Lisanly checks spelling and house style. Grammar checks are on the plan for later.</p>
+                </details>
+                <details class="border border-light-outline-variant rounded-md bg-light-surface-container-lowest">
+                    <summary class="cursor-pointer px-gutter-lg py-gutter-md font-body text-label-lg text-light-on-surface">Can I type with harakat?</summary>
+                    <p class="px-gutter-lg pb-gutter-md font-body text-body-md text-light-on-surface-variant">Yes. Lisanly ignores harakat and tatweel when it checks, and keeps them in your text.</p>
+                </details>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Shared Footer -->
+    <footer class="border-t border-light-outline-variant bg-light-surface-container-low">
+        <div class="max-w-6xl mx-auto px-gutter-lg py-gutter-lg flex flex-col sm:flex-row items-center justify-between gap-gutter-sm">
+            <p class="font-body text-body-md text-light-on-surface-variant">Built for the Dawoodi Bohra community &middot; 100% offline, no AI, no data leaves the community</p>
+            <p class="font-body text-label-sm text-light-on-surface-variant">Developed by <a href="https://www.shabbirmaanak.com/" target="_blank" rel="noopener noreferrer" class="text-light-primary hover:underline">Shabbir Maanak</a></p>
+        </div>
+    </footer>
+</div>
 
 <script src="/static/js/anon-id.js"></script>
 <script src="/static/js/lisanly-app.js"></script>
@@ -341,7 +439,7 @@ footer b{color:#fff}
    if(!(d>0)){el.textContent="Coming soon";return}
    var day=Math.floor(d/864e5),h=Math.floor(d/36e5)%24,m=Math.floor(d/6e4)%60,s=Math.floor(d/1e3)%60;
    var when=new Date(t).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Kolkata"});
-   el.innerHTML="Release in <b>"+day+"d "+pad(h)+"h "+pad(m)+"m "+pad(s)+"s</b> · "+when;
+   el.innerHTML="Release in <b>"+day+"d "+pad(h)+"h "+pad(m)+"m "+pad(s)+"s</b> &middot; "+when;
   });
  }
  tick();setInterval(tick,1000);

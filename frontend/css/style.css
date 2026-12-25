@@ -270,6 +270,13 @@ html, body {
     font-size: 0.95rem;
 }
 
+/* Empty-state placeholder for the Double-Tap Letter Fix output panel */
+#dt-output:empty::before {
+    content: attr(data-placeholder);
+    color: #94a3b8;
+    font-style: italic;
+}
+
 /* Decode-confidence highlighting (see #output-confidence-view): marks a
    letter the legacy-font decoder's shape matcher wasn't fully sure about -
    a real, different letter scored close behind the one shown. */

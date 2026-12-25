@@ -1,258 +1,349 @@
 <!DOCTYPE html>
 <html lang="en" dir="ltr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LSD-OCR — Admin Dashboard</title>
-    <link rel="icon" type="image/png" href="/static/img/logo.png">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="/static/js/anon-id.js"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="/static/css/style.css">
-    <style>
-        html, body { direction: ltr; text-align: left; }
-        body { background: #f4f2ec; }
-        .nav-link { transition: background-color .15s ease, color .15s ease; }
-        .nav-link.active { background: rgba(255,255,255,0.12); color: #fff; }
-        .nav-link.active .nav-ico { color: var(--gilt); }
-        .nav-link:not(.active):hover { background: rgba(255,255,255,0.06); }
-        .badge-count {
-            min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
-            font-size: 10px; font-weight: 800; display: inline-flex;
-            align-items: center; justify-content: center; line-height: 1;
-        }
-        .kpi-card { position: relative; overflow: hidden; }
-        .kpi-card::before {
-            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
-            background: linear-gradient(90deg, var(--gilt), var(--sapphire));
-        }
-        .skeleton { background: linear-gradient(90deg,#efebe0 25%,#f6f3ea 37%,#efebe0 63%); background-size: 400% 100%; animation: shimmer 1.4s ease infinite; }
-        @keyframes shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
-        .fade-in { animation: fadeIn .25s ease; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LSD-OCR — Admin Dashboard</title>
+<link rel="icon" type="image/png" href="/static/img/logo.png">
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#1D4D90',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#003672',
+        'light-on-primary-container': '#9FC0FF',
+        'light-secondary': '#795900',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#D4A53A',
+        'light-on-secondary-container': '#261900',
+        'light-tertiary': '#5A2A00',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#7C3D00',
+        'light-on-tertiary-container': '#FFAD72',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#EEF4FB',
+        'light-on-background': '#161C21',
+        'light-surface': '#EEF4FB',
+        'light-surface-dim': '#D5DBE1',
+        'light-surface-bright': '#F6FAFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F6FAFF',
+        'light-surface-container': '#E8EEF5',
+        'light-surface-container-high': '#E3E9F0',
+        'light-surface-container-highest': '#DDE3EA',
+        'light-on-surface': '#161C21',
+        'light-surface-variant': '#DFE2EE',
+        'light-on-surface-variant': '#434750',
+        'light-outline': '#737782',
+        'light-outline-variant': '#C3C6D2',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '6px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Gelasio"', 'serif'],
+        'headline': ['"Gelasio"', 'serif'],
+        'title': ['"PT Sans"', 'sans-serif'],
+        'body': ['"PT Sans"', 'sans-serif'],
+        'label': ['"PT Sans"', 'sans-serif'],
+        'mono': ['"PT Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '700' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+      },
+    },
+  },
+};
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gelasio:wght@600;700&family=PT+Sans:wght@400;700&family=PT+Mono&family=Amiri:ital,wght@0,400;0,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/style.css">
+<script src="/static/js/anon-id.js"></script>
+<style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    html, body { direction: ltr; text-align: left; }
+    .nav-link { transition: background-color .15s ease, color .15s ease; }
+    .nav-link.active { background: #003672; color: #fff; }
+    .nav-link:not(.active):hover { background: rgba(255,255,255,0.08); }
+    .badge-count {
+        min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+        font-size: 10px; font-weight: 800; display: inline-flex;
+        align-items: center; justify-content: center; line-height: 1;
+    }
+    .kpi-card { position: relative; overflow: hidden; }
+    .kpi-card::before {
+        content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+        background: linear-gradient(90deg, #D4A53A, #1D4D90);
+    }
+    .skeleton { background: linear-gradient(90deg,#DFE2EE 25%,#F6FAFF 37%,#DFE2EE 63%); background-size: 400% 100%; animation: shimmer 1.4s ease infinite; }
+    @keyframes shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+    .fade-in { animation: fadeIn .25s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    /* Tailwind's "lg:flex" utility sits later in the generated stylesheet than
+       "hidden" and wins at desktop widths regardless of class order, so
+       "hidden lg:flex" alone never actually hides #app there -- this rule
+       pins the hidden state with higher specificity until JS removes it. */
+    #app.hidden { display: none !important; }
+</style>
 </head>
-<body class="text-slate-800 min-h-screen antialiased">
-
-    <div class="gold-rule"></div>
+<body class="bg-light-surface text-light-on-surface font-body antialiased min-h-screen">
 
     <!-- ============ LOGIN SCREEN ============ -->
-    <div id="login-screen" class="min-h-[calc(100vh-4px)] flex items-center justify-center p-5" style="background: radial-gradient(1200px 600px at 50% -10%, #eaf1fb 0%, #f4f2ec 55%);">
-        <div class="w-full max-w-[380px] flex flex-col items-center gap-5">
-            <div class="flex flex-col items-center gap-2.5">
-                <img src="/static/img/logo.png" alt="Lisan Al Dawat Logo" class="w-14 h-14 rounded-2xl border border-[#d4a53a]/30 object-contain bg-white p-1.5 shadow-sm">
-                <div class="text-center">
-                    <h1 class="text-lg font-extrabold text-[#123766]">Admin Dashboard</h1>
-                    <p class="text-[12px] text-slate-500">Lisan al-Dawat Tools</p>
-                </div>
+    <div id="login-screen" class="min-h-screen flex flex-col items-center justify-center px-gutter-lg py-gutter-xl gap-gutter-lg">
+        <div class="flex flex-col items-center text-center gap-gutter-sm">
+            <img src="/static/img/logo.png" alt="Lisan al-Dawat Tools logo" class="w-14 h-14 rounded-md object-contain border border-light-outline-variant bg-light-surface-container-lowest p-1.5">
+            <div class="flex flex-col gap-gutter-xs">
+                <h1 class="font-headline text-headline-md text-light-on-surface">Admin Dashboard</h1>
+                <p class="font-body text-body-md text-light-on-surface-variant">Lisan al-Dawat Tools</p>
             </div>
-            <div class="w-full bg-white border border-[#e7e2d6] rounded-2xl p-6 shadow-[0_8px_30px_-12px_rgba(18,55,102,0.25)] flex flex-col gap-3.5">
-                <div class="flex flex-col gap-1.5">
-                    <label class="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Email</label>
-                    <div class="relative">
-                        <i class="fa-solid fa-envelope absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-                        <input id="login-email" type="email" placeholder="you@example.com" autocomplete="username"
-                            class="w-full border border-stone-200 rounded-xl pl-9 pr-3 py-2.5 text-sm bg-stone-50 focus:outline-none focus:ring-2 focus:ring-[#1d4d90]/20 focus:border-[#1d4d90] transition">
-                    </div>
-                </div>
-                <div class="flex flex-col gap-1.5">
-                    <label class="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Password</label>
-                    <div class="relative">
-                        <i class="fa-solid fa-lock absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-                        <input id="login-password" type="password" placeholder="••••••••" autocomplete="current-password"
-                            class="w-full border border-stone-200 rounded-xl pl-9 pr-3 py-2.5 text-sm bg-stone-50 focus:outline-none focus:ring-2 focus:ring-[#1d4d90]/20 focus:border-[#1d4d90] transition">
-                    </div>
-                </div>
-                <button id="btn-login" class="bg-[#123766] hover:bg-[#0d2a4e] text-white font-bold px-4 py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 transition">
-                    <i class="fa-solid fa-arrow-right-to-bracket"></i> Log in
-                </button>
-                <p id="login-error" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-100 rounded-lg px-3 py-2"></p>
-            </div>
-            <p class="text-[11px] text-slate-400 text-center">Private dashboard. Not linked from the public site.</p>
         </div>
+
+        <section class="w-full max-w-md bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col gap-gutter-lg">
+            <div class="flex flex-col gap-gutter-md">
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="font-body text-label-lg text-light-on-surface">Email</span>
+                    <div class="relative flex items-center">
+                        <span class="material-symbols-outlined absolute left-gutter-md text-light-on-surface-variant text-title-md pointer-events-none" aria-hidden="true">mail</span>
+                        <input id="login-email" type="email" placeholder="you@example.com" autocomplete="username" class="w-full rounded-sm border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                    </div>
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="font-body text-label-lg text-light-on-surface">Password</span>
+                    <div class="relative flex items-center">
+                        <span class="material-symbols-outlined absolute left-gutter-md text-light-on-surface-variant text-title-md pointer-events-none" aria-hidden="true">lock</span>
+                        <input id="login-password" type="password" placeholder="••••••••" autocomplete="current-password" class="w-full rounded-sm border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                    </div>
+                </label>
+                <button id="btn-login" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors duration-state-change mt-gutter-xs">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">login</span>
+                    <span>Log in</span>
+                </button>
+                <p id="login-error" class="hidden text-body-md text-light-error bg-light-error-container/40 border border-light-error-container rounded-sm px-gutter-md py-gutter-sm"></p>
+            </div>
+        </section>
+
+        <p class="font-body text-label-sm text-light-on-surface-variant text-center">Private dashboard. Not linked from the public site.</p>
     </div>
 
     <!-- ============ APP SHELL (shown once logged in) ============ -->
-    <div id="app" class="hidden lg:flex min-h-[calc(100vh-4px)]">
+    <div id="app" class="hidden min-h-screen lg:flex">
 
         <!-- Sidebar -->
-        <aside class="lg:w-60 lg:shrink-0 bg-[#123766] text-white flex lg:flex-col sticky top-0 lg:h-screen z-40">
-            <div class="hidden lg:flex items-center gap-2.5 px-5 py-5 border-b border-white/10">
-                <img src="/static/img/logo.png" alt="" class="w-8 h-8 rounded-lg bg-white p-0.5 object-contain">
-                <div class="leading-tight">
-                    <div class="text-sm font-extrabold">LSD-OCR</div>
-                    <div class="text-[10px] text-white/50">Admin Dashboard</div>
+        <aside class="lg:w-64 lg:shrink-0 bg-light-primary text-light-on-primary flex lg:flex-col justify-between sticky top-0 lg:h-screen z-40">
+            <div class="flex flex-col gap-gutter-lg p-gutter-lg w-full">
+                <div class="hidden lg:flex items-center gap-gutter-sm pb-gutter-md border-b border-light-primary-container">
+                    <span class="inline-flex items-center justify-center w-9 h-9 rounded-sm bg-light-primary-container text-light-on-primary-container shrink-0">
+                        <span class="material-symbols-outlined text-title-md" aria-hidden="true">menu_book</span>
+                    </span>
+                    <div>
+                        <div class="font-headline text-title-md text-light-on-primary">LSD-OCR</div>
+                        <div class="font-body text-label-sm text-light-on-primary-container">Admin Dashboard</div>
+                    </div>
+                </div>
+
+                <nav aria-label="Admin sections" class="flex lg:flex-col gap-gutter-xs w-full justify-between lg:justify-start">
+                    <button data-tab="suggestions" class="nav-link active flex-1 lg:flex-none lg:w-full flex flex-col lg:flex-row items-center gap-0.5 lg:gap-gutter-sm px-gutter-xs lg:px-gutter-md py-gutter-sm rounded-sm font-body text-label-sm lg:text-label-lg text-light-on-primary-container relative">
+                        <span class="material-symbols-outlined text-title-md" aria-hidden="true">lightbulb</span>
+                        <span class="hidden lg:inline flex-1 text-left">Text Suggestions</span>
+                        <span class="lg:hidden">Suggest</span>
+                        <span id="badge-suggestions" class="badge-count hidden bg-light-secondary-container text-light-on-secondary-container absolute top-0 right-2 lg:static">0</span>
+                    </button>
+                    <button data-tab="handwriting" class="nav-link flex-1 lg:flex-none lg:w-full flex flex-col lg:flex-row items-center gap-0.5 lg:gap-gutter-sm px-gutter-xs lg:px-gutter-md py-gutter-sm rounded-sm font-body text-label-sm lg:text-label-lg text-light-on-primary-container relative">
+                        <span class="material-symbols-outlined text-title-md" aria-hidden="true">draw</span>
+                        <span class="hidden lg:inline flex-1 text-left">Handwriting Samples</span>
+                        <span class="lg:hidden">Writing</span>
+                        <span id="badge-handwriting" class="badge-count hidden bg-light-secondary-container text-light-on-secondary-container absolute top-0 right-2 lg:static">0</span>
+                    </button>
+                    <button data-tab="feedback" class="nav-link flex-1 lg:flex-none lg:w-full flex flex-col lg:flex-row items-center gap-0.5 lg:gap-gutter-sm px-gutter-xs lg:px-gutter-md py-gutter-sm rounded-sm font-body text-label-sm lg:text-label-lg text-light-on-primary-container relative">
+                        <span class="material-symbols-outlined text-title-md" aria-hidden="true">chat_bubble</span>
+                        <span class="hidden lg:inline flex-1 text-left">Feedback</span>
+                        <span class="lg:hidden">Feedback</span>
+                        <span id="badge-feedback" class="badge-count hidden bg-light-secondary-container text-light-on-secondary-container absolute top-0 right-2 lg:static">0</span>
+                    </button>
+                    <button data-tab="usage" class="nav-link flex-1 lg:flex-none lg:w-full flex flex-col lg:flex-row items-center gap-0.5 lg:gap-gutter-sm px-gutter-xs lg:px-gutter-md py-gutter-sm rounded-sm font-body text-label-sm lg:text-label-lg text-light-on-primary-container">
+                        <span class="material-symbols-outlined text-title-md" aria-hidden="true">bar_chart</span>
+                        <span class="hidden lg:inline flex-1 text-left">Usage Stats</span>
+                        <span class="lg:hidden">Usage</span>
+                    </button>
+                </nav>
+
+                <div class="hidden lg:block pt-gutter-md border-t border-light-primary-container w-full">
+                    <a href="/converter" class="w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm text-light-on-primary-container hover:text-light-on-primary font-body text-label-lg transition-colors duration-state-change">
+                        <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+                        <span>Back to Converter</span>
+                    </a>
                 </div>
             </div>
 
-            <nav class="flex lg:flex-col gap-1 justify-between lg:justify-start px-2 lg:px-3 py-2 lg:py-4 lg:flex-1 w-full">
-                <button data-tab="suggestions" class="nav-link active flex-1 lg:flex-none lg:w-full flex flex-col lg:flex-row items-center gap-0.5 lg:gap-3 px-1 lg:px-3.5 py-2 lg:py-2.5 rounded-xl text-[13px] font-semibold text-white/70 relative">
-                    <i class="fa-solid fa-lightbulb nav-ico w-4 text-center text-sm lg:text-base"></i>
-                    <span class="hidden lg:inline flex-1 text-left">Text Suggestions</span>
-                    <span class="lg:hidden text-[9px] font-bold">Suggest</span>
-                    <span id="badge-suggestions" class="badge-count hidden bg-[#d4a53a] text-[#123766] absolute top-0 right-2 lg:static">0</span>
-                </button>
-                <button data-tab="handwriting" class="nav-link flex-1 lg:flex-none lg:w-full flex flex-col lg:flex-row items-center gap-0.5 lg:gap-3 px-1 lg:px-3.5 py-2 lg:py-2.5 rounded-xl text-[13px] font-semibold text-white/70 relative">
-                    <i class="fa-solid fa-pen-nib nav-ico w-4 text-center text-sm lg:text-base"></i>
-                    <span class="hidden lg:inline flex-1 text-left">Handwriting Samples</span>
-                    <span class="lg:hidden text-[9px] font-bold">Writing</span>
-                    <span id="badge-handwriting" class="badge-count hidden bg-[#d4a53a] text-[#123766] absolute top-0 right-2 lg:static">0</span>
-                </button>
-                <button data-tab="feedback" class="nav-link flex-1 lg:flex-none lg:w-full flex flex-col lg:flex-row items-center gap-0.5 lg:gap-3 px-1 lg:px-3.5 py-2 lg:py-2.5 rounded-xl text-[13px] font-semibold text-white/70 relative">
-                    <i class="fa-solid fa-comment-dots nav-ico w-4 text-center text-sm lg:text-base"></i>
-                    <span class="hidden lg:inline flex-1 text-left">Feedback</span>
-                    <span class="lg:hidden text-[9px] font-bold">Feedback</span>
-                    <span id="badge-feedback" class="badge-count hidden bg-[#d4a53a] text-[#123766] absolute top-0 right-2 lg:static">0</span>
-                </button>
-                <button data-tab="usage" class="nav-link flex-1 lg:flex-none lg:w-full flex flex-col lg:flex-row items-center gap-0.5 lg:gap-3 px-1 lg:px-3.5 py-2 lg:py-2.5 rounded-xl text-[13px] font-semibold text-white/70">
-                    <i class="fa-solid fa-chart-column nav-ico w-4 text-center text-sm lg:text-base"></i>
-                    <span class="hidden lg:inline flex-1 text-left">Usage Stats</span>
-                    <span class="lg:hidden text-[9px] font-bold">Usage</span>
-                </button>
-                <a href="/converter" class="hidden lg:flex lg:w-full items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-semibold text-white/50 hover:bg-white/5 whitespace-nowrap">
-                    <i class="fa-solid fa-arrow-left w-4 text-center"></i>
-                    <span>Back to Converter</span>
-                </a>
-            </nav>
-
-            <div class="hidden lg:flex items-center justify-between px-5 py-4 border-t border-white/10">
-                <span class="text-[11px] text-white/60 flex items-center gap-1.5"><i class="fa-solid fa-circle text-emerald-400 text-[6px]"></i> Logged in</span>
-                <button id="btn-logout" class="text-[11px] font-bold text-white/60 hover:text-white">Log out</button>
+            <div class="hidden lg:flex items-center justify-between px-gutter-lg py-gutter-lg border-t border-light-primary-container">
+                <span class="font-body text-label-sm text-light-on-primary-container inline-flex items-center gap-gutter-xs">
+                    <span class="w-2 h-2 rounded-full bg-light-on-primary-container"></span> Logged in
+                </span>
+                <button id="btn-logout" class="font-body text-label-sm text-light-on-primary hover:underline">Log out</button>
             </div>
         </aside>
 
         <!-- Main column -->
         <div class="flex-1 flex flex-col min-w-0">
 
-            <header class="bg-white/90 backdrop-blur-md border-b border-[#e7e2d6] sticky top-0 z-30 px-4 sm:px-6 py-3.5 shadow-sm flex items-center justify-between gap-2">
+            <header class="bg-light-surface-container-lowest/90 backdrop-blur-md border-b border-light-outline-variant sticky top-0 z-30 px-gutter-md sm:px-gutter-xl py-gutter-md flex items-center justify-between gap-gutter-sm">
                 <div>
-                    <h1 id="page-title" class="text-base sm:text-lg font-extrabold text-[#123766]">Text Suggestions</h1>
-                    <p id="page-subtitle" class="text-[11px] text-slate-400">Review community-submitted corrections</p>
+                    <h1 id="page-title" class="font-headline text-title-lg sm:text-headline-md text-light-on-surface">Text Suggestions</h1>
+                    <p id="page-subtitle" class="font-body text-label-sm text-light-on-surface-variant">Review community-submitted corrections</p>
                 </div>
-                <div class="flex items-center gap-2">
-                    <select id="status-filter" class="bg-[#fbfaf7] border border-[#d8d0c2] text-slate-800 rounded-xl px-2.5 py-1.5 text-xs font-semibold">
+                <div class="flex items-center gap-gutter-sm">
+                    <select id="status-filter" class="rounded-sm border border-light-outline-variant bg-light-surface-container-lowest px-gutter-sm sm:px-gutter-md py-gutter-xs font-body text-label-lg text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary">
                         <option value="pending" selected>Pending</option>
                         <option value="approved">Approved</option>
                         <option value="rejected">Rejected</option>
                         <option value="">All</option>
                     </select>
-                    <button id="btn-refresh" class="bg-[#1d4d90] hover:bg-[#123766] text-white font-semibold w-8 h-8 sm:w-auto sm:px-3.5 sm:py-1.5 rounded-xl text-xs flex items-center justify-center gap-1.5 transition">
-                        <i id="refresh-icon" class="fa-solid fa-rotate"></i><span class="hidden sm:inline">Refresh</span>
+                    <button id="btn-refresh" class="inline-flex items-center justify-center gap-gutter-xs w-9 h-9 sm:w-auto sm:px-gutter-md sm:py-gutter-xs rounded-sm bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors duration-state-change">
+                        <span id="refresh-icon" class="material-symbols-outlined text-title-md" aria-hidden="true">refresh</span><span class="hidden sm:inline">Refresh</span>
                     </button>
-                    <a href="/converter" class="lg:hidden bg-[#fbfaf7] text-slate-500 border border-[#d8d0c2] w-8 h-8 rounded-xl text-xs flex items-center justify-center" title="Back to Converter">
-                        <i class="fa-solid fa-arrow-left"></i>
+                    <a href="/converter" class="lg:hidden w-9 h-9 rounded-sm border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant flex items-center justify-center" title="Back to Converter">
+                        <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
                     </a>
-                    <button id="btn-logout-mobile" class="lg:hidden bg-rose-50 text-rose-700 border border-rose-200 w-8 h-8 rounded-xl text-xs flex items-center justify-center">
-                        <i class="fa-solid fa-arrow-right-from-bracket"></i>
+                    <button id="btn-logout-mobile" class="lg:hidden w-9 h-9 rounded-sm border border-light-error-container bg-light-error-container/30 text-light-error flex items-center justify-center">
+                        <span class="material-symbols-outlined text-title-md" aria-hidden="true">logout</span>
                     </button>
                 </div>
             </header>
 
             <!-- Overview KPI strip -->
-            <div id="overview-strip" class="px-4 sm:px-6 pt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                <div class="kpi-card bg-white border border-[#e7e2d6] rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
-                    <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-sm shrink-0"><i class="fa-solid fa-lightbulb"></i></div>
+            <div id="overview-strip" class="px-gutter-md sm:px-gutter-xl pt-gutter-lg grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-gutter-md">
+                <div class="kpi-card bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex items-center gap-gutter-sm">
+                    <div class="w-9 h-9 rounded-sm bg-light-secondary-container/30 text-light-secondary flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-title-md" aria-hidden="true">lightbulb</span></div>
                     <div class="min-w-0">
-                        <div id="kpi-pending-suggestions" class="text-lg font-extrabold text-slate-800 skeleton rounded w-8 h-5">&nbsp;</div>
-                        <div class="text-[10.5px] text-slate-500 font-semibold truncate">Pending suggestions</div>
+                        <div id="kpi-pending-suggestions" class="font-mono text-title-lg text-light-on-surface tabular-nums skeleton rounded w-8 h-5">&nbsp;</div>
+                        <div class="font-body text-label-sm text-light-on-surface-variant truncate">Pending suggestions</div>
                     </div>
                 </div>
-                <div class="kpi-card bg-white border border-[#e7e2d6] rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
-                    <div class="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-sm shrink-0"><i class="fa-solid fa-comment-dots"></i></div>
+                <div class="kpi-card bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex items-center gap-gutter-sm">
+                    <div class="w-9 h-9 rounded-sm bg-light-primary/10 text-light-primary flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-title-md" aria-hidden="true">chat_bubble</span></div>
                     <div class="min-w-0">
-                        <div id="kpi-new-feedback" class="text-lg font-extrabold text-slate-800 skeleton rounded w-8 h-5">&nbsp;</div>
-                        <div class="text-[10.5px] text-slate-500 font-semibold truncate">New feedback</div>
+                        <div id="kpi-new-feedback" class="font-mono text-title-lg text-light-on-surface tabular-nums skeleton rounded w-8 h-5">&nbsp;</div>
+                        <div class="font-body text-label-sm text-light-on-surface-variant truncate">New feedback</div>
                     </div>
                 </div>
-                <div class="kpi-card bg-white border border-[#e7e2d6] rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
-                    <div class="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center text-sm shrink-0"><i class="fa-solid fa-pen-nib"></i></div>
+                <div class="kpi-card bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex items-center gap-gutter-sm">
+                    <div class="w-9 h-9 rounded-sm bg-light-secondary-container/30 text-light-secondary flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-title-md" aria-hidden="true">draw</span></div>
                     <div class="min-w-0">
-                        <div id="kpi-pending-handwriting" class="text-lg font-extrabold text-slate-800 skeleton rounded w-8 h-5">&nbsp;</div>
-                        <div class="text-[10.5px] text-slate-500 font-semibold truncate">Pending handwriting</div>
+                        <div id="kpi-pending-handwriting" class="font-mono text-title-lg text-light-on-surface tabular-nums skeleton rounded w-8 h-5">&nbsp;</div>
+                        <div class="font-body text-label-sm text-light-on-surface-variant truncate">Pending handwriting</div>
                     </div>
                 </div>
-                <div class="kpi-card bg-white border border-[#e7e2d6] rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
-                    <div class="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center text-sm shrink-0"><i class="fa-solid fa-arrow-pointer"></i></div>
+                <div class="kpi-card bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex items-center gap-gutter-sm">
+                    <div class="w-9 h-9 rounded-sm bg-light-primary/10 text-light-primary flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-title-md" aria-hidden="true">ads_click</span></div>
                     <div class="min-w-0">
-                        <div id="kpi-total-uses" class="text-lg font-extrabold text-slate-800 skeleton rounded w-10 h-5">&nbsp;</div>
-                        <div class="text-[10.5px] text-slate-500 font-semibold truncate">Total uses (all time)</div>
+                        <div id="kpi-total-uses" class="font-mono text-title-lg text-light-on-surface tabular-nums skeleton rounded w-10 h-5">&nbsp;</div>
+                        <div class="font-body text-label-sm text-light-on-surface-variant truncate">Total uses (all time)</div>
                     </div>
                 </div>
-                <div class="kpi-card bg-white border border-[#e7e2d6] rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
-                    <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-sm shrink-0"><i class="fa-solid fa-users"></i></div>
+                <div class="kpi-card bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex items-center gap-gutter-sm">
+                    <div class="w-9 h-9 rounded-sm bg-light-primary/10 text-light-primary flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-title-md" aria-hidden="true">group</span></div>
                     <div class="min-w-0">
-                        <div id="kpi-total-people" class="text-lg font-extrabold text-slate-800 skeleton rounded w-10 h-5">&nbsp;</div>
-                        <div class="text-[10.5px] text-slate-500 font-semibold truncate">Distinct people (est.)</div>
+                        <div id="kpi-total-people" class="font-mono text-title-lg text-light-on-surface tabular-nums skeleton rounded w-10 h-5">&nbsp;</div>
+                        <div class="font-body text-label-sm text-light-on-surface-variant truncate">Distinct people (est.)</div>
                     </div>
                 </div>
             </div>
 
-            <main class="flex-1 w-full px-4 sm:px-6 py-4 flex flex-col gap-4">
+            <main class="flex-1 w-full px-gutter-md sm:px-gutter-xl py-gutter-lg flex flex-col gap-gutter-md">
 
-                <div id="panel-suggestions" class="flex flex-col gap-3">
-                    <div id="suggestions-list" class="flex flex-col gap-3"></div>
-                    <div id="suggestions-empty-msg" class="hidden flex-col items-center text-center text-sm text-slate-400 py-14 gap-2">
-                        <i class="fa-regular fa-circle-check text-3xl text-slate-300"></i>
+                <div id="panel-suggestions" class="flex flex-col gap-gutter-md">
+                    <div id="suggestions-list" class="flex flex-col gap-gutter-md"></div>
+                    <div id="suggestions-empty-msg" class="hidden flex-col items-center text-center font-body text-body-md text-light-on-surface-variant py-14 gap-gutter-sm">
+                        <span class="material-symbols-outlined text-headline-lg text-light-outline-variant" aria-hidden="true">check_circle</span>
                         <span>No suggestions here.</span>
                     </div>
-                    <p id="suggestions-error-msg" class="hidden text-center text-sm text-rose-600 py-4"></p>
+                    <p id="suggestions-error-msg" class="hidden text-center font-body text-body-md text-light-error py-gutter-md"></p>
                 </div>
 
-                <div id="panel-handwriting" class="hidden flex-col gap-3">
-                    <div id="handwriting-list" class="flex flex-col gap-3"></div>
-                    <div id="handwriting-empty-msg" class="hidden flex-col items-center text-center text-sm text-slate-400 py-14 gap-2">
-                        <i class="fa-regular fa-circle-check text-3xl text-slate-300"></i>
+                <div id="panel-handwriting" class="hidden flex-col gap-gutter-md">
+                    <div id="handwriting-list" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-gutter-md items-stretch"></div>
+                    <div id="handwriting-empty-msg" class="hidden flex-col items-center text-center font-body text-body-md text-light-on-surface-variant py-14 gap-gutter-sm">
+                        <span class="material-symbols-outlined text-headline-lg text-light-outline-variant" aria-hidden="true">check_circle</span>
                         <span>No handwriting samples here.</span>
                     </div>
-                    <p id="handwriting-error-msg" class="hidden text-center text-sm text-rose-600 py-4"></p>
+                    <p id="handwriting-error-msg" class="hidden text-center font-body text-body-md text-light-error py-gutter-md"></p>
                 </div>
 
-                <div id="panel-feedback" class="hidden flex-col gap-3">
-                    <div id="feedback-list" class="flex flex-col gap-3"></div>
-                    <div id="feedback-empty-msg" class="hidden flex-col items-center text-center text-sm text-slate-400 py-14 gap-2">
-                        <i class="fa-regular fa-comment text-3xl text-slate-300"></i>
+                <div id="panel-feedback" class="hidden flex-col gap-gutter-md">
+                    <div id="feedback-list" class="flex flex-col gap-gutter-md"></div>
+                    <div id="feedback-empty-msg" class="hidden flex-col items-center text-center font-body text-body-md text-light-on-surface-variant py-14 gap-gutter-sm">
+                        <span class="material-symbols-outlined text-headline-lg text-light-outline-variant" aria-hidden="true">forum</span>
                         <span>No feedback here.</span>
                     </div>
-                    <p id="feedback-error-msg" class="hidden text-center text-sm text-rose-600 py-4"></p>
+                    <p id="feedback-error-msg" class="hidden text-center font-body text-body-md text-light-error py-gutter-md"></p>
                 </div>
 
-                <div id="panel-usage" class="hidden flex-col gap-4">
-                    <div class="bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-3">
-                        <div class="flex items-center justify-between flex-wrap gap-2">
-                            <h3 class="font-bold text-sm text-slate-800 flex items-center gap-2"><i class="fa-solid fa-mobile-screen text-[#1d4d90]"></i> Your own devices</h3>
-                            <p class="text-[11px] text-slate-400">Open this page on a device you use to test the tools and register it — its usage is then kept out of "distinct people" below, without affecting anyone else sharing your Wi-Fi.</p>
+                <div id="panel-usage" class="hidden flex-col gap-gutter-lg">
+                    <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+                        <div class="flex items-center justify-between flex-wrap gap-gutter-sm">
+                            <h3 class="font-body text-title-md text-light-on-surface flex items-center gap-gutter-xs"><span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">smartphone</span> Your own devices</h3>
+                            <p class="font-body text-label-sm text-light-on-surface-variant">Open this page on a device you use to test the tools and register it — its usage is then kept out of "distinct people" below, without affecting anyone else sharing your Wi-Fi.</p>
                         </div>
-                        <form id="admin-device-form" class="flex items-center gap-2">
-                            <input id="admin-device-label" type="text" maxlength="60" placeholder="e.g. My phone, Work laptop" class="flex-1 border border-stone-200 rounded-xl px-3 py-2 text-xs bg-stone-50 focus:outline-none focus:ring-2 focus:ring-[#1d4d90]/20 focus:border-[#1d4d90] transition">
-                            <button type="submit" class="shrink-0 bg-[#1d4d90] hover:bg-[#123766] text-white text-xs font-bold px-3.5 py-2 rounded-xl transition">Register this device</button>
+                        <form id="admin-device-form" class="flex items-center gap-gutter-sm">
+                            <input id="admin-device-label" type="text" maxlength="60" placeholder="e.g. My phone, Work laptop" class="flex-1 rounded-sm border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                            <button type="submit" class="shrink-0 px-gutter-md py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors duration-state-change">Register this device</button>
                         </form>
-                        <p id="admin-device-status" class="hidden text-xs"></p>
-                        <div id="admin-device-list" class="flex flex-col gap-1.5"></div>
-                        <p id="admin-device-empty-msg" class="hidden text-xs text-slate-400">No devices registered yet — every visit currently counts as a distinct person, including your own testing.</p>
+                        <p id="admin-device-status" class="hidden font-body text-label-sm"></p>
+                        <div id="admin-device-list" class="flex flex-col gap-gutter-xs"></div>
+                        <p id="admin-device-empty-msg" class="hidden font-body text-label-sm text-light-on-surface-variant">No devices registered yet — every visit currently counts as a distinct person, including your own testing.</p>
                     </div>
 
-                    <div id="usage-totals" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+                    <div id="usage-totals" class="grid grid-cols-2 sm:grid-cols-4 gap-gutter-md"></div>
 
-                    <div id="usage-compare-card" class="hidden bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-3">
-                        <h3 class="font-bold text-sm text-slate-800 flex items-center gap-2"><i class="fa-solid fa-scale-balanced text-[#1d4d90]"></i> Uses by tool</h3>
-                        <div id="usage-compare-bars" class="flex flex-col gap-2.5"></div>
+                    <div id="usage-compare-card" class="hidden bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+                        <h3 class="font-body text-title-md text-light-on-surface flex items-center gap-gutter-xs"><span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">balance</span> Uses by tool</h3>
+                        <div id="usage-compare-bars" class="flex flex-col gap-gutter-sm"></div>
                     </div>
 
-                    <div id="usage-list" class="flex flex-col gap-3"></div>
-                    <div id="usage-empty-msg" class="hidden flex-col items-center text-center text-sm text-slate-400 py-14 gap-2">
-                        <i class="fa-regular fa-chart-bar text-3xl text-slate-300"></i>
+                    <div id="usage-list" class="flex flex-col gap-gutter-md"></div>
+                    <div id="usage-empty-msg" class="hidden flex-col items-center text-center font-body text-body-md text-light-on-surface-variant py-14 gap-gutter-sm">
+                        <span class="material-symbols-outlined text-headline-lg text-light-outline-variant" aria-hidden="true">bar_chart</span>
                         <span>No usage recorded yet.</span>
                     </div>
-                    <p id="usage-error-msg" class="hidden text-center text-sm text-rose-600 py-4"></p>
+                    <p id="usage-error-msg" class="hidden text-center font-body text-body-md text-light-error py-gutter-md"></p>
 
-                    <div class="bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-3">
-                        <h3 class="font-bold text-sm text-slate-800 flex items-center gap-2"><i class="fa-solid fa-earth-americas text-[#1d4d90]"></i> Where in the world</h3>
-                        <div id="geo-continents" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
-                        <div id="geo-countries" class="flex flex-col gap-1 mt-1"></div>
-                        <p id="geo-empty-msg" class="hidden text-center text-sm text-slate-400 py-6">No location data yet.</p>
+                    <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+                        <h3 class="font-body text-title-md text-light-on-surface flex items-center gap-gutter-xs"><span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">public</span> Where in the world</h3>
+                        <div id="geo-continents" class="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm"></div>
+                        <div id="geo-countries" class="flex flex-col gap-gutter-xs mt-gutter-xs"></div>
+                        <p id="geo-empty-msg" class="hidden text-center font-body text-body-md text-light-on-surface-variant py-gutter-md">No location data yet.</p>
                     </div>
                 </div>
 
@@ -319,7 +410,7 @@
         }
         const btn = document.getElementById('btn-login');
         btn.disabled = true;
-        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Logging in...';
+        btn.innerHTML = '<span class="material-symbols-outlined text-title-md animate-spin" aria-hidden="true">progress_activity</span> Logging in...';
         try {
             const res = await fetch('/api/admin/login', {
                 method: 'POST',
@@ -341,7 +432,7 @@
             errorEl.classList.remove('hidden');
         } finally {
             btn.disabled = false;
-            btn.innerHTML = '<i class="fa-solid fa-arrow-right-to-bracket"></i> Log in';
+            btn.innerHTML = '<span class="material-symbols-outlined text-title-md" aria-hidden="true">login</span> Log in';
         }
     }
 
@@ -350,10 +441,10 @@
 
     document.getElementById('btn-refresh').addEventListener('click', () => {
         const icon = document.getElementById('refresh-icon');
-        icon.classList.add('fa-spin');
+        icon.classList.add('animate-spin');
         Promise.resolve(refreshActiveTab()).finally(() => {
             loadOverview();
-            setTimeout(() => icon.classList.remove('fa-spin'), 400);
+            setTimeout(() => icon.classList.remove('animate-spin'), 400);
         });
     });
     document.getElementById('status-filter').addEventListener('change', refreshActiveTab);
@@ -498,47 +589,47 @@
     function renderSuggestionCard(s) {
         const listEl = document.getElementById('suggestions-list');
         const card = document.createElement('div');
-        card.className = 'bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-2 fade-in';
+        card.className = 'bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm fade-in';
         card.dataset.id = s.id;
 
-        const statusColor = s.status === 'approved' ? 'text-emerald-700' : s.status === 'rejected' ? 'text-rose-600' : 'text-amber-700';
+        const statusColor = s.status === 'approved' ? 'text-light-primary' : s.status === 'rejected' ? 'text-light-error' : 'text-light-secondary';
         const canEdit = s.status === 'pending';
 
         card.innerHTML = `
-            <div class="flex items-center justify-between text-xs text-slate-500">
-                <span>#${s.id} · preset: ${s.preset || '-'} · ${s.submitted_at}</span>
+            <div class="flex items-center justify-between font-mono text-label-sm text-light-on-surface-variant">
+                <span>#${s.id} &middot; preset: ${s.preset || '-'} &middot; ${s.submitted_at}</span>
                 <span class="font-bold ${statusColor} uppercase">${s.status}</span>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div class="bg-rose-50 border border-rose-100 rounded-xl p-2">
-                    <div class="text-[10px] font-bold text-rose-600 mb-1">WRONG</div>
-                    <div class="view-original font-amiri text-base" dir="rtl">${escapeHtml(s.original_snippet)}</div>
-                    <textarea class="edit-original hidden w-full mt-1 border border-rose-200 rounded-lg p-1.5 text-base font-amiri bg-white focus:outline-none focus:ring-2 focus:ring-rose-200" dir="rtl" rows="2">${escapeHtml(s.original_snippet)}</textarea>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+                <div class="bg-light-error-container/30 border border-light-error-container rounded-sm p-gutter-sm">
+                    <div class="font-body text-label-sm text-light-error mb-1">WRONG</div>
+                    <div class="view-original font-amiri text-title-md text-light-on-surface" dir="rtl">${escapeHtml(s.original_snippet)}</div>
+                    <textarea class="edit-original hidden w-full mt-1 border border-light-error-container rounded-sm p-gutter-xs text-title-md font-amiri bg-light-surface-container-lowest focus:outline-none focus:ring-1 focus:ring-light-error" dir="rtl" rows="2">${escapeHtml(s.original_snippet)}</textarea>
                 </div>
-                <div class="bg-emerald-50 border border-emerald-100 rounded-xl p-2">
-                    <div class="text-[10px] font-bold text-emerald-700 mb-1">CORRECTED</div>
-                    <div class="view-corrected font-amiri text-base" dir="rtl">${escapeHtml(s.corrected_snippet)}</div>
-                    <textarea class="edit-corrected hidden w-full mt-1 border border-emerald-200 rounded-lg p-1.5 text-base font-amiri bg-white focus:outline-none focus:ring-2 focus:ring-emerald-200" dir="rtl" rows="2">${escapeHtml(s.corrected_snippet)}</textarea>
+                <div class="bg-light-primary/5 border border-light-primary/30 rounded-sm p-gutter-sm">
+                    <div class="font-body text-label-sm text-light-primary mb-1">CORRECTED</div>
+                    <div class="view-corrected font-amiri text-title-md text-light-on-surface" dir="rtl">${escapeHtml(s.corrected_snippet)}</div>
+                    <textarea class="edit-corrected hidden w-full mt-1 border border-light-primary/30 rounded-sm p-gutter-xs text-title-md font-amiri bg-light-surface-container-lowest focus:outline-none focus:ring-1 focus:ring-light-primary" dir="rtl" rows="2">${escapeHtml(s.corrected_snippet)}</textarea>
                 </div>
             </div>
-            ${s.context ? `<div class="text-xs text-slate-500">Context: ${escapeHtml(s.context)}</div>` : ''}
-            <div class="edit-error hidden text-xs text-rose-600"></div>
-            <div class="view-actions flex items-center gap-2 pt-1 ${s.status !== 'pending' ? 'hidden' : ''}">
-                <button class="btn-approve bg-emerald-700 hover:bg-emerald-800 text-white font-semibold px-3 py-1.5 rounded-xl text-xs" data-id="${s.id}">
-                    <i class="fa-solid fa-check"></i> Approve
+            ${s.context ? `<div class="font-body text-label-sm text-light-on-surface-variant">Context: ${escapeHtml(s.context)}</div>` : ''}
+            <div class="edit-error hidden font-body text-label-sm text-light-error"></div>
+            <div class="view-actions flex items-center gap-gutter-sm pt-gutter-xs ${s.status !== 'pending' ? 'hidden' : ''}">
+                <button class="btn-approve inline-flex items-center gap-gutter-xs bg-light-primary hover:bg-light-primary-container text-light-on-primary font-body text-label-lg px-gutter-md py-gutter-xs rounded-sm" data-id="${s.id}">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">check</span> Approve
                 </button>
-                <button class="btn-reject bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold px-3 py-1.5 rounded-xl text-xs" data-id="${s.id}">
-                    <i class="fa-solid fa-xmark"></i> Reject
+                <button class="btn-reject inline-flex items-center gap-gutter-xs bg-light-error-container/30 hover:bg-light-error-container/60 text-light-error border border-light-error-container font-body text-label-lg px-gutter-md py-gutter-xs rounded-sm" data-id="${s.id}">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span> Reject
                 </button>
-                ${canEdit ? `<button class="btn-edit bg-stone-100 hover:bg-stone-200 text-slate-600 font-semibold px-3 py-1.5 rounded-xl text-xs ms-auto" data-id="${s.id}">
-                    <i class="fa-solid fa-pen"></i> Edit spelling
+                ${canEdit ? `<button class="btn-edit inline-flex items-center gap-gutter-xs bg-light-surface-container hover:bg-light-surface-container-high text-light-on-surface-variant font-body text-label-lg px-gutter-md py-gutter-xs rounded-sm ms-auto" data-id="${s.id}">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">edit</span> Edit spelling
                 </button>` : ''}
             </div>
-            <div class="edit-actions hidden items-center gap-2 pt-1">
-                <button class="btn-save bg-[#1d4d90] hover:bg-[#123766] text-white font-semibold px-3 py-1.5 rounded-xl text-xs" data-id="${s.id}">
-                    <i class="fa-solid fa-check"></i> Save
+            <div class="edit-actions hidden items-center gap-gutter-sm pt-gutter-xs">
+                <button class="btn-save bg-light-primary hover:bg-light-primary-container text-light-on-primary font-body text-label-lg px-gutter-md py-gutter-xs rounded-sm" data-id="${s.id}">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">check</span> Save
                 </button>
-                <button class="btn-cancel bg-stone-100 hover:bg-stone-200 text-slate-600 font-semibold px-3 py-1.5 rounded-xl text-xs" data-id="${s.id}">
+                <button class="btn-cancel bg-light-surface-container hover:bg-light-surface-container-high text-light-on-surface-variant font-body text-label-lg px-gutter-md py-gutter-xs rounded-sm" data-id="${s.id}">
                     Cancel
                 </button>
             </div>
@@ -654,32 +745,28 @@
     function renderHandwritingCard(s) {
         const listEl = document.getElementById('handwriting-list');
         const card = document.createElement('div');
-        card.className = 'bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-2 fade-in';
+        card.className = 'bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-sm fade-in';
 
-        const statusColor = s.status === 'approved' ? 'text-emerald-700' : s.status === 'rejected' ? 'text-rose-600' : 'text-amber-700';
+        const statusColor = s.status === 'approved' ? 'text-light-primary' : s.status === 'rejected' ? 'text-light-error' : 'text-light-secondary';
         const imgUrl = `/api/admin/handwriting-samples/${s.id}/image?token=${encodeURIComponent(getToken())}`;
 
         card.innerHTML = `
-            <div class="flex items-center justify-between text-xs text-slate-500">
-                <span>#${s.id} · ${s.submitted_at}</span>
-                <span class="font-bold ${statusColor} uppercase">${s.status}</span>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <img src="${imgUrl}" class="w-full max-h-64 object-contain rounded-xl border border-stone-200 bg-stone-50" alt="Handwriting sample">
-                <div class="bg-emerald-50 border border-emerald-100 rounded-xl p-2">
-                    <div class="text-[10px] font-bold text-emerald-700 mb-1">TRANSCRIPTION</div>
-                    <div dir="rtl" class="font-amiri text-base whitespace-pre-wrap">${escapeHtml(s.transcription)}</div>
+            <div class="flex flex-col gap-gutter-sm">
+                <div class="flex items-center justify-between font-mono text-label-sm text-light-on-surface-variant">
+                    <span>#${s.id} &middot; ${s.submitted_at}</span>
+                    <span class="font-bold ${statusColor} uppercase">${s.status}</span>
                 </div>
+                <img src="${imgUrl}" class="w-full h-32 object-contain rounded-sm border border-light-outline-variant bg-light-surface-container-low" alt="Handwriting sample">
+                <div class="bg-light-primary/5 border border-light-primary/30 rounded-sm p-gutter-sm">
+                    <div class="font-body text-label-sm text-light-primary mb-1">TRANSCRIPTION</div>
+                    <div dir="rtl" class="font-amiri text-title-md text-light-on-surface whitespace-pre-wrap">${escapeHtml(s.transcription)}</div>
+                </div>
+                ${s.context ? `<div class="font-body text-label-sm text-light-on-surface-variant">Context: ${escapeHtml(s.context)}</div>` : ''}
             </div>
-            ${s.context ? `<div class="text-xs text-slate-500">Context: ${escapeHtml(s.context)}</div>` : ''}
-            <div class="flex items-center gap-2 pt-1 ${s.status !== 'pending' ? 'hidden' : ''}">
-                <button class="btn-approve bg-emerald-700 hover:bg-emerald-800 text-white font-semibold px-3 py-1.5 rounded-xl text-xs" data-id="${s.id}">
-                    <i class="fa-solid fa-check"></i> Approve
-                </button>
-                <button class="btn-reject bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold px-3 py-1.5 rounded-xl text-xs" data-id="${s.id}">
-                    <i class="fa-solid fa-xmark"></i> Reject
-                </button>
-            </div>
+            <footer class="flex items-center justify-end gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant ${s.status !== 'pending' ? 'hidden' : ''}">
+                <button class="btn-reject px-gutter-md py-gutter-xs rounded-sm border border-light-error-container bg-light-surface-container-lowest text-light-on-surface font-body text-label-lg hover:border-light-error hover:text-light-error" data-id="${s.id}">Reject</button>
+                <button class="btn-approve px-gutter-md py-gutter-xs rounded-sm bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container" data-id="${s.id}">Approve</button>
+            </footer>
         `;
 
         card.querySelector('.btn-approve')?.addEventListener('click', () => reviewHandwritingSample(s.id, true));
@@ -743,21 +830,21 @@
     function renderFeedbackCard(f) {
         const listEl = document.getElementById('feedback-list');
         const card = document.createElement('div');
-        card.className = 'bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-2 fade-in';
+        card.className = 'bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm fade-in';
 
-        const statusColor = f.status === 'archived' ? 'text-slate-400' : f.status === 'read' ? 'text-sky-700' : 'text-amber-700';
+        const statusColor = f.status === 'archived' ? 'text-light-on-surface-variant' : f.status === 'read' ? 'text-light-primary' : 'text-light-secondary';
 
         card.innerHTML = `
-            <div class="flex items-center justify-between text-xs text-slate-500">
-                <span>#${f.id} · ${timeAgo(f.submitted_at)}</span>
+            <div class="flex items-center justify-between font-mono text-label-sm text-light-on-surface-variant">
+                <span>#${f.id} &middot; ${timeAgo(f.submitted_at)}</span>
                 <span class="font-bold ${statusColor} uppercase">${f.status}</span>
             </div>
-            <div class="text-[11px] font-bold text-[#1d4d90] bg-[#eef4fb] rounded-lg px-2 py-1 w-fit">${escapeHtml(f.tool_label || f.tool)}</div>
-            <div class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(f.message)}</div>
-            ${f.contact ? `<div class="text-xs text-slate-500"><i class="fa-solid fa-reply"></i> Contact: ${escapeHtml(f.contact)}</div>` : ''}
-            <div class="flex items-center gap-2 pt-1">
-                ${f.status !== 'read' ? `<button class="btn-mark-read bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-semibold px-3 py-1.5 rounded-xl text-xs" data-id="${f.id}"><i class="fa-solid fa-check"></i> Mark read</button>` : ''}
-                ${f.status !== 'archived' ? `<button class="btn-archive bg-stone-50 hover:bg-stone-100 text-slate-500 border border-stone-200 font-semibold px-3 py-1.5 rounded-xl text-xs" data-id="${f.id}"><i class="fa-solid fa-box-archive"></i> Archive</button>` : `<button class="btn-restore bg-stone-50 hover:bg-stone-100 text-slate-500 border border-stone-200 font-semibold px-3 py-1.5 rounded-xl text-xs" data-id="${f.id}"><i class="fa-solid fa-arrow-rotate-left"></i> Restore</button>`}
+            <div class="font-mono text-label-sm text-light-primary bg-light-surface-variant rounded-full px-gutter-sm py-gutter-xs w-fit">${escapeHtml(f.tool_label || f.tool)}</div>
+            <div class="font-body text-body-lg text-light-on-surface whitespace-pre-wrap">${escapeHtml(f.message)}</div>
+            ${f.contact ? `<div class="font-body text-label-sm text-light-on-surface-variant flex items-center gap-gutter-xs"><span class="material-symbols-outlined text-title-md" aria-hidden="true">reply</span> Contact: ${escapeHtml(f.contact)}</div>` : ''}
+            <div class="flex items-center gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant">
+                ${f.status !== 'read' ? `<button class="btn-mark-read inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-light-primary/10 hover:bg-light-primary/20 text-light-primary font-body text-label-lg" data-id="${f.id}"><span class="material-symbols-outlined text-title-md" aria-hidden="true">check</span> Mark read</button>` : ''}
+                ${f.status !== 'archived' ? `<button class="btn-archive inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container hover:bg-light-surface-container-high text-light-on-surface-variant font-body text-label-lg" data-id="${f.id}"><span class="material-symbols-outlined text-title-md" aria-hidden="true">archive</span> Archive</button>` : `<button class="btn-restore inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container hover:bg-light-surface-container-high text-light-on-surface-variant font-body text-label-lg" data-id="${f.id}"><span class="material-symbols-outlined text-title-md" aria-hidden="true">restart_alt</span> Restore</button>`}
             </div>
         `;
 
@@ -815,7 +902,7 @@
         return `${days}d ago`;
     }
 
-    const TOOL_COLORS = ['#1d4d90', '#d4a53a', '#0e9f6e', '#8b5cf6', '#e0527b', '#0891b2'];
+    const TOOL_COLORS = ['#1D4D90', '#D4A53A', '#0e9f6e', '#8b5cf6', '#e0527b', '#0891b2'];
 
     document.getElementById('admin-device-form').addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -835,18 +922,18 @@
             const data = await res.json().catch(() => ({}));
             if (!res.ok || !data.success) {
                 statusEl.textContent = data.detail || 'Could not register this device.';
-                statusEl.className = 'text-xs text-rose-600';
+                statusEl.className = 'font-body text-label-sm text-light-error';
                 statusEl.classList.remove('hidden');
                 return;
             }
             input.value = '';
             statusEl.textContent = `Registered as "${label}" — this device's usage is now excluded from distinct people (other devices on the same Wi-Fi are unaffected).`;
-            statusEl.className = 'text-xs text-emerald-700';
+            statusEl.className = 'font-body text-label-sm text-light-primary';
             statusEl.classList.remove('hidden');
             loadAdminDevices();
         } catch (err) {
             statusEl.textContent = 'Network error: ' + err.message;
-            statusEl.className = 'text-xs text-rose-600';
+            statusEl.className = 'font-body text-label-sm text-light-error';
             statusEl.classList.remove('hidden');
         } finally {
             btn.disabled = false;
@@ -869,13 +956,13 @@
             }
             devices.forEach(d => {
                 const row = document.createElement('div');
-                row.className = 'flex items-center justify-between gap-2 bg-[#fbfaf7] border border-[#efe9dc] rounded-lg px-3 py-1.5 text-xs';
+                row.className = 'flex items-center justify-between gap-gutter-sm bg-light-surface-container-low border border-light-outline-variant rounded-sm px-gutter-sm py-gutter-xs font-body text-label-sm';
                 row.innerHTML = `
-                    <span class="font-semibold text-slate-700"><i class="fa-solid fa-circle-check text-emerald-600 mr-1"></i>${escapeHtml(d.label)}</span>
-                    <span class="flex items-center gap-2 text-slate-400">
+                    <span class="text-light-on-surface flex items-center gap-gutter-xs"><span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">check_circle</span>${escapeHtml(d.label)}</span>
+                    <span class="flex items-center gap-gutter-sm text-light-on-surface-variant">
                         <span>registered ${timeAgo(d.added_at)}</span>
-                        <button type="button" data-remove="${escapeHtml(d.device_hash)}" class="text-slate-400 hover:text-rose-600" title="Remove — usage from this device will count again">
-                            <i class="fa-solid fa-xmark"></i>
+                        <button type="button" data-remove="${escapeHtml(d.device_hash)}" class="text-light-on-surface-variant hover:text-light-error" title="Remove — usage from this device will count again">
+                            <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
                         </button>
                     </span>
                 `;
@@ -934,10 +1021,10 @@
             const grandUsers = tools.reduce((s, t) => s + t.unique_users, 0);
             const grandAdminEvents = tools.reduce((s, t) => s + (t.admin_events || 0), 0);
             const grandBytes = tools.reduce((s, t) => s + t.total_bytes, 0);
-            renderTotalCard(totalsEl, 'fa-arrow-pointer', 'Total uses', formatNumber(grandEvents), 'across all tools, excl. your own devices');
-            renderTotalCard(totalsEl, 'fa-users', 'Distinct people (est.)', formatNumber(grandUsers), 'by hashed device, excl. your own');
-            renderTotalCard(totalsEl, 'fa-mobile-screen', 'Your own testing', formatNumber(grandAdminEvents), 'from devices registered above');
-            renderTotalCard(totalsEl, 'fa-cloud-arrow-up', 'Data uploaded', formatBytes(grandBytes), 'total across all tools');
+            renderTotalCard(totalsEl, 'ads_click', 'Total uses', formatNumber(grandEvents), 'across all tools, excl. your own devices');
+            renderTotalCard(totalsEl, 'group', 'Distinct people (est.)', formatNumber(grandUsers), 'by hashed device, excl. your own');
+            renderTotalCard(totalsEl, 'smartphone', 'Your own testing', formatNumber(grandAdminEvents), 'from devices registered above');
+            renderTotalCard(totalsEl, 'cloud_upload', 'Data uploaded', formatBytes(grandBytes), 'total across all tools');
 
             const sorted = [...tools].sort((a, b) => b.events - a.events);
             const maxEvents = Math.max(...sorted.map(t => t.events), 1);
@@ -947,11 +1034,11 @@
                     const pct = Math.max(4, Math.round((t.events / maxEvents) * 100));
                     const color = TOOL_COLORS[i % TOOL_COLORS.length];
                     const row = document.createElement('div');
-                    row.className = 'flex items-center gap-2 text-xs';
+                    row.className = 'flex items-center gap-gutter-sm font-body text-label-sm';
                     row.innerHTML = `
-                        <span class="w-44 shrink-0 text-slate-700 font-semibold truncate" title="${escapeHtml(t.display_name)}">${escapeHtml(t.display_name)}</span>
-                        <span class="flex-1 bg-[#f3f1ea] rounded-full h-2.5 overflow-hidden"><span class="block h-full rounded-full" style="width:${pct}%; background:${color}"></span></span>
-                        <span class="w-20 text-right text-slate-500 shrink-0">${formatNumber(t.events)} uses</span>
+                        <span class="w-44 shrink-0 text-light-on-surface truncate" title="${escapeHtml(t.display_name)}">${escapeHtml(t.display_name)}</span>
+                        <span class="flex-1 bg-light-surface-container rounded-full h-2.5 overflow-hidden"><span class="block h-full rounded-full" style="width:${pct}%; background:${color}"></span></span>
+                        <span class="w-20 text-right text-light-on-surface-variant shrink-0">${formatNumber(t.events)} uses</span>
                     `;
                     compareBars.appendChild(row);
                 });
@@ -974,13 +1061,13 @@
     }
 
     const CONTINENT_ICONS = {
-        'Asia': 'fa-mountain-sun',
-        'Africa': 'fa-sun',
-        'Europe': 'fa-landmark',
-        'North America': 'fa-leaf',
-        'South America': 'fa-tree',
-        'Oceania': 'fa-water',
-        'Antarctica': 'fa-snowflake',
+        'Asia': 'landscape',
+        'Africa': 'wb_sunny',
+        'Europe': 'account_balance',
+        'North America': 'park',
+        'South America': 'forest',
+        'Oceania': 'water',
+        'Antarctica': 'ac_unit',
     };
 
     async function loadUsageGeo() {
@@ -1005,11 +1092,11 @@
 
             continents.forEach(c => {
                 const card = document.createElement('div');
-                card.className = 'bg-[#fbfaf7] border border-[#efe9dc] rounded-xl p-3 text-center flex flex-col gap-1';
+                card.className = 'bg-light-surface-container-low border border-light-outline-variant rounded-sm p-gutter-sm text-center flex flex-col gap-gutter-xs';
                 card.innerHTML = `
-                    <i class="fa-solid ${CONTINENT_ICONS[c.continent] || 'fa-globe'} text-[#1d4d90] text-sm"></i>
-                    <div class="text-lg font-bold text-slate-800">${formatNumber(c.events)}</div>
-                    <div class="text-[10px] text-slate-500 font-semibold">${escapeHtml(c.continent)}</div>
+                    <span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">${CONTINENT_ICONS[c.continent] || 'public'}</span>
+                    <div class="font-mono text-title-lg text-light-on-surface">${formatNumber(c.events)}</div>
+                    <div class="font-body text-label-sm text-light-on-surface-variant">${escapeHtml(c.continent)}</div>
                 `;
                 continentsEl.appendChild(card);
             });
@@ -1017,14 +1104,14 @@
             const maxEvents = Math.max(...countries.map(c => c.events), 1);
             countries.forEach(c => {
                 const row = document.createElement('div');
-                row.className = 'flex items-center gap-2 text-xs';
+                row.className = 'flex items-center gap-gutter-sm font-body text-label-sm';
                 const pct = Math.max(4, Math.round((c.events / maxEvents) * 100));
                 row.innerHTML = `
-                    <span class="text-base w-6 text-center">${countryCodeToFlag(c.country)}</span>
-                    <span class="w-36 shrink-0 text-slate-700 font-semibold truncate">${escapeHtml(c.country_name || c.country)}</span>
-                    <span class="flex-1 bg-[#f3f1ea] rounded-full h-2 overflow-hidden"><span class="block h-full bg-[#1d4d90] rounded-full" style="width:${pct}%"></span></span>
-                    <span class="w-20 text-right text-slate-500">${formatNumber(c.events)} uses</span>
-                    <span class="w-24 text-right text-slate-400">${formatNumber(c.unique_users)} people</span>
+                    <span class="text-title-md w-6 text-center">${countryCodeToFlag(c.country)}</span>
+                    <span class="w-36 shrink-0 text-light-on-surface truncate">${escapeHtml(c.country_name || c.country)}</span>
+                    <span class="flex-1 bg-light-surface-container rounded-full h-2 overflow-hidden"><span class="block h-full bg-light-primary rounded-full" style="width:${pct}%"></span></span>
+                    <span class="w-20 text-right text-light-on-surface-variant">${formatNumber(c.events)} uses</span>
+                    <span class="w-24 text-right text-light-on-surface-variant">${formatNumber(c.unique_users)} people</span>
                 `;
                 countriesEl.appendChild(row);
             });
@@ -1035,43 +1122,43 @@
 
     function renderTotalCard(container, icon, label, value, sub) {
         const card = document.createElement('div');
-        card.className = 'bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-1 fade-in';
+        card.className = 'bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-xs fade-in';
         card.innerHTML = `
-            <div class="text-[#1d4d90] text-sm"><i class="fa-solid ${icon}"></i></div>
-            <div class="text-2xl font-bold text-slate-800">${value}</div>
-            <div class="text-xs font-semibold text-slate-500">${label}</div>
-            <div class="text-[10px] text-slate-400">${sub}</div>
+            <div class="text-light-primary"><span class="material-symbols-outlined text-title-md" aria-hidden="true">${icon}</span></div>
+            <div class="font-mono text-headline-md text-light-on-surface">${value}</div>
+            <div class="font-body text-label-sm text-light-on-surface-variant">${label}</div>
+            <div class="font-body text-label-sm text-light-outline">${sub}</div>
         `;
         container.appendChild(card);
     }
 
     function renderToolUsageCard(container, t) {
         const card = document.createElement('div');
-        card.className = 'bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-3 fade-in';
+        card.className = 'bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm fade-in';
         card.innerHTML = `
             <div class="flex items-center justify-between">
-                <h3 class="font-bold text-sm text-slate-800">${escapeHtml(t.display_name)}</h3>
-                <span class="text-[10px] text-slate-400">last used ${timeAgo(t.last_used)}</span>
+                <h3 class="font-body text-title-md text-light-on-surface">${escapeHtml(t.display_name)}</h3>
+                <span class="font-body text-label-sm text-light-on-surface-variant">last used ${timeAgo(t.last_used)}</span>
             </div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                <div class="bg-[#fbfaf7] border border-[#efe9dc] rounded-xl p-2">
-                    <div class="text-base font-bold text-[#1d4d90]">${formatNumber(t.events)}</div>
-                    <div class="text-[10px] text-slate-500 font-semibold">uses</div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm text-center">
+                <div class="bg-light-surface-container-low border border-light-outline-variant rounded-sm p-gutter-sm">
+                    <div class="font-mono text-title-lg text-light-primary">${formatNumber(t.events)}</div>
+                    <div class="font-body text-label-sm text-light-on-surface-variant">uses</div>
                 </div>
-                <div class="bg-[#fbfaf7] border border-[#efe9dc] rounded-xl p-2">
-                    <div class="text-base font-bold text-[#1d4d90]">${formatNumber(t.unique_users)}</div>
-                    <div class="text-[10px] text-slate-500 font-semibold">distinct people</div>
+                <div class="bg-light-surface-container-low border border-light-outline-variant rounded-sm p-gutter-sm">
+                    <div class="font-mono text-title-lg text-light-primary">${formatNumber(t.unique_users)}</div>
+                    <div class="font-body text-label-sm text-light-on-surface-variant">distinct people</div>
                 </div>
-                <div class="bg-[#fbfaf7] border border-[#efe9dc] rounded-xl p-2">
-                    <div class="text-base font-bold text-[#1d4d90]">${formatBytes(t.total_bytes)}</div>
-                    <div class="text-[10px] text-slate-500 font-semibold">uploaded</div>
+                <div class="bg-light-surface-container-low border border-light-outline-variant rounded-sm p-gutter-sm">
+                    <div class="font-mono text-title-lg text-light-primary">${formatBytes(t.total_bytes)}</div>
+                    <div class="font-body text-label-sm text-light-on-surface-variant">uploaded</div>
                 </div>
-                <div class="bg-[#fbfaf7] border border-[#efe9dc] rounded-xl p-2">
-                    <div class="text-base font-bold text-[#1d4d90]">${formatNumber(t.total_units)}</div>
-                    <div class="text-[10px] text-slate-500 font-semibold">${escapeHtml(t.unit_label || 'units')}</div>
+                <div class="bg-light-surface-container-low border border-light-outline-variant rounded-sm p-gutter-sm">
+                    <div class="font-mono text-title-lg text-light-primary">${formatNumber(t.total_units)}</div>
+                    <div class="font-body text-label-sm text-light-on-surface-variant">${escapeHtml(t.unit_label || 'units')}</div>
                 </div>
             </div>
-            ${t.admin_events ? `<p class="text-[10px] text-slate-400"><i class="fa-solid fa-mobile-screen mr-1"></i>${formatNumber(t.admin_events)} more use${t.admin_events === 1 ? '' : 's'} from your own registered devices (not counted above)</p>` : ''}
+            ${t.admin_events ? `<p class="font-body text-label-sm text-light-outline flex items-center gap-gutter-xs"><span class="material-symbols-outlined text-title-md" aria-hidden="true">smartphone</span>${formatNumber(t.admin_events)} more use${t.admin_events === 1 ? '' : 's'} from your own registered devices (not counted above)</p>` : ''}
         `;
         container.appendChild(card);
     }

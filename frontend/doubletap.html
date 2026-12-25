@@ -3,222 +3,340 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Double-Tap Letter Fix - Lisan al-Dawat Tools</title>
+    <title>Double-Tap Letter Fix — Lisan al-Dawat Tools</title>
     <meta name="description" content="Fix old Lisan al-Dawat text typed on keyboards without dedicated keys — where a letter was pressed twice (like سس or كك) to stand in for گ، ٹ، چ، ں، ے or پ — by converting it to the correct single Unicode character. Free, offline, no login.">
     <!-- Favicon -->
     <link rel="icon" type="image/png" href="/static/img/logo.png">
-    <!-- Google Fonts: Amiri, Scheherazade New, Inter -->
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#1D4D90',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#003672',
+        'light-on-primary-container': '#9FC0FF',
+        'light-secondary': '#795900',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#D4A53A',
+        'light-on-secondary-container': '#261900',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#EEF4FB',
+        'light-on-background': '#161C21',
+        'light-surface': '#EEF4FB',
+        'light-surface-bright': '#F6FAFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F6FAFF',
+        'light-surface-container': '#E8EEF5',
+        'light-surface-container-high': '#E3E9F0',
+        'light-on-surface': '#161C21',
+        'light-surface-variant': '#DFE2EE',
+        'light-on-surface-variant': '#434750',
+        'light-outline': '#737782',
+        'light-outline-variant': '#C3C6D2',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '6px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Gelasio"', 'serif'],
+        'headline': ['"Gelasio"', 'serif'],
+        'title': ['"PT Sans"', 'sans-serif'],
+        'body': ['"PT Sans"', 'sans-serif'],
+        'label': ['"PT Sans"', 'sans-serif'],
+        'mono': ['"PT Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '700' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+      },
+    },
+  },
+};
+</script>
+    <!-- Google Fonts: Gelasio, PT Sans, PT Mono (design system) + Amiri (editor content font fallback) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Scheherazade+New:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- FontAwesome Icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Custom CSS -->
+    <link href="https://fonts.googleapis.com/css2?family=Gelasio:wght@600;700&family=PT+Sans:wght@400;700&family=PT+Mono&family=Amiri:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+    <!-- Custom CSS (font-face declarations for Al Kanz / Kanz family, #dt-output placeholder) -->
     <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    </style>
 </head>
-<body class="bg-[#fbfaf7] text-slate-800 min-h-screen flex flex-col antialiased selection:bg-[#1d4d90] selection:text-white">
-
-    <div class="gold-rule"></div>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+<div class="min-h-screen flex flex-col">
 
     <!-- Toast Notifications -->
     <div id="toast-container" class="fixed bottom-4 inset-x-0 z-[60] flex flex-col items-center gap-2 pointer-events-none px-4"></div>
 
-    <!-- Navigation Header -->
-    <header class="bg-white/90 backdrop-blur-md border-b border-[#e7e2d6] sticky top-0 z-40 px-4 py-3 shadow-sm">
-        <div class="max-w-[1600px] mx-auto flex items-center justify-between gap-2">
-            <div class="flex items-center gap-3">
-                <a href="/" title="Back to all tools" class="shrink-0">
-                    <img src="/static/img/logo.png" alt="Lisan Al Dawat Logo" class="w-10 h-10 rounded-xl border border-amber-600/30 object-contain bg-amber-50/20 p-0.5 shadow-sm hover:scale-105 transition">
-                </a>
-                <div class="flex flex-col leading-tight">
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <a href="/" class="text-base sm:text-lg font-bold text-[#1d4d90] tracking-wide hover:underline w-fit">
-                            Double-Tap Letter Fix
-                        </a>
-                        <span class="text-[10px] font-bold text-[#8a6a1e] bg-[#f6efdd] border border-[#e3d4a6] px-2 py-0.5 rounded-full tracking-wide whitespace-nowrap">Unicode Conversion Tool</span>
-                    </div>
-                    <p class="hidden sm:block text-[11px] text-slate-500">Turns old double-tapped letters (سس, كك, ثث...) into the correct single Unicode character — گ، ٹ، چ، ں، ے، پ.</p>
-                </div>
-            </div>
+    <!-- Shared App Header -->
+    <header class="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant">
+        <div class="max-w-6xl mx-auto px-gutter-md sm:px-gutter-lg h-16 flex items-center justify-between gap-gutter-sm sm:gap-gutter-md">
+            <a href="/" class="flex items-center gap-gutter-sm min-w-0">
+                <img src="/static/img/logo.png" alt="Lisan al-Dawat Tools logo" class="w-9 h-9 rounded-sm object-contain border border-light-outline-variant bg-light-surface-container-lowest p-0.5 shrink-0">
+                <span class="font-headline text-title-md text-light-on-surface truncate">Lisan al-Dawat Tools</span>
+            </a>
 
-            <div class="flex items-center gap-2">
-                <a href="/" class="bg-white hover:bg-[#f3ede3] text-slate-600 border border-[#d6cbba] px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
-                    <i class="fa-solid fa-grip text-slate-400"></i>
-                    <span>All Tools</span>
-                </a>
+            <nav aria-label="Toolkit navigation" class="hidden lg:flex items-center gap-gutter-xs min-w-0">
+                <a href="/" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">All Tools</a>
+                <a href="/awraq" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Awraq</a>
+                <a href="/pagination" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Pagination</a>
+                <a href="/doubletap" class="px-gutter-xs py-gutter-xs rounded-sm bg-light-surface-variant text-light-primary font-body text-label-lg whitespace-nowrap">Double-Tap</a>
+                <a href="/lisanly" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Lisanly</a>
+                <a href="/phonetic" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Phonetic</a>
+                <a href="/converter" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Converter</a>
+                <a href="/office" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Office</a>
+            </nav>
+
+            <div class="flex items-center gap-gutter-xs shrink-0">
+                <span role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm sm:px-gutter-md py-gutter-xs rounded-full bg-light-surface-variant text-light-on-surface-variant font-body text-label-sm whitespace-nowrap shrink-0">
+                    <span class="material-symbols-outlined text-body-md text-light-primary" aria-hidden="true">shield</span>
+                    <span>100% Offline<span class="hidden sm:inline"> &middot; No AI</span></span>
+                </span>
+                <button type="button" aria-label="Toggle navigation menu" onclick="document.getElementById('mobile-nav').classList.toggle('hidden')" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-sm border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:border-light-primary transition-colors duration-state-change">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">menu</span>
+                </button>
             </div>
         </div>
+        <nav id="mobile-nav" aria-label="Mobile toolkit navigation" class="hidden lg:hidden border-t border-light-outline-variant bg-light-surface-container-low px-gutter-md py-gutter-sm grid grid-cols-2 gap-gutter-xs">
+            <a href="/" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">All Tools</a>
+            <a href="/awraq" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Awraq</a>
+            <a href="/pagination" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Pagination</a>
+            <a href="/doubletap" class="px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-variant text-light-primary font-body text-label-lg">Double-Tap</a>
+            <a href="/lisanly" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Lisanly</a>
+            <a href="/phonetic" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Phonetic</a>
+            <a href="/converter" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Converter</a>
+            <a href="/office" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Office</a>
+        </nav>
     </header>
 
-    <!-- Main Workspace Container -->
-    <main class="flex-1 flex flex-col max-w-[1600px] w-full mx-auto p-3 sm:p-5 gap-4">
+    <main class="flex-1 max-w-6xl w-full mx-auto px-gutter-lg py-gutter-xl flex flex-col gap-gutter-xl">
 
-        <div class="flex-1 flex flex-col gap-4">
-            <section class="bg-white border border-[#e7e2d6] rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 relative overflow-hidden">
-                <div class="absolute top-0 left-0 right-0 h-[3px]" style="background:linear-gradient(90deg,#d4a53a,#8a6a1e)"></div>
-                <p class="text-xs text-slate-600 flex items-center gap-2">
-                    <i class="fa-solid fa-keyboard text-[#8a6a1e]"></i>
-                    <span>Paste text typed on a keyboard with no dedicated key for گ، ٹ، چ، ں، ے or پ — where a letter was pressed twice instead (e.g. <bdi class="font-amiri" dir="rtl">سس</bdi>, <bdi class="font-amiri" dir="rtl">كك</bdi>) — and this fixes it in place, no AI involved, same replacement rules every time.</span>
+        <!-- Hero -->
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md border-b border-light-outline-variant pb-gutter-lg">
+            <div class="flex flex-col gap-gutter-xs">
+                <span class="font-mono text-label-sm text-light-secondary">UNICODE CONVERSION TOOL</span>
+                <h1 class="font-headline text-headline-lg text-light-on-surface">Double-Tap Letter Fix</h1>
+                <p class="font-body text-body-lg text-light-on-surface-variant max-w-2xl">
+                    Turns old double-tapped letters (سس، كك، ثث) into the correct single Unicode character — گ، ٹ، چ، ں، ے، پ.
                 </p>
-                <label class="bg-[#1d4d90] hover:bg-[#163c70] text-white font-semibold px-3 py-2 rounded-xl text-xs shadow-sm transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
-                    <i class="fa-solid fa-file-arrow-up"></i>
+            </div>
+            <div class="flex items-center gap-gutter-md shrink-0">
+                <label class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-label-lg hover:border-light-primary cursor-pointer">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">upload_file</span>
                     <span>Upload a file instead</span>
                     <input id="dt-file-input" type="file" accept=".txt,.docx,.pdf" class="hidden">
                 </label>
-            </section>
+            </div>
+        </div>
 
-            <!-- Before-upload instruction: fixing the file doesn't fix the keyboard -->
-            <section class="bg-[#fdf6e9] border border-[#e8d9a8] rounded-2xl p-3.5 sm:p-4 flex items-start gap-3">
-                <div class="w-8 h-8 rounded-lg bg-[#f3e3b4] flex items-center justify-center text-[#8a6a1e] text-sm shrink-0 mt-0.5">
-                    <i class="fa-solid fa-triangle-exclamation"></i>
-                </div>
-                <p class="text-xs text-[#6b5518] leading-relaxed">
-                    <span class="font-bold">Before you upload:</span> this only fixes the double-tapped letters already in the document — it doesn't fix the keyboard that produced them. If you download the corrected file and keep typing on the same keyboard (no dedicated key for گ، ٹ، چ، ں، ے، پ), any new text you add will go back to double-tapping, and you'll be back here again. Install a proper Lisan al-Dawat / Alkanz Unicode keyboard — for example via Nujum Apps — on the device you type from, so new text comes out correct the first time.
-                </p>
-            </section>
+        <!-- Before-upload notice: fixing the file doesn't fix the keyboard (real content Stitch's mockup didn't cover) -->
+        <section class="bg-light-secondary-container/20 border border-light-secondary-container rounded-md p-gutter-md flex items-start gap-gutter-sm">
+            <span class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-light-secondary-container text-light-on-secondary-container shrink-0">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">warning</span>
+            </span>
+            <p class="font-body text-body-md text-light-on-surface-variant leading-relaxed">
+                <span class="font-bold text-light-on-surface">Before you upload:</span> this only fixes the double-tapped letters already in the document — it doesn't fix the keyboard that produced them. If you download the corrected file and keep typing on the same keyboard (no dedicated key for گ، ٹ، چ، ں، ے، پ), any new text you add will go back to double-tapping, and you'll be back here again. Install a proper Lisan al-Dawat / Alkanz Unicode keyboard — for example via Nujum Apps — on the device you type from, so new text comes out correct the first time.
+            </p>
+        </section>
 
-            <!-- Proper-keyboard reference: how a Unicode keyboard avoids double-tapping -->
-            <section class="bg-white border border-[#e7e2d6] rounded-2xl p-4 sm:p-5 shadow-sm relative overflow-hidden">
-                <div class="absolute top-0 left-0 right-0 h-[3px]" style="background:linear-gradient(90deg,#1d4d90,#8a6a1e)"></div>
-                <h3 class="font-bold text-sm text-slate-700 mb-1 flex items-center gap-2"><i class="fa-solid fa-keyboard text-[#1d4d90]"></i> What a proper Lisan al-Dawat keyboard looks like</h3>
-                <p class="text-xs text-slate-500 mb-4">On a correctly set up keyboard, each extra letter lives behind <span class="font-bold text-slate-600">Shift</span> on its closest plain Arabic letter — typed once, straight into Unicode. No double-tapping at all.</p>
-
-                <div class="flex flex-wrap justify-center gap-3">
-                    <!-- keycap template: base letter (small, gray) -> Shift -> target letter (large, sapphire) -->
-                    <div class="keycap-shift w-[92px] h-[100px] rounded-2xl border-2 border-[#d8d0c2] bg-gradient-to-b from-white to-[#fbf9f5] shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-[#1d4d90] hover:-translate-y-0.5 transition">
-                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-slate-400 flex items-center gap-0.5"><i class="fa-solid fa-arrow-up text-[8px]"></i>Shift</span>
-                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-slate-400 bg-[#f3f1ea] rounded px-1">F</span>
-                        <span dir="rtl" class="font-amiri text-base text-slate-400 mt-3">ب</span>
-                        <i class="fa-solid fa-chevron-down text-[8px] text-[#d4a53a]"></i>
-                        <span dir="rtl" class="font-amiri text-2xl font-bold text-[#1d4d90]">پ</span>
-                    </div>
-                    <div class="keycap-shift w-[92px] h-[100px] rounded-2xl border-2 border-[#d8d0c2] bg-gradient-to-b from-white to-[#fbf9f5] shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-[#1d4d90] hover:-translate-y-0.5 transition">
-                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-slate-400 flex items-center gap-0.5"><i class="fa-solid fa-arrow-up text-[8px]"></i>Shift</span>
-                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-slate-400 bg-[#f3f1ea] rounded px-1">P</span>
-                        <span dir="rtl" class="font-amiri text-base text-slate-400 mt-3">ج</span>
-                        <i class="fa-solid fa-chevron-down text-[8px] text-[#d4a53a]"></i>
-                        <span dir="rtl" class="font-amiri text-2xl font-bold text-[#1d4d90]">چ</span>
-                    </div>
-                    <div class="keycap-shift w-[92px] h-[100px] rounded-2xl border-2 border-[#d8d0c2] bg-gradient-to-b from-white to-[#fbf9f5] shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-[#1d4d90] hover:-translate-y-0.5 transition">
-                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-slate-400 flex items-center gap-0.5"><i class="fa-solid fa-arrow-up text-[8px]"></i>Shift</span>
-                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-slate-400 bg-[#f3f1ea] rounded px-1">[</span>
-                        <span dir="rtl" class="font-amiri text-base text-slate-400 mt-3">د</span>
-                        <i class="fa-solid fa-chevron-down text-[8px] text-[#d4a53a]"></i>
-                        <span dir="rtl" class="font-amiri text-2xl font-bold text-[#1d4d90]">ڈ</span>
-                    </div>
-                    <div class="keycap-shift w-[92px] h-[100px] rounded-2xl border-2 border-[#d8d0c2] bg-gradient-to-b from-white to-[#fbf9f5] shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-[#1d4d90] hover:-translate-y-0.5 transition">
-                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-slate-400 flex items-center gap-0.5"><i class="fa-solid fa-arrow-up text-[8px]"></i>Shift</span>
-                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-slate-400 bg-[#f3f1ea] rounded px-1">;</span>
-                        <span dir="rtl" class="font-amiri text-base text-slate-400 mt-3">ك</span>
-                        <i class="fa-solid fa-chevron-down text-[8px] text-[#d4a53a]"></i>
-                        <span dir="rtl" class="font-amiri text-2xl font-bold text-[#1d4d90]">گ</span>
-                    </div>
-                    <div class="keycap-shift w-[92px] h-[100px] rounded-2xl border-2 border-[#d8d0c2] bg-gradient-to-b from-white to-[#fbf9f5] shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-[#1d4d90] hover:-translate-y-0.5 transition">
-                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-slate-400 flex items-center gap-0.5"><i class="fa-solid fa-arrow-up text-[8px]"></i>Shift</span>
-                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-slate-400 bg-[#f3f1ea] rounded px-1">D</span>
-                        <span dir="rtl" class="font-amiri text-base text-slate-400 mt-3">ي</span>
-                        <i class="fa-solid fa-chevron-down text-[8px] text-[#d4a53a]"></i>
-                        <span dir="rtl" class="font-amiri text-2xl font-bold text-[#1d4d90]">ے</span>
-                    </div>
-                    <div class="keycap-shift w-[92px] h-[100px] rounded-2xl border-2 border-[#d8d0c2] bg-gradient-to-b from-white to-[#fbf9f5] shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-[#1d4d90] hover:-translate-y-0.5 transition">
-                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-slate-400 flex items-center gap-0.5"><i class="fa-solid fa-arrow-up text-[8px]"></i>Shift</span>
-                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-slate-400 bg-[#f3f1ea] rounded px-1">K</span>
-                        <span dir="rtl" class="font-amiri text-base text-slate-400 mt-3">ن</span>
-                        <i class="fa-solid fa-chevron-down text-[8px] text-[#d4a53a]"></i>
-                        <span dir="rtl" class="font-amiri text-2xl font-bold text-[#1d4d90]">ں</span>
-                    </div>
-                    <div class="keycap-shift w-[92px] h-[100px] rounded-2xl border-2 border-[#d8d0c2] bg-gradient-to-b from-white to-[#fbf9f5] shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-[#1d4d90] hover:-translate-y-0.5 transition">
-                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-slate-400 flex items-center gap-0.5"><i class="fa-solid fa-arrow-up text-[8px]"></i>Shift</span>
-                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-slate-400 bg-[#f3f1ea] rounded px-1">V</span>
-                        <span dir="rtl" class="font-amiri text-base text-slate-400 mt-3">ر</span>
-                        <i class="fa-solid fa-chevron-down text-[8px] text-[#d4a53a]"></i>
-                        <span dir="rtl" class="font-amiri text-2xl font-bold text-[#1d4d90]">ڑ</span>
-                    </div>
-                </div>
-
-                <!-- Mini "typing" demo -->
-                <div class="mt-5 pt-4 border-t border-[#efe9dc] flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-5 text-xs">
-                    <div class="flex items-center gap-2 bg-[#fbf9f5] border border-[#e7e2d6] rounded-xl px-3 py-2">
-                        <span class="text-slate-400 font-semibold">Old keyboard:</span>
-                        <span dir="rtl" class="font-amiri text-lg text-slate-500">كك</span>
-                        <i class="fa-solid fa-arrow-right text-[10px] text-slate-300"></i>
-                        <span dir="rtl" class="font-amiri text-lg text-[#1d4d90] font-bold">گ</span>
-                        <span class="text-slate-400">(two key presses, fixed after the fact)</span>
-                    </div>
-                    <div class="flex items-center gap-2 bg-[#eef4fb] border border-[#cfe0f3] rounded-xl px-3 py-2">
-                        <span class="text-[#1d4d90] font-semibold">Proper keyboard:</span>
-                        <span class="font-bold text-[#1d4d90] bg-white border border-[#cfe0f3] rounded px-1.5">Shift</span>
-                        <span class="text-slate-400">+</span>
-                        <span dir="rtl" class="font-amiri text-lg text-slate-500">ك</span>
-                        <i class="fa-solid fa-arrow-right text-[10px] text-[#1d4d90]"></i>
-                        <span dir="rtl" class="font-amiri text-lg text-[#1d4d90] font-bold">گ</span>
-                        <span class="text-[#1d4d90]">(one press, correct immediately)</span>
-                    </div>
+        <!-- Dual Pane Editor -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg">
+            <!-- Left: Old Double-Tapped Text -->
+            <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+                <header class="flex items-center justify-between gap-gutter-sm">
+                    <h2 class="font-body text-title-md text-light-on-surface">Old Double-Tapped Text</h2>
+                    <button type="button" id="dt-btn-clear" class="font-body text-label-sm text-light-on-surface-variant hover:text-light-primary">Clear</button>
+                </header>
+                <textarea id="dt-input" dir="rtl" rows="8" class="w-full flex-1 min-h-[320px] rounded-sm border border-light-outline-variant bg-light-surface p-gutter-md font-amiri text-title-lg text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary resize-y" placeholder="مؤمنين ني جماعة ! تميطط ككذشته مجلس..."></textarea>
+                <div class="flex items-center justify-between">
+                    <span class="font-mono text-mono-md text-light-on-surface-variant">Deterministic rules &middot; No AI</span>
+                    <button type="button" id="dt-btn-convert" class="inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors duration-state-change">
+                        <span class="material-symbols-outlined text-title-md" aria-hidden="true">auto_fix_high</span>
+                        <span>Convert to Unicode</span>
+                    </button>
                 </div>
             </section>
 
-            <section class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-4 min-h-[500px]">
-                <div class="bg-white border border-[#e7e2d6] rounded-2xl flex flex-col shadow-sm">
-                    <div class="bg-[#faf7f2] p-3 border-b border-[#e7e2d6] flex items-center justify-between">
-                        <span class="font-bold text-sm text-slate-700 flex items-center gap-2"><i class="fa-solid fa-keyboard text-slate-500"></i> Old Double-Tapped Text</span>
-                        <button id="dt-btn-clear" class="text-rose-600 hover:bg-rose-100 font-semibold py-1.5 px-2.5 rounded-lg text-xs transition">
-                            <i class="fa-solid fa-trash-can text-xs"></i> Clear
+            <!-- Right: Corrected Unicode Output -->
+            <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+                <header class="flex flex-wrap items-center justify-between gap-gutter-sm">
+                    <h2 class="font-body text-title-md text-light-on-surface">Corrected Unicode Output</h2>
+                    <div class="flex items-center gap-gutter-xs flex-wrap justify-end">
+                        <select id="dt-font-select" dir="ltr" class="rounded-sm border border-light-outline-variant bg-light-surface-container-lowest px-gutter-sm py-gutter-xs font-body text-label-sm text-light-on-surface focus:outline-none focus:border-light-primary">
+                            <option value="Al Kanz" selected>Al Kanz</option>
+                            <option value="Kanz al Lulu">Kanz al Lulu</option>
+                            <option value="Kanz al Yaqoot">Kanz al Yaqoot</option>
+                            <option value="Kanz al Marjaan">Kanz al Marjaan</option>
+                        </select>
+                        <button type="button" id="dt-btn-download" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-body text-label-sm transition-colors duration-state-change">
+                            <span class="material-symbols-outlined text-body-md" aria-hidden="true">download</span>
+                            <span>Download Word</span>
+                        </button>
+                        <button type="button" id="dt-btn-copy" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-body text-label-sm transition-colors duration-state-change">
+                            <span class="material-symbols-outlined text-body-md" aria-hidden="true">content_copy</span>
+                            <span>Copy</span>
                         </button>
                     </div>
-                    <textarea id="dt-input" dir="rtl" class="flex-1 p-4 bg-[#fbf9f5] border-0 text-slate-800 text-xl font-amiri leading-relaxed focus:outline-none resize-y min-h-[400px]" placeholder="مؤمنين ني جماعة ! تميطط ككذشته مجلس..."></textarea>
-                    <div class="p-3 border-t border-[#e7e2d6]">
-                        <button id="dt-btn-convert" class="w-full bg-[#1d4d90] hover:bg-[#163c70] text-white font-bold py-2.5 rounded-xl text-sm shadow-sm transition flex items-center justify-center gap-2">
-                            <i class="fa-solid fa-wand-magic-sparkles"></i>
-                            <span>Convert to Unicode</span>
-                        </button>
-                    </div>
-                </div>
-
-                <div class="bg-white border border-[#e7e2d6] rounded-2xl flex flex-col shadow-sm">
-                    <div class="bg-[#faf7f2] p-3 border-b border-[#e7e2d6] flex items-center justify-between">
-                        <span class="font-bold text-sm text-[#8a6a1e] flex items-center gap-2"><i class="fa-solid fa-check-double text-[#8a6a1e]"></i> Corrected Unicode Output</span>
-                        <div class="flex items-center gap-1 flex-wrap justify-end">
-                            <select id="dt-font-select" dir="ltr" class="bg-transparent hover:bg-white border border-transparent hover:border-[#d8d0c2] rounded-lg text-slate-800 text-xs px-2 py-1.5 focus:outline-none focus:border-[#1d4d90] font-sans font-semibold transition">
-                                <option value="Al Kanz" selected>Al Kanz</option>
-                                <option value="Kanz al Lulu">Kanz al Lulu</option>
-                                <option value="Kanz al Yaqoot">Kanz al Yaqoot</option>
-                                <option value="Kanz al Marjaan">Kanz al Marjaan</option>
-                            </select>
-                            <button id="dt-btn-download" class="text-slate-600 hover:bg-[#f3ede3] font-semibold py-1.5 px-2.5 rounded-lg text-xs transition">
-                                <i class="fa-solid fa-file-word"></i> Download Word
-                            </button>
-                            <button id="dt-btn-copy" class="text-slate-600 hover:bg-[#f3ede3] font-semibold py-1.5 px-2.5 rounded-lg text-xs transition">
-                                <i class="fa-solid fa-copy"></i> Copy
-                            </button>
-                        </div>
-                    </div>
-                    <div id="dt-output" dir="rtl" data-placeholder="Your corrected text will appear here..." class="flex-1 p-4 bg-[#fbf9f5] font-amiri text-xl leading-relaxed min-h-[400px] whitespace-pre-wrap"></div>
-                    <p id="dt-status" class="px-4 pb-3 text-xs text-slate-500 hidden"></p>
-                </div>
-            </section>
-
-            <!-- What it fixes -->
-            <section class="bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm">
-                <h3 class="font-bold text-sm text-slate-700 mb-3 flex items-center gap-2"><i class="fa-solid fa-circle-info text-[#1d4d90]"></i> What this tool converts</h3>
-                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-center">
-                    <div class="bg-[#fbf9f5] border border-[#e7e2d6] rounded-xl p-2.5"><p dir="rtl" class="font-amiri text-lg text-slate-500">سس</p><i class="fa-solid fa-arrow-down text-[10px] text-slate-300 my-0.5"></i><p dir="rtl" class="font-amiri text-2xl text-[#1d4d90]">ے</p></div>
-                    <div class="bg-[#fbf9f5] border border-[#e7e2d6] rounded-xl p-2.5"><p dir="rtl" class="font-amiri text-lg text-slate-500">ثث</p><i class="fa-solid fa-arrow-down text-[10px] text-slate-300 my-0.5"></i><p dir="rtl" class="font-amiri text-2xl text-[#1d4d90]">پ</p></div>
-                    <div class="bg-[#fbf9f5] border border-[#e7e2d6] rounded-xl p-2.5"><p dir="rtl" class="font-amiri text-lg text-slate-500">كك</p><i class="fa-solid fa-arrow-down text-[10px] text-slate-300 my-0.5"></i><p dir="rtl" class="font-amiri text-2xl text-[#1d4d90]">گ</p></div>
-                    <div class="bg-[#fbf9f5] border border-[#e7e2d6] rounded-xl p-2.5"><p dir="rtl" class="font-amiri text-lg text-slate-500">جج</p><i class="fa-solid fa-arrow-down text-[10px] text-slate-300 my-0.5"></i><p dir="rtl" class="font-amiri text-2xl text-[#1d4d90]">چ</p></div>
-                    <div class="bg-[#fbf9f5] border border-[#e7e2d6] rounded-xl p-2.5"><p dir="rtl" class="font-amiri text-lg text-slate-500">ضض</p><i class="fa-solid fa-arrow-down text-[10px] text-slate-300 my-0.5"></i><p dir="rtl" class="font-amiri text-2xl text-[#1d4d90]">ٹ</p></div>
-                    <div class="bg-[#fbf9f5] border border-[#e7e2d6] rounded-xl p-2.5"><p dir="rtl" class="font-amiri text-lg text-slate-500">صص</p><i class="fa-solid fa-arrow-down text-[10px] text-slate-300 my-0.5"></i><p dir="rtl" class="font-amiri text-2xl text-[#1d4d90]">ں</p></div>
-                </div>
-                <p class="text-[11px] text-slate-400 mt-3">Read directly off the Alkanz / Kanzmarjan keyboard layout sheets. <bdi class="font-amiri" dir="rtl">حح</bdi> and <bdi class="font-amiri" dir="rtl">نن</bdi> are also accepted as alternate spellings of <bdi class="font-amiri" dir="rtl">چ</bdi> and <bdi class="font-amiri" dir="rtl">ں</bdi>.</p>
+                </header>
+                <div id="dt-output" dir="rtl" data-placeholder="Your corrected text will appear here..." class="flex-1 min-h-[320px] rounded-sm border border-light-outline-variant bg-light-surface-container-low p-gutter-md font-amiri text-title-lg text-light-on-surface leading-relaxed whitespace-pre-wrap"></div>
+                <p id="dt-status" class="hidden font-body text-label-sm text-light-on-surface-variant"></p>
             </section>
         </div>
 
+        <!-- Conversion Reference & Keyboard Guide -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg">
+            <article class="lg:col-span-5 bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+                <h2 class="font-headline text-headline-md text-light-on-surface">What this tool converts</h2>
+                <div class="grid grid-cols-3 gap-gutter-sm">
+                    <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-sm p-gutter-sm text-center">
+                        <div dir="rtl" class="font-amiri text-title-md text-light-on-surface-variant">سس &larr; <span class="text-light-primary">ے</span></div>
+                    </div>
+                    <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-sm p-gutter-sm text-center">
+                        <div dir="rtl" class="font-amiri text-title-md text-light-on-surface-variant">ثث &larr; <span class="text-light-primary">پ</span></div>
+                    </div>
+                    <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-sm p-gutter-sm text-center">
+                        <div dir="rtl" class="font-amiri text-title-md text-light-on-surface-variant">كك &larr; <span class="text-light-primary">گ</span></div>
+                    </div>
+                    <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-sm p-gutter-sm text-center">
+                        <div dir="rtl" class="font-amiri text-title-md text-light-on-surface-variant">جج &larr; <span class="text-light-primary">چ</span></div>
+                    </div>
+                    <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-sm p-gutter-sm text-center">
+                        <div dir="rtl" class="font-amiri text-title-md text-light-on-surface-variant">ضض &larr; <span class="text-light-primary">ٹ</span></div>
+                    </div>
+                    <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-sm p-gutter-sm text-center">
+                        <div dir="rtl" class="font-amiri text-title-md text-light-on-surface-variant">صص &larr; <span class="text-light-primary">ں</span></div>
+                    </div>
+                </div>
+                <p class="font-body text-body-md text-light-on-surface-variant">
+                    Read directly off the Alkanz / Kanzmarjan keyboard layout sheets. <bdi dir="rtl" class="font-amiri">حح</bdi> and <bdi dir="rtl" class="font-amiri">نن</bdi> are also accepted as alternate spellings of <bdi dir="rtl" class="font-amiri">چ</bdi> and <bdi dir="rtl" class="font-amiri">ں</bdi>.
+                </p>
+            </article>
+
+            <article class="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+                <h2 class="font-headline text-headline-md text-light-on-surface">What a proper Lisan al-Dawat keyboard looks like</h2>
+                <p class="font-body text-body-md text-light-on-surface-variant">
+                    On a proper Alkanz Unicode keyboard (e.g., via Nujum Apps), each extra letter sits behind Shift on its closest Arabic letter — typed once, straight into Unicode. No double-tapping at all.
+                </p>
+
+                <div class="flex flex-wrap justify-center gap-gutter-sm">
+                    <!-- keycap template (matches the Stitch design exactly): base letter (small, gray) -> Shift -> target letter (large, sapphire), stacked vertically -->
+                    <div class="keycap-shift w-[92px] h-[100px] rounded-lg border-2 border-light-outline-variant bg-gradient-to-b from-light-surface-container-lowest to-light-surface-container-low shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-light-primary hover:-translate-y-0.5 transition-colors duration-state-change">
+                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-light-outline flex items-center gap-0.5"><span class="material-symbols-outlined text-[8px]" aria-hidden="true">arrow_upward</span>Shift</span>
+                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-light-outline bg-light-surface-container rounded px-1">F</span>
+                        <span dir="rtl" class="font-amiri text-body-lg text-light-outline mt-3">ب</span>
+                        <span class="material-symbols-outlined text-[8px] text-light-secondary" aria-hidden="true">keyboard_arrow_down</span>
+                        <span dir="rtl" class="font-amiri text-headline-md font-bold text-light-primary">پ</span>
+                    </div>
+                    <div class="keycap-shift w-[92px] h-[100px] rounded-lg border-2 border-light-outline-variant bg-gradient-to-b from-light-surface-container-lowest to-light-surface-container-low shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-light-primary hover:-translate-y-0.5 transition-colors duration-state-change">
+                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-light-outline flex items-center gap-0.5"><span class="material-symbols-outlined text-[8px]" aria-hidden="true">arrow_upward</span>Shift</span>
+                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-light-outline bg-light-surface-container rounded px-1">P</span>
+                        <span dir="rtl" class="font-amiri text-body-lg text-light-outline mt-3">ج</span>
+                        <span class="material-symbols-outlined text-[8px] text-light-secondary" aria-hidden="true">keyboard_arrow_down</span>
+                        <span dir="rtl" class="font-amiri text-headline-md font-bold text-light-primary">چ</span>
+                    </div>
+                    <div class="keycap-shift w-[92px] h-[100px] rounded-lg border-2 border-light-outline-variant bg-gradient-to-b from-light-surface-container-lowest to-light-surface-container-low shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-light-primary hover:-translate-y-0.5 transition-colors duration-state-change">
+                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-light-outline flex items-center gap-0.5"><span class="material-symbols-outlined text-[8px]" aria-hidden="true">arrow_upward</span>Shift</span>
+                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-light-outline bg-light-surface-container rounded px-1">[</span>
+                        <span dir="rtl" class="font-amiri text-body-lg text-light-outline mt-3">د</span>
+                        <span class="material-symbols-outlined text-[8px] text-light-secondary" aria-hidden="true">keyboard_arrow_down</span>
+                        <span dir="rtl" class="font-amiri text-headline-md font-bold text-light-primary">ڈ</span>
+                    </div>
+                    <div class="keycap-shift w-[92px] h-[100px] rounded-lg border-2 border-light-outline-variant bg-gradient-to-b from-light-surface-container-lowest to-light-surface-container-low shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-light-primary hover:-translate-y-0.5 transition-colors duration-state-change">
+                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-light-outline flex items-center gap-0.5"><span class="material-symbols-outlined text-[8px]" aria-hidden="true">arrow_upward</span>Shift</span>
+                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-light-outline bg-light-surface-container rounded px-1">;</span>
+                        <span dir="rtl" class="font-amiri text-body-lg text-light-outline mt-3">ك</span>
+                        <span class="material-symbols-outlined text-[8px] text-light-secondary" aria-hidden="true">keyboard_arrow_down</span>
+                        <span dir="rtl" class="font-amiri text-headline-md font-bold text-light-primary">گ</span>
+                    </div>
+                    <div class="keycap-shift w-[92px] h-[100px] rounded-lg border-2 border-light-outline-variant bg-gradient-to-b from-light-surface-container-lowest to-light-surface-container-low shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-light-primary hover:-translate-y-0.5 transition-colors duration-state-change">
+                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-light-outline flex items-center gap-0.5"><span class="material-symbols-outlined text-[8px]" aria-hidden="true">arrow_upward</span>Shift</span>
+                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-light-outline bg-light-surface-container rounded px-1">D</span>
+                        <span dir="rtl" class="font-amiri text-body-lg text-light-outline mt-3">ي</span>
+                        <span class="material-symbols-outlined text-[8px] text-light-secondary" aria-hidden="true">keyboard_arrow_down</span>
+                        <span dir="rtl" class="font-amiri text-headline-md font-bold text-light-primary">ے</span>
+                    </div>
+                    <div class="keycap-shift w-[92px] h-[100px] rounded-lg border-2 border-light-outline-variant bg-gradient-to-b from-light-surface-container-lowest to-light-surface-container-low shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-light-primary hover:-translate-y-0.5 transition-colors duration-state-change">
+                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-light-outline flex items-center gap-0.5"><span class="material-symbols-outlined text-[8px]" aria-hidden="true">arrow_upward</span>Shift</span>
+                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-light-outline bg-light-surface-container rounded px-1">K</span>
+                        <span dir="rtl" class="font-amiri text-body-lg text-light-outline mt-3">ن</span>
+                        <span class="material-symbols-outlined text-[8px] text-light-secondary" aria-hidden="true">keyboard_arrow_down</span>
+                        <span dir="rtl" class="font-amiri text-headline-md font-bold text-light-primary">ں</span>
+                    </div>
+                    <div class="keycap-shift w-[92px] h-[100px] rounded-lg border-2 border-light-outline-variant bg-gradient-to-b from-light-surface-container-lowest to-light-surface-container-low shadow-sm relative flex flex-col items-center justify-center gap-0.5 hover:border-light-primary hover:-translate-y-0.5 transition-colors duration-state-change">
+                        <span class="absolute top-1.5 left-2 text-[9px] font-bold text-light-outline flex items-center gap-0.5"><span class="material-symbols-outlined text-[8px]" aria-hidden="true">arrow_upward</span>Shift</span>
+                        <span class="absolute top-1.5 right-2 text-[10px] font-bold text-light-outline bg-light-surface-container rounded px-1">V</span>
+                        <span dir="rtl" class="font-amiri text-body-lg text-light-outline mt-3">ر</span>
+                        <span class="material-symbols-outlined text-[8px] text-light-secondary" aria-hidden="true">keyboard_arrow_down</span>
+                        <span dir="rtl" class="font-amiri text-headline-md font-bold text-light-primary">ڑ</span>
+                    </div>
+                </div>
+
+                <!-- Mini "typing" demo: real content kept from the original page, Stitch's mockup didn't design this -->
+                <div class="pt-gutter-md border-t border-light-outline-variant flex flex-col sm:flex-row items-center justify-center gap-gutter-sm font-body text-label-sm">
+                    <div class="flex items-center gap-gutter-xs bg-light-surface-container-low border border-light-outline-variant rounded-sm px-gutter-sm py-gutter-xs">
+                        <span class="text-light-on-surface-variant font-semibold">Old keyboard:</span>
+                        <span dir="rtl" class="font-amiri text-title-lg text-light-on-surface-variant">كك</span>
+                        <span class="material-symbols-outlined text-label-sm text-light-outline" aria-hidden="true">arrow_forward</span>
+                        <span dir="rtl" class="font-amiri text-title-lg text-light-primary font-bold">گ</span>
+                        <span class="text-light-on-surface-variant">(two key presses, fixed after the fact)</span>
+                    </div>
+                    <div class="flex items-center gap-gutter-xs bg-light-surface-variant border border-light-outline-variant rounded-sm px-gutter-sm py-gutter-xs">
+                        <span class="text-light-primary font-semibold">Proper keyboard:</span>
+                        <span class="font-bold text-light-primary bg-light-surface-container-lowest border border-light-outline-variant rounded px-1.5">Shift</span>
+                        <span class="text-light-on-surface-variant">+</span>
+                        <span dir="rtl" class="font-amiri text-title-lg text-light-on-surface-variant">ك</span>
+                        <span class="material-symbols-outlined text-label-sm text-light-primary" aria-hidden="true">arrow_forward</span>
+                        <span dir="rtl" class="font-amiri text-title-lg text-light-primary font-bold">گ</span>
+                        <span class="text-light-primary">(one press, correct immediately)</span>
+                    </div>
+                </div>
+            </article>
+        </div>
     </main>
 
-    <footer class="px-5 py-5 text-center text-[11px] text-slate-400">
-        <p>Developed by Shabbir Maanak</p>
+    <!-- Shared Footer -->
+    <footer class="border-t border-light-outline-variant bg-light-surface-container-low">
+        <div class="max-w-6xl mx-auto px-gutter-lg py-gutter-lg flex flex-col sm:flex-row items-center justify-between gap-gutter-sm">
+            <p class="font-body text-body-md text-light-on-surface-variant">
+                Built for the Dawoodi Bohra community &middot; 100% offline, no AI, no data leaves the community
+            </p>
+            <p class="font-body text-label-sm text-light-on-surface-variant">
+                Developed by <a href="https://www.shabbirmaanak.com/" target="_blank" rel="noopener noreferrer" class="text-light-primary hover:underline">Shabbir Maanak</a>
+            </p>
+        </div>
     </footer>
+</div>
 
     <!-- Scripts -->
     <script src="/static/js/anon-id.js"></script>

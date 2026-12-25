@@ -3,350 +3,498 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document Converter - Lisan al-Dawat Tools</title>
+    <title>Document &amp; OCR Converter — Lisan al-Dawat Tools</title>
+    <meta name="description" content="Lost your Word file but have the PDF? Upload the PDF and get a clean, editable Word file back — also fixes old, broken Lisan al-Dawat font encoding.">
     <!-- Favicon -->
     <link rel="icon" type="image/png" href="/static/img/logo.png">
-    <!-- Google Fonts: Amiri, Scheherazade New, Inter -->
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#1D4D90',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#003672',
+        'light-on-primary-container': '#9FC0FF',
+        'light-secondary': '#795900',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#D4A53A',
+        'light-on-secondary-container': '#261900',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#EEF4FB',
+        'light-on-background': '#161C21',
+        'light-surface': '#EEF4FB',
+        'light-surface-bright': '#F6FAFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F6FAFF',
+        'light-surface-container': '#E8EEF5',
+        'light-surface-container-high': '#E3E9F0',
+        'light-on-surface': '#161C21',
+        'light-surface-variant': '#DFE2EE',
+        'light-on-surface-variant': '#434750',
+        'light-outline': '#737782',
+        'light-outline-variant': '#C3C6D2',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '6px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Gelasio"', 'serif'],
+        'headline': ['"Gelasio"', 'serif'],
+        'title': ['"PT Sans"', 'sans-serif'],
+        'body': ['"PT Sans"', 'sans-serif'],
+        'label': ['"PT Sans"', 'sans-serif'],
+        'mono': ['"PT Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '700' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+      },
+    },
+  },
+};
+</script>
+    <!-- Google Fonts: Gelasio, PT Sans, PT Mono (design system) + Amiri, Scheherazade New (editor content fonts) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Scheherazade+New:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- FontAwesome Icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Custom CSS -->
+    <link href="https://fonts.googleapis.com/css2?family=Gelasio:wght@600;700&family=PT+Sans:wght@400;700&family=PT+Mono&family=Amiri:ital,wght@0,400;0,700;1,400&family=Scheherazade+New:wght@400;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+    <!-- Custom CSS (font-face declarations for Al Kanz / Al Fatemi / Kanz family, font-al-fatemi class, etc.) -->
     <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    </style>
 </head>
-<body class="bg-[#fbfaf7] text-slate-800 min-h-screen flex flex-col antialiased selection:bg-[#1d4d90] selection:text-white">
-
-    <div class="gold-rule"></div>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+<div class="min-h-screen flex flex-col">
 
     <!-- Toast Notifications -->
     <div id="toast-container" class="fixed bottom-4 inset-x-0 z-[60] flex flex-col items-center gap-2 pointer-events-none px-4"></div>
 
-    <!-- Navigation Header -->
-    <header class="bg-white/90 backdrop-blur-md border-b border-[#e7e2d6] sticky top-0 z-40 px-4 py-3 shadow-sm">
-        <div class="max-w-[1600px] mx-auto flex items-center justify-between gap-2">
-            <div class="flex items-center gap-3">
-                <a href="/" title="Back to all tools" class="shrink-0">
-                    <img src="/static/img/logo.png" alt="Lisan Al Dawat Logo" class="w-10 h-10 rounded-xl border border-amber-600/30 object-contain bg-amber-50/20 p-0.5 shadow-sm hover:scale-105 transition">
-                </a>
-                <div class="flex flex-col leading-tight">
-                    <a href="/" class="text-base sm:text-lg font-bold text-[#1d4d90] tracking-wide hover:underline w-fit">
-                        Document Converter
-                    </a>
-                    <p class="hidden sm:block text-[11px] text-slate-500">Lost your Word file but have the PDF? Upload the PDF and get a clean, editable Word file back — also fixes old, broken Lisan al-Dawat font encoding. Free, no login.</p>
-                </div>
-            </div>
+    <!-- Shared App Header -->
+    <header class="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant">
+        <div class="max-w-6xl mx-auto px-gutter-md sm:px-gutter-lg h-16 flex items-center justify-between gap-gutter-sm sm:gap-gutter-md">
+            <a href="/" class="flex items-center gap-gutter-sm min-w-0">
+                <img src="/static/img/logo.png" alt="Lisan al-Dawat Tools logo" class="w-9 h-9 rounded-sm object-contain border border-light-outline-variant bg-light-surface-container-lowest p-0.5 shrink-0">
+                <span class="font-headline text-title-md text-light-on-surface truncate">Lisan al-Dawat Tools</span>
+            </a>
 
-            <div class="flex items-center gap-2">
-                <a href="/" class="hidden sm:flex bg-white hover:bg-[#f3ede3] text-slate-600 border border-[#d6cbba] px-3 py-1.5 rounded-xl text-xs font-semibold transition items-center gap-1.5 shadow-sm">
-                    <i class="fa-solid fa-grip text-slate-400"></i>
-                    <span>All Tools</span>
-                </a>
-                <button id="btn-load-sample" title="Load Sample Text" class="bg-[#f3ede3] hover:bg-[#eae3d7] text-[#8a6a1e] border border-[#d6cbba] w-9 h-9 sm:w-auto sm:px-3 sm:py-1.5 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 shadow-sm">
-                    <i class="fa-solid fa-file-lines text-amber-700"></i>
-                    <span class="hidden sm:inline">Load Sample Text</span>
+            <nav aria-label="Toolkit navigation" class="hidden lg:flex items-center gap-gutter-xs min-w-0">
+                <a href="/" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">All Tools</a>
+                <a href="/awraq" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Awraq</a>
+                <a href="/pagination" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Pagination</a>
+                <a href="/doubletap" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Double-Tap</a>
+                <a href="/lisanly" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Lisanly</a>
+                <a href="/phonetic" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Phonetic</a>
+                <a href="/converter" class="px-gutter-xs py-gutter-xs rounded-sm bg-light-surface-variant text-light-primary font-body text-label-lg whitespace-nowrap">Converter</a>
+                <a href="/office" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Office</a>
+            </nav>
+
+            <div class="flex items-center gap-gutter-xs shrink-0">
+                <span role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm sm:px-gutter-md py-gutter-xs rounded-full bg-light-surface-variant text-light-on-surface-variant font-body text-label-sm whitespace-nowrap shrink-0">
+                    <span class="material-symbols-outlined text-body-md text-light-primary" aria-hidden="true">shield</span>
+                    <span>100% Offline<span class="hidden sm:inline"> &middot; No AI</span></span>
+                </span>
+                <button type="button" aria-label="Toggle navigation menu" onclick="document.getElementById('mobile-nav').classList.toggle('hidden')" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-sm border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:border-light-primary transition-colors duration-state-change">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">menu</span>
                 </button>
             </div>
         </div>
+        <nav id="mobile-nav" aria-label="Mobile toolkit navigation" class="hidden lg:hidden border-t border-light-outline-variant bg-light-surface-container-low px-gutter-md py-gutter-sm grid grid-cols-2 gap-gutter-xs">
+            <a href="/" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">All Tools</a>
+            <a href="/awraq" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Awraq</a>
+            <a href="/pagination" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Pagination</a>
+            <a href="/doubletap" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Double-Tap</a>
+            <a href="/lisanly" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Lisanly</a>
+            <a href="/phonetic" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Phonetic</a>
+            <a href="/converter" class="px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-variant text-light-primary font-body text-label-lg">Converter</a>
+            <a href="/office" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Office</a>
+        </nav>
     </header>
 
-    <!-- Main Workspace Container -->
-    <main class="flex-1 flex flex-col max-w-[1600px] w-full mx-auto p-3 sm:p-5 gap-4">
+    <main id="panel-document" class="flex-1 max-w-6xl w-full mx-auto px-gutter-lg py-gutter-xl flex flex-col gap-gutter-lg">
 
-        <!-- ===================== DOCUMENT CONVERTER PANEL ===================== -->
-        <div id="panel-document" class="flex flex-col gap-4">
-
-        <!-- Toolbar: preset + rules + upload, with status folded in as a de-emphasized footer line -->
-        <section id="section-settings" class="bg-white border border-[#e7e2d6] rounded-2xl p-3 sm:p-3.5 shadow-sm">
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-
-                <div class="flex items-center gap-2 w-full sm:w-auto">
-                    <select id="preset-select" dir="ltr" class="flex-1 sm:flex-none bg-[#fbfaf7] border border-[#d8d0c2] text-slate-800 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-[#1d4d90] sm:w-60 shadow-sm">
-                        <option value="alkanz_normal" selected>Alkanz Normal Layout</option>
-                        <option value="alkanz_urdu">Alkanz Urdu Layout</option>
-                        <option value="kanzmarjan">Kanzmarjan Layout</option>
-                        <option value="amiri_urdu">Amiri Urdu Layout</option>
-                        <option value="custom">Custom Rules</option>
-                    </select>
-                    <button id="btn-toggle-rules" title="View / edit character replacement rules" class="shrink-0 w-9 h-9 flex items-center justify-center hover:bg-[#f3ede3] text-[#8a6a1e] rounded-xl transition">
-                        <i class="fa-solid fa-sliders text-xs"></i>
-                    </button>
-                </div>
-
-                <button id="btn-upload-top" class="bg-[#1d4d90] hover:bg-[#123766] text-white font-semibold px-4 py-2.5 rounded-xl text-xs shadow-sm transition cursor-pointer flex items-center justify-center gap-2 w-full sm:w-auto">
-                    <i class="fa-solid fa-file-arrow-up"></i>
-                    <span>Upload Document</span>
-                </button>
-                <input type="file" id="file-input" accept=".docx,.txt,.pdf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff" class="hidden">
+        <!-- Hero -->
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md border-b border-light-outline-variant pb-gutter-lg">
+            <div class="flex flex-col gap-gutter-xs max-w-2xl">
+                <span class="font-mono text-label-sm text-light-secondary">ENCODING REPAIR &amp; PDF-TO-WORD</span>
+                <h1 class="font-headline text-headline-lg text-light-on-surface">Document &amp; OCR Converter</h1>
+                <p class="font-body text-body-lg text-light-on-surface-variant">
+                    Lost your Word file but have the PDF? Upload the PDF and get a clean, editable Word file back — also fixes old, broken Lisan al-Dawat font encoding.
+                </p>
             </div>
-
-            <!-- Expandable Rules Editor Table -->
-            <div id="rules-editor-panel" class="hidden mt-3.5 pt-3.5 border-t border-[#e7e2d6]">
-                <div class="flex items-center justify-between mb-2 text-xs">
-                    <h3 class="font-bold text-[#8a6a1e]">Direct Character Replacement Rules</h3>
-                    <button id="btn-add-rule" class="text-xs bg-[#f3ede3] hover:bg-[#eae3d7] text-emerald-800 border border-emerald-300 px-2.5 py-1 rounded-lg transition flex items-center gap-1">
-                        <i class="fa-solid fa-plus"></i>
-                        <span>Add Rule</span>
-                    </button>
-                </div>
-
-                <div class="max-h-48 overflow-y-auto bg-[#fbf9f5] rounded-xl p-3 border border-[#e7e2d6]">
-                    <div id="rules-grid" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2 text-xs">
-                        <!-- Rule items generated via JS -->
-                    </div>
-                </div>
-            </div>
-
-            <!-- De-emphasized status line, folded into the toolbar instead of its own card -->
-            <div class="flex items-center justify-between gap-2 mt-2.5 pt-2.5 border-t border-[#e7e2d6] text-[11px] text-slate-500">
-                <div class="flex items-center gap-1.5">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
-                    <span id="status-text" class="font-medium">Ready for instant conversion</span>
-                </div>
-                <div class="flex items-center gap-3">
-                    <button id="btn-toggle-confidence" title="Highlight letters the decoder wasn't fully sure about" class="hidden items-center gap-1.5 text-amber-700 hover:text-amber-900 font-semibold">
-                        <i class="fa-solid fa-triangle-exclamation text-amber-500"></i>
-                        <span id="confidence-toggle-label"></span>
-                    </button>
-                    <button id="btn-toggle-spelling" title="Review possible spelling mistakes, powered by Lisanly" class="hidden items-center gap-1.5 text-rose-700 hover:text-rose-900 font-semibold">
-                        <i class="fa-solid fa-spell-check text-rose-500"></i>
-                        <span id="spelling-toggle-label"></span>
-                    </button>
-                    <div id="replacement-stats" class="text-[#8a6a1e] font-semibold">
-                        <span>0 Replacements Made</span>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- Single Main Workspace Card: Converted Lisan al-Dawat Unicode Output Editor -->
-        <section class="flex-1 flex flex-col min-h-[600px]">
-
-            <div id="pane-output" class="bg-white border border-[#e7e2d6] rounded-2xl flex-1 flex flex-col shadow-sm min-h-[600px] overflow-visible">
-                <!-- Editor Header Toolbar: flat single-row icon toolbar, grouped with dividers -->
-                <div class="bg-[#faf7f2] border-b border-[#e7e2d6] flex flex-col text-xs text-slate-800">
-
-                    <div class="flex items-center gap-1 flex-wrap px-2.5 py-2">
-
-                        <!-- Font group -->
-                        <select id="font-select" dir="ltr" class="bg-transparent hover:bg-white border border-transparent hover:border-[#d8d0c2] rounded-lg text-slate-800 text-xs px-2 py-1.5 focus:outline-none focus:border-[#1d4d90] font-sans font-semibold transition">
-                            <option value="Amiri">Amiri (Standard Unicode)</option>
-                            <option value="Scheherazade New">Scheherazade New</option>
-                            <option value="Al Kanz">Al Kanz</option>
-                            <option value="Al Fatemi" selected>Al Fatemi</option>
-                            <option value="Kanz al Marjaan">Kanz al Marjaan</option>
-                            <option value="Kanz al Yaqoot">Kanz al Yaqoot</option>
-                            <option value="Kanz al Lulu">Kanz al Lulu</option>
-                            <optgroup id="optgroup-custom-fonts" label="Custom Preset Fonts">
-                                <!-- Extra font options -->
-                            </optgroup>
-                        </select>
-                        <button id="btn-upload-font" title="Upload a custom font (TTF, OTF, WOFF)" class="shrink-0 w-8 h-8 flex items-center justify-center hover:bg-white text-[#8a6a1e] rounded-lg transition">
-                            <i class="fa-solid fa-font text-xs"></i>
-                        </button>
-                        <input type="file" id="font-file-input" accept=".ttf,.otf,.woff,.woff2" class="hidden">
-
-                        <div class="w-px h-5 bg-[#d6cbba] mx-1"></div>
-
-                        <!-- Primary / export group -->
-                        <button id="btn-export-docx" class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-2 px-3 rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-1.5">
-                            <i class="fa-solid fa-file-word text-sm"></i>
-                            <span>Export Word</span>
-                        </button>
-                        <button id="btn-export-docx-layout" class="hidden bg-white border border-emerald-700 text-emerald-800 hover:bg-emerald-50 font-semibold py-1.5 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5" title="Exports using the original PDF's font sizes, headings, centering and spacing. Manual edits made in the text box afterward are not included in this export.">
-                            <i class="fa-solid fa-table-cells text-sm"></i>
-                            <span class="hidden md:inline">Keep Original Layout</span>
-                        </button>
-
-                        <div class="w-px h-5 bg-[#d6cbba] mx-1"></div>
-
-                        <!-- Utility group: plain icon buttons, hover background only -->
-                        <div class="relative">
-                            <button id="btn-toggle-more-tools" title="More tools" class="w-8 h-8 flex items-center justify-center hover:bg-white text-slate-600 rounded-lg transition">
-                                <i class="fa-solid fa-ellipsis"></i>
-                            </button>
-                            <div id="more-tools-panel" class="hidden absolute left-0 top-full mt-1.5 w-56 bg-white border border-[#e7e2d6] rounded-xl shadow-lg p-1.5 flex flex-col gap-0.5 z-20">
-                                <button id="btn-paste-input" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-[#f3ede3] transition text-left">
-                                    <i class="fa-solid fa-paste w-3.5 text-slate-400"></i>
-                                    <span>Paste from clipboard</span>
-                                </button>
-                                <button id="btn-fix-spaced" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-[#f3ede3] transition text-left" title="Rejoin isolated letters separated by spaces (e.g. ت س ل س ل -> تسلسل)">
-                                    <i class="fa-solid fa-link w-3.5 text-slate-400"></i>
-                                    <span>Fix spaced letters</span>
-                                </button>
-                                <button id="btn-check-spelling" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-[#f3ede3] transition text-left" title="Re-check spelling against the Lisanly dictionary, e.g. after editing the text">
-                                    <i class="fa-solid fa-spell-check w-3.5 text-slate-400"></i>
-                                    <span>Check spelling</span>
-                                </button>
-                                <button id="btn-reverse-flow" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-[#f3ede3] transition text-left" title="Flip/reverse word order per line">
-                                    <i class="fa-solid fa-right-left w-3.5 text-slate-400"></i>
-                                    <span>Reverse word order</span>
-                                </button>
-                                <button id="btn-reverse-lines" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-[#f3ede3] transition text-left" title="Flip line order top-to-bottom">
-                                    <i class="fa-solid fa-arrows-up-down w-3.5 text-slate-400"></i>
-                                    <span>Reverse line order</span>
-                                </button>
-                                <div class="h-px bg-[#e7e2d6] my-0.5"></div>
-                                <button id="btn-copy-text" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-[#f3ede3] transition text-left">
-                                    <i class="fa-solid fa-copy w-3.5 text-slate-400"></i>
-                                    <span>Copy text</span>
-                                </button>
-                            </div>
-                        </div>
-
-                        <button id="btn-clear-input" title="Clear" class="ml-auto w-8 h-8 flex items-center justify-center hover:bg-rose-100 text-rose-600 rounded-lg transition">
-                            <i class="fa-solid fa-trash-can text-xs"></i>
-                        </button>
-                    </div>
-
-                    <!-- Community Correction Row -->
-                    <div class="flex items-center justify-between gap-2 px-3 py-1.5 border-t border-[#e7e2d6]/70">
-                        <p class="text-[11px] text-slate-500 flex items-center gap-1.5">
-                            <i class="fa-solid fa-circle-info text-slate-400"></i>
-                            <span>Spot a mistake? Select the wrong text below, fix it, then suggest the fix for everyone.</span>
-                        </p>
-                        <button id="btn-suggest-fix" class="text-[#8a6a1e] hover:underline font-semibold py-1 px-1.5 rounded text-xs transition flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0">
-                            <i class="fa-solid fa-lightbulb"></i>
-                            <span>Suggest Fix</span>
-                        </button>
-                    </div>
-
-                    <!-- Handwriting Training Banner (shown only after an image upload) -->
-                    <div id="handwriting-banner" class="hidden flex items-center justify-between gap-2 px-3 py-1.5 border-t border-[#e7e2d6]/70">
-                        <p class="text-[11px] text-slate-500 flex items-center gap-1.5">
-                            <i class="fa-solid fa-pen-nib text-slate-400"></i>
-                            <span>Is this a handwritten page? Help us train a dedicated handwriting reader.</span>
-                        </p>
-                        <button id="btn-handwriting-help" class="text-[#1d4d90] hover:underline font-semibold py-1 px-1.5 rounded text-xs transition flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0">
-                            <i class="fa-solid fa-pen-nib"></i>
-                            <span>This is Handwritten</span>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Single Main Editor Textarea Container: a distinct "paper" surface against the warm page background -->
-                <div id="input-drop-zone" class="flex-1 p-4 sm:p-10 bg-white flex flex-col relative min-h-[500px] shadow-inner">
-
-                    <!-- Drag and Drop Overlay Indicator -->
-                    <div id="drop-overlay" class="hidden absolute inset-2 sm:inset-4 rounded-xl bg-[#1d4d90]/10 backdrop-blur-sm border-2 border-dashed border-[#1d4d90] z-30 flex flex-col items-center justify-center gap-3 text-[#123766] pointer-events-none">
-                        <i class="fa-solid fa-cloud-arrow-up text-5xl animate-bounce text-[#1d4d90]"></i>
-                        <p class="font-bold text-sm">Drop document here for instant conversion (.pdf, .txt)</p>
-                    </div>
-
-                    <!-- Empty-canvas invitation: a clickable drag & drop upload zone, replaced by the text once there's anything to show -->
-                    <div id="canvas-empty-hint" class="absolute inset-3 sm:inset-6 z-20 flex flex-col items-center justify-center gap-3 text-center pointer-events-none px-6">
-                        <div id="canvas-empty-hint-trigger" role="button" tabindex="0" aria-label="Click to upload, or drag and drop a document here" class="pointer-events-auto cursor-pointer rounded-2xl border-2 border-dashed border-[#d8e2f0] hover:border-[#1d4d90] bg-[#fbfcfe] hover:bg-[#eef4fb] flex flex-col items-center justify-center gap-3 text-center transition-colors group focus:outline-none focus:ring-2 focus:ring-[#1d4d90]/40 p-6 w-full max-w-md">
-                            <div class="w-14 h-14 rounded-2xl bg-[#eef4fb] group-hover:bg-white flex items-center justify-center text-[#1d4d90] text-xl transition-colors">
-                                <i class="fa-solid fa-file-arrow-up"></i>
-                            </div>
-                            <p class="text-sm font-bold text-slate-700">Click to upload, or drag &amp; drop a document here</p>
-                            <p class="text-xs text-slate-400 max-w-xs">Accepts typed PDF and text files up to 50MB — or just click elsewhere here and paste/type directly. Scanned or photographed pages aren't read accurately yet.</p>
-                        </div>
-                    </div>
-
-                    <div class="relative z-10 max-w-[900px] w-full mx-auto flex-1 flex flex-col">
-                        <textarea id="output-editor" dir="rtl" aria-label="Document text — paste, type, or upload a document to convert" class="w-full min-h-[500px] sm:min-h-[600px] flex-1 bg-transparent border-0 text-slate-800 font-al-fatemi text-lg sm:text-xl leading-relaxed focus:outline-none resize-y p-2"></textarea>
-                        <div id="output-confidence-view" dir="rtl" aria-label="Document text with uncertain letters highlighted (read-only — switch back to edit)" class="hidden w-full min-h-[500px] sm:min-h-[600px] flex-1 bg-transparent text-slate-800 font-al-fatemi text-lg sm:text-xl leading-relaxed whitespace-pre-wrap p-2"></div>
-                        <div id="output-spelling-view" dir="rtl" aria-label="Document text with possible spelling mistakes highlighted (read-only — switch back to edit)" class="hidden w-full min-h-[500px] sm:min-h-[600px] flex-1 bg-transparent text-slate-800 font-al-fatemi text-lg sm:text-xl leading-relaxed whitespace-pre-wrap p-2"></div>
-                        <textarea id="input-editor" class="hidden"></textarea>
-
-                        <!-- Spelling suggestion popover: positioned next to the clicked mark by editor.js -->
-                        <div id="spell-popover" class="hidden absolute z-30 bg-white border border-stone-200/80 rounded-2xl shadow-2xl p-4 w-72 max-w-[90vw] flex flex-col gap-2.5" role="dialog" aria-label="Spelling suggestion"></div>
-                    </div>
-                </div>
-            </div>
-
-        </section>
-
+            <button type="button" id="btn-load-sample" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-sm border border-light-outline-variant bg-light-surface-container-lowest font-body text-label-lg text-light-on-surface hover:border-light-primary shrink-0">
+                Load Sample Text
+            </button>
         </div>
-        <!-- =================== END DOCUMENT CONVERTER PANEL =================== -->
+
+        <!-- Layout Rule Bar -->
+        <section id="section-settings" class="flex flex-wrap items-center justify-between gap-gutter-md bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-md">
+            <div class="flex flex-wrap items-center gap-gutter-xs" id="preset-pill-bar">
+                <button type="button" data-preset="alkanz_normal" class="preset-pill px-gutter-sm py-gutter-xs rounded-sm bg-light-primary text-light-on-primary font-body text-label-sm">Alkanz Normal Layout</button>
+                <button type="button" data-preset="alkanz_urdu" class="preset-pill px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-label-sm hover:border-light-primary">Alkanz Urdu Layout</button>
+                <button type="button" data-preset="kanzmarjan" class="preset-pill px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-label-sm hover:border-light-primary">Kanzmarjan Layout</button>
+                <button type="button" data-preset="amiri_urdu" class="preset-pill px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-label-sm hover:border-light-primary">Amiri Urdu Layout</button>
+                <button type="button" data-preset="custom" id="btn-toggle-rules" class="preset-pill px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-label-sm hover:border-light-primary">Custom Rules</button>
+                <!-- Real control app.js/ruleManager.js bind to; visually hidden, driven by the pills above -->
+                <select id="preset-select" class="sr-only" tabindex="-1" aria-hidden="true">
+                    <option value="alkanz_normal" selected>Alkanz Normal Layout</option>
+                    <option value="alkanz_urdu">Alkanz Urdu Layout</option>
+                    <option value="kanzmarjan">Kanzmarjan Layout</option>
+                    <option value="amiri_urdu">Amiri Urdu Layout</option>
+                    <option value="custom">Custom Rules</option>
+                </select>
+            </div>
+
+            <span id="replacement-stats" class="font-mono text-mono-md text-light-primary tabular-nums"><span>0 Replacements Made</span></span>
+        </section>
+
+        <!-- Status / decode-confidence / spelling line -->
+        <div class="flex items-center justify-between gap-gutter-sm -mt-gutter-sm font-mono text-mono-md text-light-on-surface-variant px-gutter-xs">
+            <div class="flex items-center gap-gutter-xs">
+                <span class="w-1.5 h-1.5 rounded-full bg-light-primary animate-pulse"></span>
+                <span id="status-text">Ready for instant conversion</span>
+            </div>
+            <div class="flex items-center gap-gutter-md">
+                <button id="btn-toggle-confidence" title="Highlight letters the decoder wasn't fully sure about" class="hidden items-center gap-gutter-xs text-amber-700 hover:text-amber-900 font-semibold">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">warning</span>
+                    <span id="confidence-toggle-label"></span>
+                </button>
+                <button id="btn-toggle-spelling" title="Review possible spelling mistakes, powered by Lisanly" class="hidden items-center gap-gutter-xs text-rose-700 hover:text-rose-900 font-semibold">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">spellcheck</span>
+                    <span id="spelling-toggle-label"></span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Expandable Rules Editor Table -->
+        <div id="rules-editor-panel" class="hidden bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md -mt-gutter-sm">
+            <div class="flex items-center justify-between mb-gutter-sm">
+                <h3 class="font-body text-label-lg text-light-secondary">Direct Character Replacement Rules</h3>
+                <button id="btn-add-rule" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-variant text-light-primary font-body text-label-sm hover:bg-light-surface-container transition-colors duration-state-change">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">add</span>
+                    <span>Add Rule</span>
+                </button>
+            </div>
+            <div class="max-h-48 overflow-y-auto bg-light-surface-container-low rounded-sm p-gutter-sm border border-light-outline-variant">
+                <div id="rules-grid" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-gutter-xs text-xs"></div>
+            </div>
+        </div>
+
+        <!-- Dropzone + Export Settings Sidebar -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+
+            <!-- Left: editor canvas (dropzone when empty, editable text once there's content) -->
+            <div class="lg:col-span-7 flex flex-col gap-gutter-sm">
+
+                <!-- Slim icon toolbar for the controls the design doesn't show a home for -->
+                <div class="flex items-center gap-gutter-xs flex-wrap bg-light-surface-container-lowest border border-light-outline-variant rounded-md px-gutter-sm py-gutter-xs">
+                    <select id="font-select" dir="ltr" class="bg-transparent hover:bg-light-surface-container-low border border-transparent hover:border-light-outline-variant rounded-sm text-light-on-surface text-label-sm px-gutter-sm py-gutter-xs focus:outline-none focus:border-light-primary font-body font-semibold transition-colors duration-state-change">
+                        <option value="Amiri">Amiri (Standard Unicode)</option>
+                        <option value="Scheherazade New">Scheherazade New</option>
+                        <option value="Al Kanz">Al Kanz</option>
+                        <option value="Al Fatemi" selected>Al Fatemi</option>
+                        <option value="Kanz al Marjaan">Kanz al Marjaan</option>
+                        <option value="Kanz al Yaqoot">Kanz al Yaqoot</option>
+                        <option value="Kanz al Lulu">Kanz al Lulu</option>
+                        <optgroup id="optgroup-custom-fonts" label="Custom Preset Fonts"></optgroup>
+                    </select>
+                    <button id="btn-upload-font" title="Upload a custom font (TTF, OTF, WOFF)" class="shrink-0 w-8 h-8 flex items-center justify-center hover:bg-light-surface-container-low text-light-secondary rounded-sm transition-colors duration-state-change">
+                        <span class="material-symbols-outlined text-body-md" aria-hidden="true">font_download</span>
+                    </button>
+                    <input type="file" id="font-file-input" accept=".ttf,.otf,.woff,.woff2" class="hidden">
+                    <div class="w-px h-5 bg-light-outline-variant mx-gutter-xs"></div>
+                    <div class="relative">
+                        <button id="btn-toggle-more-tools" title="More tools" class="w-8 h-8 flex items-center justify-center hover:bg-light-surface-container-low text-light-on-surface-variant rounded-sm transition-colors duration-state-change">
+                            <span class="material-symbols-outlined text-title-md" aria-hidden="true">more_horiz</span>
+                        </button>
+                        <div id="more-tools-panel" class="hidden absolute left-0 top-full mt-gutter-xs w-56 bg-light-surface-container-lowest border border-light-outline-variant rounded-sm shadow-lg p-gutter-xs flex flex-col gap-0.5 z-20">
+                            <button id="btn-paste-input" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-label-sm font-body text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change text-left">
+                                <span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-hidden="true">content_paste</span>
+                                <span>Paste from clipboard</span>
+                            </button>
+                            <button id="btn-fix-spaced" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-label-sm font-body text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change text-left" title="Rejoin isolated letters separated by spaces">
+                                <span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-hidden="true">link</span>
+                                <span>Fix spaced letters</span>
+                            </button>
+                            <button id="btn-check-spelling" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-label-sm font-body text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change text-left" title="Re-check spelling against the Lisanly dictionary">
+                                <span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-hidden="true">spellcheck</span>
+                                <span>Check spelling</span>
+                            </button>
+                            <button id="btn-reverse-flow" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-label-sm font-body text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change text-left" title="Flip/reverse word order per line">
+                                <span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-hidden="true">swap_horiz</span>
+                                <span>Reverse word order</span>
+                            </button>
+                            <button id="btn-reverse-lines" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-label-sm font-body text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change text-left" title="Flip line order top-to-bottom">
+                                <span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-hidden="true">swap_vert</span>
+                                <span>Reverse line order</span>
+                            </button>
+                            <div class="h-px bg-light-outline-variant my-0.5"></div>
+                            <button id="btn-copy-text" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-label-sm font-body text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change text-left">
+                                <span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-hidden="true">content_copy</span>
+                                <span>Copy text</span>
+                            </button>
+                        </div>
+                    </div>
+                    <button id="btn-clear-input" title="Clear" class="ml-auto w-8 h-8 flex items-center justify-center hover:bg-light-error-container text-light-error rounded-sm transition-colors duration-state-change">
+                        <span class="material-symbols-outlined text-body-md" aria-hidden="true">delete</span>
+                    </button>
+                </div>
+
+                <!-- The canvas itself: dropzone look-and-feel (Stitch), becomes the live editor once there's content -->
+                <div id="pane-output" class="relative bg-light-surface-container-lowest border-2 border-dashed border-light-outline-variant hover:border-light-primary rounded-md min-h-64 transition-colors duration-state-change flex-1 flex flex-col overflow-visible" style="min-height: 420px;">
+
+                    <div id="drop-overlay" class="hidden absolute inset-2 rounded-md bg-light-primary/10 backdrop-blur-sm border-2 border-dashed border-light-primary z-30 flex flex-col items-center justify-center gap-gutter-md text-light-primary-container pointer-events-none">
+                        <span class="material-symbols-outlined text-5xl animate-bounce" aria-hidden="true">cloud_upload</span>
+                        <p class="font-body text-label-lg">Drop document here for instant conversion (.pdf, .txt)</p>
+                    </div>
+
+                    <div id="canvas-empty-hint" class="absolute inset-0 z-20 flex flex-col items-center justify-center text-center gap-gutter-md p-gutter-xl pointer-events-none">
+                        <div id="canvas-empty-hint-trigger" role="button" tabindex="0" aria-label="Click to upload, or drag and drop a document here" class="pointer-events-auto cursor-pointer flex flex-col items-center justify-center text-center gap-gutter-md focus:outline-none">
+                            <span class="inline-flex items-center justify-center w-14 h-14 rounded-md bg-light-surface-variant text-light-primary">
+                                <span class="material-symbols-outlined text-headline-lg" aria-hidden="true">document_scanner</span>
+                            </span>
+                            <div class="flex flex-col gap-gutter-xs">
+                                <span class="font-body text-title-lg text-light-on-surface">Click to upload, or drag &amp; drop a document here</span>
+                                <span class="font-body text-body-md text-light-on-surface-variant max-w-md">Accepts typed PDF and text files up to 50MB — or just click here and paste/type directly. Scanned or photographed pages aren't read accurately yet.</span>
+                            </div>
+                        </div>
+                    </div>
+                    <input type="file" id="file-input" accept=".docx,.txt,.pdf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff" class="sr-only">
+                    <button type="button" id="btn-upload-top" class="sr-only">Upload Document</button>
+
+                    <div id="input-drop-zone" class="relative z-10 flex-1 flex flex-col p-gutter-md">
+                        <textarea id="output-editor" dir="rtl" aria-label="Document text — paste, type, or upload a document to convert" class="w-full flex-1 min-h-[380px] bg-transparent border-0 text-light-on-surface font-al-fatemi text-lg sm:text-xl leading-relaxed focus:outline-none resize-y p-gutter-xs"></textarea>
+                        <div id="output-confidence-view" dir="rtl" aria-label="Document text with uncertain letters highlighted (read-only — switch back to edit)" class="hidden w-full flex-1 min-h-[380px] bg-transparent text-light-on-surface font-al-fatemi text-lg sm:text-xl leading-relaxed whitespace-pre-wrap p-gutter-xs"></div>
+                        <div id="output-spelling-view" dir="rtl" aria-label="Document text with possible spelling mistakes highlighted (read-only — switch back to edit)" class="hidden w-full flex-1 min-h-[380px] bg-transparent text-light-on-surface font-al-fatemi text-lg sm:text-xl leading-relaxed whitespace-pre-wrap p-gutter-xs"></div>
+                        <textarea id="input-editor" class="hidden"></textarea>
+                        <div id="spell-popover" class="hidden absolute z-30 bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-2xl p-gutter-md w-72 max-w-[90vw] flex flex-col gap-gutter-sm" role="dialog" aria-label="Spelling suggestion"></div>
+                    </div>
+                </div>
+
+                <!-- Handwriting Training Banner (shown only after an image upload) -->
+                <div id="handwriting-banner" class="hidden items-center justify-between gap-gutter-sm bg-light-surface-container-lowest border border-light-outline-variant rounded-md px-gutter-md py-gutter-sm">
+                    <p class="font-body text-label-sm text-light-on-surface-variant flex items-center gap-gutter-xs">
+                        <span class="material-symbols-outlined text-body-md" aria-hidden="true">stylus</span>
+                        <span>Is this a handwritten page? Help us train a dedicated handwriting reader.</span>
+                    </p>
+                    <button id="btn-handwriting-help" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm text-light-primary hover:underline font-body text-label-sm font-semibold whitespace-nowrap shrink-0">
+                        <span class="material-symbols-outlined text-body-md" aria-hidden="true">stylus</span>
+                        <span>This is Handwritten</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right: Export settings aside, exactly per the design -->
+            <aside class="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+                <h2 class="font-headline text-headline-md text-light-on-surface">Export settings</h2>
+
+                <div class="flex flex-col gap-gutter-xs">
+                    <span class="font-body text-label-lg text-light-on-surface">Output Font</span>
+                    <p class="font-body text-body-md text-light-on-surface-variant -mt-1">Choose it from the toolbar above the document — it also controls export.</p>
+                </div>
+
+                <button id="btn-export-docx" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors duration-state-change">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">download</span>
+                    <span>Export Word</span>
+                </button>
+                <button id="btn-export-docx-layout" class="hidden w-full items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-sm border border-light-primary text-light-primary hover:bg-light-surface-container-low font-body text-label-lg transition-colors duration-state-change" title="Exports using the original PDF's font sizes, headings, centering and spacing. Manual edits made in the text box afterward are not included in this export.">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">grid_view</span>
+                    <span>Keep Original Layout</span>
+                </button>
+
+                <div class="border-t border-light-outline-variant pt-gutter-md flex flex-col gap-gutter-sm">
+                    <p class="font-body text-body-md text-light-on-surface-variant">
+                        Spot a mistake? Select the wrong text, fix it, then suggest the fix for everyone.
+                    </p>
+                    <button id="btn-suggest-fix" class="self-start inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm border border-light-outline-variant bg-light-surface-container-low font-body text-label-sm text-light-on-surface hover:border-light-primary">
+                        <span class="material-symbols-outlined text-body-md" aria-hidden="true">rate_review</span>
+                        <span>Suggest Fix</span>
+                    </button>
+                </div>
+            </aside>
+        </div>
     </main>
 
-    <footer class="px-5 py-5 text-center text-[11px] text-slate-400">
-        <p>Developed by Shabbir Maanak</p>
+    <!-- Shared Footer -->
+    <footer class="border-t border-light-outline-variant bg-light-surface-container-low">
+        <div class="max-w-6xl mx-auto px-gutter-lg py-gutter-lg flex flex-col sm:flex-row items-center justify-between gap-gutter-sm">
+            <p class="font-body text-body-md text-light-on-surface-variant">
+                Built for the Dawoodi Bohra community &middot; 100% offline, no AI, no data leaves the community
+            </p>
+            <p class="font-body text-label-sm text-light-on-surface-variant">
+                Developed by <a href="https://www.shabbirmaanak.com/" target="_blank" rel="noopener noreferrer" class="text-light-primary hover:underline">Shabbir Maanak</a>
+            </p>
+        </div>
     </footer>
+</div>
 
-    <!-- Aesthetic Uploading Preloader Overlay Modal -->
-    <div id="upload-preloader" class="hidden fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white border border-stone-200/80 rounded-3xl p-6 sm:p-8 max-w-xs sm:max-w-sm w-full shadow-2xl flex flex-col items-center text-center gap-4 animate-in fade-in zoom-in duration-200">
-            <!-- Circular Animated Progress Fill Ring -->
-            <div class="relative w-20 h-20 flex items-center justify-center">
-                <svg class="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
-                    <path class="text-stone-100" stroke-width="3" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
-                    <path id="preloader-progress-circle" class="text-emerald-600 transition-all duration-300 ease-out" stroke-dasharray="0, 100" stroke-width="3.2" stroke-linecap="round" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
-                </svg>
-                <div class="absolute inset-0 flex items-center justify-center flex-col">
-                    <span id="preloader-percent-text" class="text-lg font-bold text-stone-800 font-sans">0%</span>
+    <!-- Conversion Success Pop-Up Modal (shown after a real file upload finishes converting, with real per-document numbers — not shown for typed/pasted text) -->
+    <div id="conversion-modal" role="dialog" aria-modal="true" aria-labelledby="conversion-modal-title" class="hidden fixed inset-0 z-50 bg-light-on-surface/50 flex items-center justify-center p-gutter-md">
+        <div class="w-full max-w-lg bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-xl p-gutter-lg flex flex-col gap-gutter-md">
+            <div class="flex items-start justify-between gap-gutter-md">
+                <div class="flex items-center gap-gutter-sm">
+                    <span class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-light-secondary-container text-light-on-secondary-container shrink-0">
+                        <span class="material-symbols-outlined text-headline-md" aria-hidden="true">task_alt</span>
+                    </span>
+                    <div class="flex flex-col">
+                        <span class="font-mono text-label-sm text-light-secondary">CONVERSION COMPLETE</span>
+                        <h2 id="conversion-modal-title" class="font-headline text-headline-md text-light-on-surface">
+                            Document <span id="conversion-modal-pct" class="font-mono text-light-primary tabular-nums">100%</span> converted successfully
+                        </h2>
+                    </div>
+                </div>
+                <button type="button" id="btn-close-conversion-modal" aria-label="Close conversion summary" class="inline-flex items-center justify-center w-9 h-9 rounded-sm border border-light-outline-variant bg-light-surface-container-low text-light-on-surface-variant hover:text-light-on-surface hover:border-light-primary shrink-0">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+                </button>
+            </div>
+
+            <div class="flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between text-label-sm font-body text-light-on-surface-variant">
+                    <span id="conversion-modal-filename">document.pdf &rarr; Word (.docx)</span>
+                    <span id="conversion-modal-pct-2" class="font-mono text-light-primary font-bold tabular-nums">100%</span>
+                </div>
+                <div class="w-full h-3 rounded-full bg-light-surface-container border border-light-outline-variant overflow-hidden">
+                    <div id="conversion-modal-bar" class="h-full rounded-full bg-light-primary" style="width: 100%;"></div>
                 </div>
             </div>
 
+            <div class="grid grid-cols-3 gap-gutter-sm bg-light-surface-container-low border border-light-outline-variant rounded-sm p-gutter-md">
+                <div class="flex flex-col gap-gutter-xs">
+                    <span class="font-body text-label-sm text-light-on-surface-variant">Converted</span>
+                    <span id="conversion-modal-converted" class="font-mono text-title-md text-light-primary tabular-nums">100%</span>
+                </div>
+                <div class="flex flex-col gap-gutter-xs">
+                    <span class="font-body text-label-sm text-light-on-surface-variant">Fixes Applied</span>
+                    <span id="conversion-modal-fixes" class="font-mono text-title-md text-light-on-surface tabular-nums">0</span>
+                </div>
+                <div class="flex flex-col gap-gutter-xs">
+                    <span class="font-body text-label-sm text-light-on-surface-variant">Unmapped</span>
+                    <span id="conversion-modal-unmapped" class="font-mono text-title-md text-light-secondary tabular-nums">0%</span>
+                </div>
+            </div>
+
+            <p id="conversion-modal-summary" class="font-body text-body-md text-light-on-surface-variant">
+                All words were converted cleanly.
+            </p>
+
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant">
+                <button type="button" id="btn-close-conversion-modal-2" class="inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded-sm border border-light-outline-variant bg-light-surface-container-lowest font-body text-label-lg text-light-on-surface hover:border-light-primary">
+                    Close
+                </button>
+                <button type="button" id="btn-download-from-modal" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors duration-state-change">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">download</span>
+                    <span>Download Word (.docx)</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Aesthetic Uploading Preloader Overlay Modal -->
+    <div id="upload-preloader" class="hidden fixed inset-0 z-50 bg-light-on-surface/50 backdrop-blur-sm flex items-center justify-center p-gutter-md">
+        <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl max-w-xs sm:max-w-sm w-full shadow-2xl flex flex-col items-center text-center gap-gutter-md">
+            <div class="relative w-20 h-20 flex items-center justify-center">
+                <svg class="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
+                    <path class="text-light-surface-variant" stroke-width="3" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+                    <path id="preloader-progress-circle" class="text-light-primary transition-all duration-300 ease-out" stroke-dasharray="0, 100" stroke-width="3.2" stroke-linecap="round" stroke="currentColor" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+                </svg>
+                <div class="absolute inset-0 flex items-center justify-center flex-col">
+                    <span id="preloader-percent-text" class="font-mono text-title-lg text-light-on-surface">0%</span>
+                </div>
+            </div>
             <div>
-                <h3 id="preloader-title" class="font-bold text-stone-800 text-sm sm:text-base mb-1">Extracting & Converting Document...</h3>
-                <p id="preloader-subtext" class="text-xs text-stone-500">Applying Lisan al-Dawat rules and extracting layout</p>
+                <h3 id="preloader-title" class="font-headline text-title-lg text-light-on-surface mb-gutter-xs">Extracting &amp; Converting Document...</h3>
+                <p id="preloader-subtext" class="font-body text-body-md text-light-on-surface-variant">Applying Lisan al-Dawat rules and extracting layout</p>
             </div>
         </div>
     </div>
 
     <!-- Suggest Fix Modal -->
-    <div id="suggest-fix-modal" class="hidden fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white border border-stone-200/80 rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl flex flex-col gap-3">
+    <div id="suggest-fix-modal" class="hidden fixed inset-0 z-50 bg-light-on-surface/50 backdrop-blur-sm flex items-center justify-center p-gutter-md">
+        <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg max-w-md w-full shadow-2xl flex flex-col gap-gutter-sm">
             <div class="flex items-center justify-between">
-                <h3 class="font-bold text-[#8a6a1e] text-sm flex items-center gap-2">
-                    <i class="fa-solid fa-lightbulb"></i>
+                <h3 class="font-headline text-title-lg text-light-secondary flex items-center gap-gutter-sm">
+                    <span class="material-symbols-outlined text-title-lg" aria-hidden="true">lightbulb</span>
                     <span>Suggest a Correction</span>
                 </h3>
-                <button id="btn-close-suggest-modal" class="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 hover:bg-stone-100 transition">
-                    <i class="fa-solid fa-xmark"></i>
+                <button id="btn-close-suggest-modal" class="w-8 h-8 flex items-center justify-center rounded-full text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
                 </button>
             </div>
-            <p class="text-xs text-slate-500">Submitted fixes are reviewed before they're applied for everyone — they don't change your text automatically.</p>
+            <p class="font-body text-body-md text-light-on-surface-variant">Submitted fixes are reviewed before they're applied for everyone — they don't change your text automatically.</p>
 
-            <label class="text-xs font-bold text-slate-700">Wrong text</label>
-            <textarea id="suggest-original" dir="rtl" class="w-full border border-stone-200 rounded-xl p-2 text-sm font-amiri bg-stone-50 focus:outline-none focus:border-[#1d4d90]" rows="2" placeholder="Paste the incorrect snippet exactly as shown..."></textarea>
+            <label class="font-body text-label-lg text-light-on-surface">Wrong text</label>
+            <textarea id="suggest-original" dir="rtl" class="w-full rounded-sm border border-light-outline-variant p-gutter-sm font-amiri text-body-md bg-light-surface-container-low focus:outline-none focus:border-light-primary" rows="2" placeholder="Paste the incorrect snippet exactly as shown..."></textarea>
 
-            <label class="text-xs font-bold text-slate-700">Corrected text</label>
-            <textarea id="suggest-corrected" dir="rtl" class="w-full border border-stone-200 rounded-xl p-2 text-sm font-amiri bg-stone-50 focus:outline-none focus:border-[#1d4d90]" rows="2" placeholder="What should it be?"></textarea>
+            <label class="font-body text-label-lg text-light-on-surface">Corrected text</label>
+            <textarea id="suggest-corrected" dir="rtl" class="w-full rounded-sm border border-light-outline-variant p-gutter-sm font-amiri text-body-md bg-light-surface-container-low focus:outline-none focus:border-light-primary" rows="2" placeholder="What should it be?"></textarea>
 
-            <label class="text-xs font-bold text-slate-700">Context (optional)</label>
-            <input id="suggest-context" type="text" class="w-full border border-stone-200 rounded-xl p-2 text-xs bg-stone-50 focus:outline-none focus:border-[#1d4d90]" placeholder="e.g. appears after a specific word, only at line start, etc.">
+            <label class="font-body text-label-lg text-light-on-surface">Context (optional)</label>
+            <input id="suggest-context" type="text" class="w-full rounded-sm border border-light-outline-variant p-gutter-sm font-body text-label-sm bg-light-surface-container-low focus:outline-none focus:border-light-primary" placeholder="e.g. appears after a specific word, only at line start, etc.">
 
-            <div class="flex items-center justify-end gap-2 pt-1">
-                <button id="btn-cancel-suggest" class="text-xs font-semibold text-slate-500 px-3 py-2 rounded-xl hover:bg-stone-100">Cancel</button>
-                <button id="btn-submit-suggest" class="text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 px-4 py-2 rounded-xl shadow-sm">Submit Suggestion</button>
+            <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+                <button id="btn-cancel-suggest" class="font-body text-label-sm font-semibold text-light-on-surface-variant px-gutter-md py-gutter-sm rounded-sm hover:bg-light-surface-container-low">Cancel</button>
+                <button id="btn-submit-suggest" class="font-body text-label-sm font-semibold text-light-on-primary bg-light-primary hover:bg-light-primary-container px-gutter-lg py-gutter-sm rounded-sm">Submit Suggestion</button>
             </div>
-            <p id="suggest-status-msg" class="text-xs hidden"></p>
+            <p id="suggest-status-msg" class="font-body text-label-sm hidden"></p>
         </div>
     </div>
 
     <!-- Handwriting Training Sample Modal -->
-    <div id="handwriting-modal" class="hidden fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white border border-stone-200/80 rounded-3xl p-5 sm:p-6 max-w-lg w-full shadow-2xl flex flex-col gap-3 max-h-[90vh] overflow-y-auto">
+    <div id="handwriting-modal" class="hidden fixed inset-0 z-50 bg-light-on-surface/50 backdrop-blur-sm flex items-center justify-center p-gutter-md">
+        <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg max-w-lg w-full shadow-2xl flex flex-col gap-gutter-sm max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between">
-                <h3 class="font-bold text-[#1d4d90] text-sm flex items-center gap-2">
-                    <i class="fa-solid fa-pen-nib"></i>
+                <h3 class="font-headline text-title-lg text-light-primary flex items-center gap-gutter-sm">
+                    <span class="material-symbols-outlined text-title-lg" aria-hidden="true">stylus</span>
                     <span>Help Train the Handwriting Reader</span>
                 </h3>
-                <button id="btn-close-handwriting-modal" class="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 hover:bg-stone-100 transition">
-                    <i class="fa-solid fa-xmark"></i>
+                <button id="btn-close-handwriting-modal" class="w-8 h-8 flex items-center justify-center rounded-full text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
                 </button>
             </div>
-            <p class="text-xs text-slate-500">There's no handwriting reader yet — it has to be trained on real handwritten pages like this one. Your photo and the correct text below are reviewed before they're used for training; they're never shown to other users.</p>
+            <p class="font-body text-body-md text-light-on-surface-variant">There's no handwriting reader yet — it has to be trained on real handwritten pages like this one. Your photo and the correct text below are reviewed before they're used for training; they're never shown to other users.</p>
 
-            <img id="handwriting-modal-preview" class="w-full max-h-56 object-contain rounded-xl border border-stone-200 bg-stone-50" alt="Uploaded handwriting preview">
+            <img id="handwriting-modal-preview" class="w-full max-h-56 object-contain rounded-sm border border-light-outline-variant bg-light-surface-container-low" alt="Uploaded handwriting preview">
 
-            <label class="text-xs font-bold text-slate-700">Correct transcription (type exactly what the handwriting says)</label>
-            <textarea id="handwriting-transcription" dir="rtl" class="w-full border border-stone-200 rounded-xl p-2 text-base font-amiri bg-stone-50 focus:outline-none focus:border-[#1d4d90]" rows="6" placeholder="Type the full, correct Lisanul Dawat text here..."></textarea>
+            <label class="font-body text-label-lg text-light-on-surface">Correct transcription (type exactly what the handwriting says)</label>
+            <textarea id="handwriting-transcription" dir="rtl" class="w-full rounded-sm border border-light-outline-variant p-gutter-sm font-amiri text-base bg-light-surface-container-low focus:outline-none focus:border-light-primary" rows="6" placeholder="Type the full, correct Lisanul Dawat text here..."></textarea>
 
-            <label class="text-xs font-bold text-slate-700">Context (optional)</label>
-            <input id="handwriting-context" type="text" class="w-full border border-stone-200 rounded-xl p-2 text-xs bg-stone-50 focus:outline-none focus:border-[#1d4d90]" placeholder="e.g. personal letter, old notebook page, whiteboard photo...">
+            <label class="font-body text-label-lg text-light-on-surface">Context (optional)</label>
+            <input id="handwriting-context" type="text" class="w-full rounded-sm border border-light-outline-variant p-gutter-sm font-body text-label-sm bg-light-surface-container-low focus:outline-none focus:border-light-primary" placeholder="e.g. personal letter, old notebook page, whiteboard photo...">
 
-            <div class="flex items-center justify-end gap-2 pt-1">
-                <button id="btn-cancel-handwriting" class="text-xs font-semibold text-slate-500 px-3 py-2 rounded-xl hover:bg-stone-100">Cancel</button>
-                <button id="btn-submit-handwriting" class="text-xs font-semibold text-white bg-[#1d4d90] hover:bg-[#123766] px-4 py-2 rounded-xl shadow-sm">Submit Sample</button>
+            <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+                <button id="btn-cancel-handwriting" class="font-body text-label-sm font-semibold text-light-on-surface-variant px-gutter-md py-gutter-sm rounded-sm hover:bg-light-surface-container-low">Cancel</button>
+                <button id="btn-submit-handwriting" class="font-body text-label-sm font-semibold text-light-on-primary bg-light-primary hover:bg-light-primary-container px-gutter-lg py-gutter-sm rounded-sm">Submit Sample</button>
             </div>
-            <p id="handwriting-status-msg" class="text-xs hidden"></p>
+            <p id="handwriting-status-msg" class="font-body text-label-sm hidden"></p>
         </div>
     </div>
 
@@ -355,5 +503,64 @@
     <script src="/static/js/ruleManager.js"></script>
     <script src="/static/js/editor.js"></script>
     <script src="/static/js/app.js"></script>
+
+    <!-- Wires the Stitch "Layout Rule Bar" pills + "canvas-empty-hint-trigger" to the real controls app.js
+         already drives, and shows the real, per-document "Conversion Complete" modal app.js now emits
+         an event for (lsd:conversion-complete, dispatched only on a real successful file upload). -->
+    <script>
+        (function () {
+            const pills = document.querySelectorAll('.preset-pill');
+            const presetSelect = document.getElementById('preset-select');
+            pills.forEach(pill => {
+                pill.addEventListener('click', () => {
+                    pills.forEach(p => {
+                        p.classList.remove('bg-light-primary', 'text-light-on-primary');
+                        p.classList.add('bg-light-surface-container-lowest', 'border', 'border-light-outline-variant', 'text-light-on-surface');
+                    });
+                    pill.classList.add('bg-light-primary', 'text-light-on-primary');
+                    pill.classList.remove('bg-light-surface-container-lowest', 'border', 'border-light-outline-variant', 'text-light-on-surface');
+                    if (presetSelect && presetSelect.value !== pill.dataset.preset) {
+                        presetSelect.value = pill.dataset.preset;
+                        presetSelect.dispatchEvent(new Event('change'));
+                    }
+                });
+            });
+
+            // file-input / canvas-empty-hint-trigger / btn-upload-top clicks are
+            // already wired by app.js's own setupActions() - nothing to add here.
+
+            // Conversion Complete modal
+            const modal = document.getElementById('conversion-modal');
+            function closeModal() { if (modal) modal.classList.add('hidden'); }
+            document.getElementById('btn-close-conversion-modal')?.addEventListener('click', closeModal);
+            document.getElementById('btn-close-conversion-modal-2')?.addEventListener('click', closeModal);
+            document.getElementById('btn-download-from-modal')?.addEventListener('click', () => {
+                closeModal();
+                document.getElementById('btn-export-docx')?.click();
+            });
+
+            document.addEventListener('lsd:conversion-complete', (e) => {
+                const d = e.detail || {};
+                const convertedPct = Math.max(0, Math.min(100, d.convertedPct ?? 100));
+                const unmappedPct = Math.max(0, Math.min(100, d.unmappedPct ?? 0));
+                document.getElementById('conversion-modal-pct').textContent = convertedPct + '%';
+                document.getElementById('conversion-modal-pct-2').textContent = convertedPct + '%';
+                document.getElementById('conversion-modal-converted').textContent = convertedPct + '%';
+                document.getElementById('conversion-modal-fixes').textContent = d.fixesApplied ?? 0;
+                document.getElementById('conversion-modal-unmapped').textContent = unmappedPct + '%';
+                document.getElementById('conversion-modal-bar').style.width = convertedPct + '%';
+                document.getElementById('conversion-modal-filename').textContent = (d.filename || 'document') + ' \u2192 Word (.docx)';
+                const totalWords = d.totalWords || 0;
+                const unmappedWords = d.unmappedWords || 0;
+                const cleanWords = Math.max(0, totalWords - unmappedWords);
+                document.getElementById('conversion-modal-summary').textContent = totalWords > 0
+                    ? (unmappedWords > 0
+                        ? `${cleanWords.toLocaleString()} of ${totalWords.toLocaleString()} words were converted cleanly. The remaining ${unmappedPct}% were preserved as-is so you can review them in Word.`
+                        : `All ${totalWords.toLocaleString()} words were converted cleanly.`)
+                    : 'Conversion finished.';
+                if (modal) modal.classList.remove('hidden');
+            });
+        })();
+    </script>
 </body>
 </html>

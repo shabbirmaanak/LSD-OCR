@@ -961,6 +961,27 @@ document.addEventListener('DOMContentLoaded', () => {
                 } else {
                     updateStatus(`Document ${data.filename} extracted & converted successfully!`, false);
                 }
+
+                // Real, per-document stats for the post-upload summary (no
+                // invented numbers): unmapped % is derived from the same
+                // low_confidence_spans the confidence-view highlighting uses.
+                if (convertedText) {
+                    const totalChars = convertedText.length || 1;
+                    const spans = data.low_confidence_spans || [];
+                    const unmappedChars = spans.reduce((sum, s) => sum + Math.max(0, s[1] - s[0]), 0);
+                    const unmappedPct = Math.min(100, Math.round((unmappedChars / totalChars) * 100));
+                    const totalWords = convertedText.trim() ? convertedText.trim().split(/\s+/).length : 0;
+                    document.dispatchEvent(new CustomEvent('lsd:conversion-complete', {
+                        detail: {
+                            filename: data.filename || file.name,
+                            convertedPct: 100 - unmappedPct,
+                            unmappedPct,
+                            fixesApplied: data.replacements_count || 0,
+                            totalWords,
+                            unmappedWords: Math.round(totalWords * unmappedPct / 100)
+                        }
+                    }));
+                }
             } else {
                 // Not a blocking alert(): for an image or scanned PDF this is
                 // an expected, informative rejection (see /api/convert), not

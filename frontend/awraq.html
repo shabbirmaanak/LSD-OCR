@@ -3,127 +3,275 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Awraq Booklet Converter - Lisan al-Dawat Tools</title>
-    <meta name="description" content="Split a long PDF sermon into print-ready, right-to-left saddle-stitch booklet sets — free, offline, no login.">
+    <title>Awraq Booklet Converter — Lisan al-Dawat Tools</title>
+    <meta name="description" content="Split a long sermon PDF into print-ready, right-to-left saddle-stitch booklet sets — free, offline, no login.">
     <!-- Favicon -->
     <link rel="icon" type="image/png" href="/static/img/logo.png">
-    <!-- Google Fonts: Amiri, Inter -->
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#1D4D90',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#003672',
+        'light-on-primary-container': '#9FC0FF',
+        'light-secondary': '#795900',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#D4A53A',
+        'light-on-secondary-container': '#261900',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#EEF4FB',
+        'light-on-background': '#161C21',
+        'light-surface': '#EEF4FB',
+        'light-surface-bright': '#F6FAFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F6FAFF',
+        'light-surface-container': '#E8EEF5',
+        'light-surface-container-high': '#E3E9F0',
+        'light-on-surface': '#161C21',
+        'light-surface-variant': '#DFE2EE',
+        'light-on-surface-variant': '#434750',
+        'light-outline': '#737782',
+        'light-outline-variant': '#C3C6D2',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '6px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Gelasio"', 'serif'],
+        'headline': ['"Gelasio"', 'serif'],
+        'title': ['"PT Sans"', 'sans-serif'],
+        'body': ['"PT Sans"', 'sans-serif'],
+        'label': ['"PT Sans"', 'sans-serif'],
+        'mono': ['"PT Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '700' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+      },
+    },
+  },
+};
+</script>
+    <!-- Google Fonts: Gelasio, PT Sans, PT Mono (design system) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- FontAwesome Icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- JSZip: for one-click "download selected" as a single .zip -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-    <!-- Custom CSS -->
+    <link href="https://fonts.googleapis.com/css2?family=Gelasio:wght@600;700&family=PT+Sans:wght@400;700&family=PT+Mono&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
     <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    </style>
 </head>
-<body class="bg-[#fbfaf7] text-slate-800 min-h-screen flex flex-col antialiased selection:bg-[#1d4d90] selection:text-white">
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+<div class="min-h-screen flex flex-col">
 
-    <div class="gold-rule"></div>
-
-    <!-- Navigation Header -->
-    <header class="bg-white/90 backdrop-blur-md border-b border-[#e7e2d6] sticky top-0 z-40 px-4 py-3 shadow-sm">
-        <div class="max-w-[1100px] mx-auto flex items-center justify-between gap-2">
-            <div class="flex items-center gap-3">
-                <a href="/" title="Back to all tools" class="shrink-0">
-                    <img src="/static/img/logo.png" alt="Lisan Al Dawat Logo" class="w-10 h-10 rounded-xl border border-amber-600/30 object-contain bg-amber-50/20 p-0.5 shadow-sm hover:scale-105 transition">
-                </a>
-                <div class="flex flex-col leading-tight">
-                    <a href="/" class="text-base sm:text-lg font-bold text-[#1d4d90] tracking-wide hover:underline w-fit">
-                        Awraq Booklet Converter
-                    </a>
-                    <p class="hidden sm:block text-[11px] text-slate-500">Split a long sermon PDF into print-ready, right-to-left booklet sets.</p>
-                </div>
-            </div>
-
-            <a href="/" class="bg-white hover:bg-[#f3ede3] text-slate-600 border border-[#d6cbba] px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
-                <i class="fa-solid fa-grip text-slate-400"></i>
-                <span>All Tools</span>
+    <!-- Shared App Header -->
+    <header class="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant">
+        <div class="max-w-6xl mx-auto px-gutter-md sm:px-gutter-lg h-16 flex items-center justify-between gap-gutter-sm sm:gap-gutter-md">
+            <a href="/" class="flex items-center gap-gutter-sm min-w-0">
+                <img src="/static/img/logo.png" alt="Lisan al-Dawat Tools logo" class="w-9 h-9 rounded-sm object-contain border border-light-outline-variant bg-light-surface-container-lowest p-0.5 shrink-0">
+                <span class="font-headline text-title-md text-light-on-surface truncate">Lisan al-Dawat Tools</span>
             </a>
+
+            <nav aria-label="Toolkit navigation" class="hidden lg:flex items-center gap-gutter-xs min-w-0">
+                <a href="/" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">All Tools</a>
+                <a href="/awraq" class="px-gutter-xs py-gutter-xs rounded-sm bg-light-surface-variant text-light-primary font-body text-label-lg whitespace-nowrap">Awraq</a>
+                <a href="/pagination" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Pagination</a>
+                <a href="/doubletap" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Double-Tap</a>
+                <a href="/lisanly" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Lisanly</a>
+                <a href="/phonetic" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Phonetic</a>
+                <a href="/converter" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Converter</a>
+                <a href="/office" class="px-gutter-xs py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg whitespace-nowrap transition-colors duration-state-change">Office</a>
+            </nav>
+
+            <div class="flex items-center gap-gutter-xs shrink-0">
+                <span role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm sm:px-gutter-md py-gutter-xs rounded-full bg-light-surface-variant text-light-on-surface-variant font-body text-label-sm whitespace-nowrap shrink-0">
+                    <span class="material-symbols-outlined text-body-md text-light-primary" aria-hidden="true">shield</span>
+                    <span>100% Offline<span class="hidden sm:inline"> &middot; No AI</span></span>
+                </span>
+                <button type="button" aria-label="Toggle navigation menu" onclick="document.getElementById('mobile-nav').classList.toggle('hidden')" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-sm border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:border-light-primary transition-colors duration-state-change">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">menu</span>
+                </button>
+            </div>
         </div>
+        <nav id="mobile-nav" aria-label="Mobile toolkit navigation" class="hidden lg:hidden border-t border-light-outline-variant bg-light-surface-container-low px-gutter-md py-gutter-sm grid grid-cols-2 gap-gutter-xs">
+            <a href="/" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">All Tools</a>
+            <a href="/awraq" class="px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-variant text-light-primary font-body text-label-lg">Awraq</a>
+            <a href="/pagination" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Pagination</a>
+            <a href="/doubletap" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Double-Tap</a>
+            <a href="/lisanly" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Lisanly</a>
+            <a href="/phonetic" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Phonetic</a>
+            <a href="/converter" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Converter</a>
+            <a href="/office" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container font-body text-label-lg">Office</a>
+        </nav>
     </header>
 
-    <main class="flex-1 flex flex-col max-w-[1100px] w-full mx-auto p-3 sm:p-5 gap-4">
+    <main class="flex-1 max-w-6xl w-full mx-auto px-gutter-lg py-gutter-xl flex flex-col gap-gutter-xl">
 
-        <!-- Upload & Options -->
-        <section class="bg-white border border-[#e7e2d6] rounded-2xl p-4 sm:p-5 shadow-sm">
-            <div id="awraq-drop-zone" class="relative border-2 border-dashed border-[#d6cbba] rounded-xl p-6 text-center cursor-pointer hover:border-[#1d4d90] transition bg-[#fbfaf7]">
-                <input type="file" id="awraq-file-input" accept="application/pdf" class="hidden">
-                <i class="fa-solid fa-cloud-arrow-up text-3xl text-[#1d4d90] mb-2"></i>
-                <p class="text-sm font-semibold text-slate-700">Click to upload, or drag &amp; drop a PDF sermon here</p>
-                <p id="awraq-file-name" class="text-xs text-slate-500 mt-1">No file selected</p>
+        <!-- Tool Title Bar -->
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md border-b border-light-outline-variant pb-gutter-lg">
+            <div class="flex flex-col gap-gutter-xs">
+                <span class="font-mono text-label-sm text-light-secondary">PRINT IMPOSITION &middot; RIGHT-TO-LEFT</span>
+                <h1 class="font-headline text-headline-lg text-light-on-surface">Awraq Booklet Converter</h1>
+                <p class="font-body text-body-lg text-light-on-surface-variant max-w-2xl">
+                    Split a long sermon PDF into print-ready, right-to-left saddle-stitch booklet sets.
+                </p>
+            </div>
+        </div>
+
+        <p id="awraq-error" class="hidden font-body text-body-md text-light-error bg-light-error-container/40 border border-light-error rounded-md p-gutter-md"></p>
+
+        <!-- Two-Column Workspace -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+            <!-- Left: Dropzone + RTL Booklet Diagram -->
+            <div class="lg:col-span-7 flex flex-col gap-gutter-lg">
+                <!-- Upload Dropzone -->
+                <div id="awraq-drop-zone" class="cursor-pointer bg-light-surface-container-lowest border-2 border-dashed border-light-outline-variant hover:border-light-primary rounded-md p-gutter-xl flex flex-col items-center justify-center text-center gap-gutter-md min-h-64 transition-colors duration-state-change">
+                    <input type="file" id="awraq-file-input" accept="application/pdf,.pdf" class="sr-only">
+                    <span class="inline-flex items-center justify-center w-14 h-14 rounded-md bg-light-surface-variant text-light-primary">
+                        <span class="material-symbols-outlined text-headline-lg" aria-hidden="true">upload_file</span>
+                    </span>
+                    <div class="flex flex-col gap-gutter-xs">
+                        <span class="font-body text-title-lg text-light-on-surface">Click to upload, or drag &amp; drop a PDF sermon here</span>
+                        <span id="awraq-file-name" class="font-mono text-mono-md text-light-on-surface-variant">No file selected</span>
+                    </div>
+                </div>
+
+                <!-- Imposition Visual Preview -->
+                <article class="bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+                    <header class="flex items-center justify-between gap-gutter-sm">
+                        <h2 class="font-body text-title-md text-light-on-surface">Right-to-left 2-up imposition preview</h2>
+                        <span class="font-mono text-label-sm text-light-primary">16 pages / 4 sheets</span>
+                    </header>
+                    <div class="grid grid-cols-2 gap-gutter-md bg-light-surface-container-lowest border border-light-outline-variant rounded-sm p-gutter-md">
+                        <div class="border border-light-outline-variant rounded-sm p-gutter-md flex flex-col items-center justify-center gap-gutter-xs bg-light-surface">
+                            <span class="font-mono text-label-sm text-light-on-surface-variant">Left half</span>
+                            <span class="font-headline text-headline-md text-light-primary tabular-nums">Page 2</span>
+                        </div>
+                        <div class="border border-light-outline-variant rounded-sm p-gutter-md flex flex-col items-center justify-center gap-gutter-xs bg-light-surface">
+                            <span class="font-mono text-label-sm text-light-on-surface-variant">Right half (cover)</span>
+                            <span class="font-headline text-headline-md text-light-primary tabular-nums">Page 1</span>
+                        </div>
+                    </div>
+                    <p class="font-body text-body-md text-light-on-surface-variant">
+                        Each set PDF is already imposed 2-up in right-to-left page order — print, fold down the middle, and saddle-stitch along the spine.
+                    </p>
+                </article>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
-                <div>
-                    <label class="text-xs font-bold text-[#8a6a1e] block mb-1">Final Page Size</label>
-                    <select id="opt-final-size" class="w-full bg-[#fbfaf7] border border-[#d6cbba] rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-[#1d4d90]">
-                        <option value="A5" selected>A5 (printed on A4 sheets)</option>
-                        <option value="A4">A4 (printed on A3 sheets)</option>
-                    </select>
+            <!-- Right: Print & Set Configuration -->
+            <aside class="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-lg">
+                <h2 class="font-headline text-headline-md text-light-on-surface">Booklet settings</h2>
+
+                <div class="flex flex-col gap-gutter-md">
+                    <label class="flex flex-col gap-gutter-xs">
+                        <span class="font-body text-label-lg text-light-on-surface">Final Page Size</span>
+                        <select id="opt-final-size" class="w-full rounded-sm border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                            <option value="A5" selected>A5 (printed on A4 sheets)</option>
+                            <option value="A4">A4 (printed on A3 sheets)</option>
+                        </select>
+                    </label>
+
+                    <label class="flex flex-col gap-gutter-xs">
+                        <span class="font-body text-label-lg text-light-on-surface">Pages per Set</span>
+                        <select id="opt-pages-per-set" class="w-full rounded-sm border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                            <option value="8">8 pages (2 sheets)</option>
+                            <option value="16" selected>16 pages (4 sheets) — recommended</option>
+                            <option value="24">24 pages (6 sheets)</option>
+                            <option value="32">32 pages (8 sheets)</option>
+                        </select>
+                    </label>
+
+                    <div class="grid grid-cols-2 gap-gutter-md">
+                        <label class="flex flex-col gap-gutter-xs">
+                            <span class="font-body text-label-lg text-light-on-surface">Outer Margin (mm)</span>
+                            <input type="number" id="opt-margin" value="6" min="0" max="25" step="0.5" class="w-full rounded-sm border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-mono text-mono-md text-light-on-surface tabular-nums focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                        </label>
+                        <label class="flex flex-col gap-gutter-xs">
+                            <span class="font-body text-label-lg text-light-on-surface" title="Extra space near the fold so text isn't swallowed by the spine">Spine Gutter (mm)</span>
+                            <input type="number" id="opt-gutter" value="8" min="0" max="30" step="0.5" class="w-full rounded-sm border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-mono text-mono-md text-light-on-surface tabular-nums focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                        </label>
+                    </div>
+
+                    <label class="flex items-start gap-gutter-sm p-gutter-md rounded-sm bg-light-surface-container-low border border-light-outline-variant cursor-pointer">
+                        <input type="checkbox" id="opt-split-sides" class="mt-1 rounded-sm border-light-outline-variant text-light-primary focus:ring-light-primary">
+                        <span class="font-body text-body-md text-light-on-surface">
+                            Also generate separate Fronts-only / Backs-only PDFs (for printers/photocopiers without automatic double-sided printing)
+                        </span>
+                    </label>
                 </div>
-                <div>
-                    <label class="text-xs font-bold text-[#8a6a1e] block mb-1">Pages per Set</label>
-                    <select id="opt-pages-per-set" class="w-full bg-[#fbfaf7] border border-[#d6cbba] rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-[#1d4d90]">
-                        <option value="8">8 pages (2 sheets)</option>
-                        <option value="16" selected>16 pages (4 sheets) — recommended</option>
-                        <option value="24">24 pages (6 sheets)</option>
-                        <option value="32">32 pages (8 sheets)</option>
-                    </select>
+
+                <button id="btn-convert" disabled type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container disabled:bg-light-outline-variant disabled:text-light-on-surface-variant disabled:cursor-not-allowed transition-colors duration-state-change">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">auto_stories</span>
+                    <span>Convert to Awraq Sets</span>
+                </button>
+
+                <div class="border-t border-light-outline-variant pt-gutter-md flex flex-col gap-gutter-xs">
+                    <h3 class="font-body text-title-md text-light-on-surface">How to print each set</h3>
+                    <p class="font-body text-body-md text-light-on-surface-variant text-pretty">
+                        Use Double-Sided (Duplex) → Flip on Long Edge. Always test with one set first before printing the full run.
+                    </p>
                 </div>
-                <div>
-                    <label class="text-xs font-bold text-[#8a6a1e] block mb-1">Outer Margin (mm)</label>
-                    <input type="number" id="opt-margin" value="6" min="0" max="25" step="0.5" class="w-full bg-[#fbfaf7] border border-[#d6cbba] rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-[#1d4d90]">
-                </div>
-                <div>
-                    <label class="text-xs font-bold text-[#8a6a1e] block mb-1" title="Extra space near the fold so text isn't swallowed by the spine">Spine Gutter (mm)</label>
-                    <input type="number" id="opt-gutter" value="8" min="0" max="30" step="0.5" class="w-full bg-[#fbfaf7] border border-[#d6cbba] rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-[#1d4d90]">
-                </div>
-            </div>
+            </aside>
+        </div>
 
-            <label class="flex items-center gap-2 mt-3 text-xs font-medium text-slate-700 cursor-pointer">
-                <input type="checkbox" id="opt-split-sides" class="rounded border-[#d6cbba]">
-                <span>Also generate separate Fronts-only / Backs-only PDFs (for printers/photocopiers without automatic double-sided printing)</span>
-            </label>
+        <!-- Results (hidden until a conversion completes; not part of Stitch's pre-upload mockup, extended to match the design system) -->
+        <section id="awraq-results" class="hidden bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+            <div id="awraq-summary" class="font-body text-body-md text-light-on-surface-variant"></div>
 
-            <button id="btn-convert" disabled class="mt-4 w-full bg-[#1d4d90] hover:bg-[#123766] disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-xl text-sm shadow-sm transition flex items-center justify-center gap-2">
-                <i class="fa-solid fa-scissors"></i>
-                <span>Convert to Awraq Sets</span>
-            </button>
-
-            <p id="awraq-error" class="hidden mt-3 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3"></p>
-        </section>
-
-        <!-- Results -->
-        <section id="awraq-results" class="hidden bg-white border border-[#e7e2d6] rounded-2xl p-4 sm:p-5 shadow-sm">
-            <div id="awraq-summary" class="mb-3 text-sm text-slate-700"></div>
-
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-2 bg-[#faf7f2] border border-[#e6dfd5] rounded-xl px-3 py-2">
-                <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-                    <input type="checkbox" id="awraq-select-all" class="rounded border-[#d6cbba]">
+            <div class="flex flex-wrap items-center justify-between gap-gutter-sm bg-light-surface-container-low border border-light-outline-variant rounded-sm px-gutter-md py-gutter-sm">
+                <label class="flex items-center gap-gutter-xs font-body text-label-lg text-light-on-surface cursor-pointer">
+                    <input type="checkbox" id="awraq-select-all" class="rounded-sm border-light-outline-variant text-light-primary focus:ring-light-primary">
                     <span>Select all</span>
                 </label>
-                <div class="flex items-center gap-3">
-                    <span id="awraq-selected-count" class="text-xs text-slate-500">0 selected</span>
-                    <button id="awraq-download-selected" disabled class="bg-[#1d4d90] hover:bg-[#123766] disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1.5">
-                        <i class="fa-solid fa-file-zipper"></i>
+                <div class="flex items-center gap-gutter-md">
+                    <span id="awraq-selected-count" class="font-mono text-mono-md text-light-on-surface-variant">0 selected</span>
+                    <button id="awraq-download-selected" disabled type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-light-primary text-light-on-primary font-body text-label-sm hover:bg-light-primary-container disabled:bg-light-outline-variant disabled:text-light-on-surface-variant disabled:cursor-not-allowed transition-colors duration-state-change">
+                        <span class="material-symbols-outlined text-body-md" aria-hidden="true">folder_zip</span>
                         <span>Download Selected (.zip)</span>
                     </button>
                 </div>
             </div>
 
-            <div class="overflow-x-auto border border-[#e6dfd5] rounded-xl">
-                <table class="w-full text-xs sm:text-sm border-collapse">
+            <div class="overflow-x-auto border border-light-outline-variant rounded-sm">
+                <table class="w-full font-body text-body-md border-collapse">
                     <thead>
-                        <tr class="bg-[#faf7f2] text-left text-[#8a6a1e]">
-                            <th class="px-3 py-2 font-bold w-8"></th>
-                            <th class="px-3 py-2 font-bold">Set</th>
-                            <th class="px-3 py-2 font-bold hidden sm:table-cell">Pages</th>
-                            <th class="px-3 py-2 font-bold hidden sm:table-cell">Sheets</th>
-                            <th class="px-3 py-2 font-bold">Files</th>
+                        <tr class="bg-light-surface-container-low text-left text-light-secondary">
+                            <th class="px-gutter-md py-gutter-sm w-8"></th>
+                            <th class="px-gutter-md py-gutter-sm font-bold text-label-sm">Set</th>
+                            <th class="px-gutter-md py-gutter-sm font-bold text-label-sm hidden sm:table-cell">Pages</th>
+                            <th class="px-gutter-md py-gutter-sm font-bold text-label-sm hidden sm:table-cell">Sheets</th>
+                            <th class="px-gutter-md py-gutter-sm font-bold text-label-sm">Files</th>
                         </tr>
                     </thead>
                     <tbody id="awraq-sets-tbody"></tbody>
@@ -131,24 +279,35 @@
             </div>
         </section>
 
-        <!-- How to Print -->
-        <section class="bg-white border border-[#e7e2d6] rounded-2xl p-4 sm:p-5 shadow-sm text-xs text-slate-600 leading-relaxed">
-            <h3 class="font-bold text-[#8a6a1e] text-sm mb-2 flex items-center gap-2"><i class="fa-solid fa-circle-info"></i> How to print each set</h3>
-            <ul class="list-disc space-y-1" style="padding-left:1.1rem;">
+        <!-- How to Print (full detail; real content beyond Stitch's short sidebar note) -->
+        <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+            <h3 class="font-headline text-title-lg text-light-on-surface flex items-center gap-gutter-xs">
+                <span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">info</span>
+                How to print each set
+            </h3>
+            <ul class="list-disc pl-gutter-lg font-body text-body-md text-light-on-surface-variant leading-relaxed space-y-1">
                 <li>Each "set" PDF is already imposed 2-up and in the correct right-to-left page order — just print it, don't reorder pages yourself.</li>
-                <li>If your printer supports automatic double-sided printing, print the combined set PDF with <b>Double-Sided (Duplex) &rarr; Flip on Long Edge</b>, using the paper size shown for that set.</li>
-                <li>If it doesn't, tick "separate Fronts / Backs" above: print the Fronts PDF first, then flip the whole printed stack over as one block (don't reorder individual sheets) and feed it back in to print the Backs PDF. <b>Always test with one set first</b> before printing the whole run, since the correct flip depends on your printer.</li>
+                <li>If your printer supports automatic double-sided printing, print the combined set PDF with <b class="text-light-on-surface">Double-Sided (Duplex) → Flip on Long Edge</b>, using the paper size shown for that set.</li>
+                <li>If it doesn't, tick "separate Fronts / Backs" above: print the Fronts PDF first, then flip the whole printed stack over as one block (don't reorder individual sheets) and feed it back in to print the Backs PDF. <b class="text-light-on-surface">Always test with one set first</b> before printing the whole run, since the correct flip depends on your printer.</li>
                 <li>Once printed, nest the sheets of a set in order and fold them together once down the middle, then staple (saddle-stitch) along the fold.</li>
             </ul>
         </section>
-
     </main>
 
-    <footer class="px-5 py-6 text-center text-[11px] text-slate-400">
-        <p>Built for the Dawoodi Bohra community &middot; 100% offline, no AI, no data leaves the community</p>
-        <p class="mt-1">Developed by Shabbir Maanak</p>
+    <!-- Shared Footer -->
+    <footer class="border-t border-light-outline-variant bg-light-surface-container-low">
+        <div class="max-w-6xl mx-auto px-gutter-lg py-gutter-lg flex flex-col sm:flex-row items-center justify-between gap-gutter-sm">
+            <p class="font-body text-body-md text-light-on-surface-variant">
+                Built for the Dawoodi Bohra community &middot; 100% offline, no AI, no data leaves the community
+            </p>
+            <p class="font-body text-label-sm text-light-on-surface-variant">
+                Developed by <a href="https://www.shabbirmaanak.com/" target="_blank" rel="noopener noreferrer" class="text-light-primary hover:underline">Shabbir Maanak</a>
+            </p>
+        </div>
     </footer>
+</div>
 
+    <!-- Scripts -->
     <script type="module">
         import { upload } from 'https://esm.sh/@vercel/blob@latest/client';
         window.__awraqBlobUpload = upload;
