@@ -168,11 +168,23 @@ globalThis.tailwind.config = {
           </p>
         </div>
 
-        <div class="shrink-0">
-          <div role="tablist" aria-label="Toolkit sections" class="inline-flex flex-wrap items-center gap-gutter-xs p-gutter-xs rounded-md bg-light-surface-container border border-light-outline-variant">
-            <button role="tab" aria-selected="true" data-filter="all" class="suite-tab px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest text-light-primary font-body text-label-lg border border-light-outline-variant transition-colors duration-state-change">All Tools (7)</button>
-            <button role="tab" aria-selected="false" data-filter="documents" class="suite-tab px-gutter-md py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-body text-label-lg transition-colors duration-state-change">Documents &amp; Print</button>
-            <button role="tab" aria-selected="false" data-filter="writing" class="suite-tab px-gutter-md py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-body text-label-lg transition-colors duration-state-change">Writing &amp; Script</button>
+        <div class="w-full sm:w-auto shrink-0">
+          <div id="suite-tablist" role="tablist" aria-label="Toolkit sections" class="flex sm:inline-flex w-full sm:w-auto items-stretch sm:items-center gap-gutter-xs p-gutter-xs rounded-md bg-light-surface-container border border-light-outline-variant">
+            <button role="tab" aria-selected="true" data-filter="all" class="suite-tab flex-1 sm:flex-none flex items-center justify-center gap-gutter-xs whitespace-nowrap px-gutter-xs sm:px-gutter-md py-gutter-sm sm:py-gutter-xs rounded-sm bg-light-surface-container-lowest text-light-primary font-body text-label-sm sm:text-label-lg border border-light-outline-variant transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-body-lg sm:hidden" aria-hidden="true">apps</span>
+              <span class="sm:hidden">All (7)</span>
+              <span class="hidden sm:inline">All Tools (7)</span>
+            </button>
+            <button role="tab" aria-selected="false" data-filter="documents" class="suite-tab flex-1 sm:flex-none flex items-center justify-center gap-gutter-xs whitespace-nowrap px-gutter-xs sm:px-gutter-md py-gutter-sm sm:py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-body text-label-sm sm:text-label-lg transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-body-lg sm:hidden" aria-hidden="true">description</span>
+              <span class="sm:hidden">Docs</span>
+              <span class="hidden sm:inline">Documents &amp; Print</span>
+            </button>
+            <button role="tab" aria-selected="false" data-filter="writing" class="suite-tab flex-1 sm:flex-none flex items-center justify-center gap-gutter-xs whitespace-nowrap px-gutter-xs sm:px-gutter-md py-gutter-sm sm:py-gutter-xs rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-body text-label-sm sm:text-label-lg transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-body-lg sm:hidden" aria-hidden="true">edit_note</span>
+              <span class="sm:hidden">Writing</span>
+              <span class="hidden sm:inline">Writing &amp; Script</span>
+            </button>
           </div>
         </div>
       </div>
