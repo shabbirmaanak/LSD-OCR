@@ -977,9 +977,19 @@ globalThis.tailwind.config = {
         const btn = e.target.closest('button[data-remove]');
         if (!btn) return;
         const deviceHash = btn.getAttribute('data-remove');
+        const statusEl = document.getElementById('admin-device-status');
         btn.disabled = true;
         try {
-            await adminFetch(`/api/admin/admin-devices/${encodeURIComponent(deviceHash)}`, { method: 'DELETE' });
+            const res = await adminFetch(`/api/admin/admin-devices/${encodeURIComponent(deviceHash)}`, { method: 'DELETE' });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) {
+                statusEl.textContent = data.detail || 'Could not remove this device. Please try again.';
+                statusEl.className = 'font-body text-label-sm text-light-error';
+                statusEl.classList.remove('hidden');
+                btn.disabled = false;
+                return;
+            }
+            statusEl.classList.add('hidden');
             loadAdminDevices();
         } catch (e) {
             btn.disabled = false;

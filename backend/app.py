@@ -513,7 +513,8 @@ async def admin_list_admin_devices(x_admin_token: Optional[str] = Header(default
 @app.delete("/api/admin/admin-devices/{device_hash}")
 async def admin_remove_admin_device(device_hash: str, x_admin_token: Optional[str] = Header(default=None)):
     require_admin(x_admin_token)
-    db.remove_admin_device(device_hash)
+    if not db.remove_admin_device(device_hash):
+        raise HTTPException(status_code=500, detail="Could not remove this device. Please try again.")
     _ADMIN_DEVICE_CACHE["loaded_at"] = 0.0
     return JSONResponse(content={"success": True})
 

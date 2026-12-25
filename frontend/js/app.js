@@ -150,19 +150,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const btnToggleMoreTools = document.getElementById('btn-toggle-more-tools');
         const moreToolsPanel = document.getElementById('more-tools-panel');
-        const moreToolsChevron = document.getElementById('more-tools-chevron');
         if (btnToggleMoreTools && moreToolsPanel) {
             btnToggleMoreTools.addEventListener('click', (e) => {
                 e.stopPropagation();
                 moreToolsPanel.classList.toggle('hidden');
-                if (moreToolsChevron) moreToolsChevron.classList.toggle('rotate-180');
             });
             // It's a floating dropdown now, not an inline panel - close it on an
             // outside click, or after picking one of its own actions.
             moreToolsPanel.addEventListener('click', (e) => {
                 if (e.target.closest('button')) {
                     moreToolsPanel.classList.add('hidden');
-                    if (moreToolsChevron) moreToolsChevron.classList.remove('rotate-180');
                 }
             });
             document.addEventListener('click', (e) => {
