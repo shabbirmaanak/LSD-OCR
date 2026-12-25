@@ -9,6 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/static/js/anon-id.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/static/css/style.css">
     <style>
@@ -219,6 +220,20 @@
                 </div>
 
                 <div id="panel-usage" class="hidden flex-col gap-4">
+                    <div class="bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-3">
+                        <div class="flex items-center justify-between flex-wrap gap-2">
+                            <h3 class="font-bold text-sm text-slate-800 flex items-center gap-2"><i class="fa-solid fa-mobile-screen text-[#1d4d90]"></i> Your own devices</h3>
+                            <p class="text-[11px] text-slate-400">Open this page on a device you use to test the tools and register it — its usage is then kept out of "distinct people" below, without affecting anyone else sharing your Wi-Fi.</p>
+                        </div>
+                        <form id="admin-device-form" class="flex items-center gap-2">
+                            <input id="admin-device-label" type="text" maxlength="60" placeholder="e.g. My phone, Work laptop" class="flex-1 border border-stone-200 rounded-xl px-3 py-2 text-xs bg-stone-50 focus:outline-none focus:ring-2 focus:ring-[#1d4d90]/20 focus:border-[#1d4d90] transition">
+                            <button type="submit" class="shrink-0 bg-[#1d4d90] hover:bg-[#123766] text-white text-xs font-bold px-3.5 py-2 rounded-xl transition">Register this device</button>
+                        </form>
+                        <p id="admin-device-status" class="hidden text-xs"></p>
+                        <div id="admin-device-list" class="flex flex-col gap-1.5"></div>
+                        <p id="admin-device-empty-msg" class="hidden text-xs text-slate-400">No devices registered yet — every visit currently counts as a distinct person, including your own testing.</p>
+                    </div>
+
                     <div id="usage-totals" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
 
                     <div id="usage-compare-card" class="hidden bg-white border border-[#e7e2d6] rounded-2xl p-4 shadow-sm flex flex-col gap-3">
@@ -802,7 +817,90 @@
 
     const TOOL_COLORS = ['#1d4d90', '#d4a53a', '#0e9f6e', '#8b5cf6', '#e0527b', '#0891b2'];
 
+    document.getElementById('admin-device-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const input = document.getElementById('admin-device-label');
+        const statusEl = document.getElementById('admin-device-status');
+        const label = input.value.trim();
+        if (!label) return;
+        const btn = e.target.querySelector('button[type="submit"]');
+        btn.disabled = true;
+        statusEl.classList.add('hidden');
+        try {
+            const res = await adminFetch('/api/admin/admin-devices', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ label }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) {
+                statusEl.textContent = data.detail || 'Could not register this device.';
+                statusEl.className = 'text-xs text-rose-600';
+                statusEl.classList.remove('hidden');
+                return;
+            }
+            input.value = '';
+            statusEl.textContent = `Registered as "${label}" — this device's usage is now excluded from distinct people (other devices on the same Wi-Fi are unaffected).`;
+            statusEl.className = 'text-xs text-emerald-700';
+            statusEl.classList.remove('hidden');
+            loadAdminDevices();
+        } catch (err) {
+            statusEl.textContent = 'Network error: ' + err.message;
+            statusEl.className = 'text-xs text-rose-600';
+            statusEl.classList.remove('hidden');
+        } finally {
+            btn.disabled = false;
+        }
+    });
+
+    async function loadAdminDevices() {
+        const listEl = document.getElementById('admin-device-list');
+        const emptyEl = document.getElementById('admin-device-empty-msg');
+        listEl.innerHTML = '';
+        emptyEl.classList.add('hidden');
+        try {
+            const res = await adminFetch('/api/admin/admin-devices');
+            const data = await res.json();
+            if (!res.ok) return;
+            const devices = data.devices || [];
+            if (devices.length === 0) {
+                emptyEl.classList.remove('hidden');
+                return;
+            }
+            devices.forEach(d => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-2 bg-[#fbfaf7] border border-[#efe9dc] rounded-lg px-3 py-1.5 text-xs';
+                row.innerHTML = `
+                    <span class="font-semibold text-slate-700"><i class="fa-solid fa-circle-check text-emerald-600 mr-1"></i>${escapeHtml(d.label)}</span>
+                    <span class="flex items-center gap-2 text-slate-400">
+                        <span>registered ${timeAgo(d.added_at)}</span>
+                        <button type="button" data-remove="${escapeHtml(d.device_hash)}" class="text-slate-400 hover:text-rose-600" title="Remove — usage from this device will count again">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </span>
+                `;
+                listEl.appendChild(row);
+            });
+        } catch (e) {
+            // Non-fatal: the list just stays empty.
+        }
+    }
+
+    document.getElementById('admin-device-list').addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-remove]');
+        if (!btn) return;
+        const deviceHash = btn.getAttribute('data-remove');
+        btn.disabled = true;
+        try {
+            await adminFetch(`/api/admin/admin-devices/${encodeURIComponent(deviceHash)}`, { method: 'DELETE' });
+            loadAdminDevices();
+        } catch (e) {
+            btn.disabled = false;
+        }
+    });
+
     async function loadUsageStats() {
+        loadAdminDevices();
         const totalsEl = document.getElementById('usage-totals');
         const listEl = document.getElementById('usage-list');
         const emptyEl = document.getElementById('usage-empty-msg');
@@ -834,11 +932,12 @@
 
             const grandEvents = tools.reduce((s, t) => s + t.events, 0);
             const grandUsers = tools.reduce((s, t) => s + t.unique_users, 0);
+            const grandAdminEvents = tools.reduce((s, t) => s + (t.admin_events || 0), 0);
             const grandBytes = tools.reduce((s, t) => s + t.total_bytes, 0);
-            renderTotalCard(totalsEl, 'fa-arrow-pointer', 'Total uses', formatNumber(grandEvents), 'across all tools');
-            renderTotalCard(totalsEl, 'fa-users', 'Distinct people (est.)', formatNumber(grandUsers), 'by hashed IP, no raw IPs stored');
+            renderTotalCard(totalsEl, 'fa-arrow-pointer', 'Total uses', formatNumber(grandEvents), 'across all tools, excl. your own devices');
+            renderTotalCard(totalsEl, 'fa-users', 'Distinct people (est.)', formatNumber(grandUsers), 'by hashed device, excl. your own');
+            renderTotalCard(totalsEl, 'fa-mobile-screen', 'Your own testing', formatNumber(grandAdminEvents), 'from devices registered above');
             renderTotalCard(totalsEl, 'fa-cloud-arrow-up', 'Data uploaded', formatBytes(grandBytes), 'total across all tools');
-            renderTotalCard(totalsEl, 'fa-toolbox', 'Tools with activity', tools.length, 'out of 9 tracked');
 
             const sorted = [...tools].sort((a, b) => b.events - a.events);
             const maxEvents = Math.max(...sorted.map(t => t.events), 1);
@@ -972,6 +1071,7 @@
                     <div class="text-[10px] text-slate-500 font-semibold">${escapeHtml(t.unit_label || 'units')}</div>
                 </div>
             </div>
+            ${t.admin_events ? `<p class="text-[10px] text-slate-400"><i class="fa-solid fa-mobile-screen mr-1"></i>${formatNumber(t.admin_events)} more use${t.admin_events === 1 ? '' : 's'} from your own registered devices (not counted above)</p>` : ''}
         `;
         container.appendChild(card);
     }

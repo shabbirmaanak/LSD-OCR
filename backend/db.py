@@ -167,6 +167,17 @@ def init_schema() -> bool:
             created_at TEXT NOT NULL
         )
     """)
+    try:
+        client.execute("ALTER TABLE usage_events ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
+    except Exception:
+        pass
+    client.execute("""
+        CREATE TABLE IF NOT EXISTS admin_devices (
+            device_hash TEXT PRIMARY KEY,
+            label TEXT NOT NULL,
+            added_at TEXT NOT NULL
+        )
+    """)
     client.execute("""
         CREATE TABLE IF NOT EXISTS feedback_submissions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -523,11 +534,16 @@ def review_handwriting_sample(sample_id: int, approve: bool, reviewer_note: str 
 
 def log_usage(
     tool: str, bytes_in: int = 0, units: int = 0, unit_label: str = "", user_hash: str = "",
-    country: str = "", country_name: str = "", continent: str = "",
+    country: str = "", country_name: str = "", continent: str = "", is_admin: bool = False,
 ) -> None:
     """Fire-and-forget usage logging for the admin stats page. Never raises --
     a logging failure must never break the actual conversion/export it's
-    recording, so any error here is swallowed and printed instead."""
+    recording, so any error here is swallowed and printed instead.
+
+    is_admin marks a request as coming from one of the site owner's own known
+    devices (see admin_devices below) -- e.g. testing/building the tools, not
+    a real community member -- so it can be counted separately and kept out
+    of the "distinct people" estimate."""
     client = _get_client()
     if client is None:
         return
@@ -535,9 +551,10 @@ def log_usage(
         now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         client.execute(
             "INSERT INTO usage_events "
-            "(tool, bytes_in, units, unit_label, user_hash, country, country_name, continent, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [tool, int(bytes_in or 0), int(units or 0), unit_label, user_hash, country, country_name, continent, now],
+            "(tool, bytes_in, units, unit_label, user_hash, country, country_name, continent, is_admin, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [tool, int(bytes_in or 0), int(units or 0), unit_label, user_hash, country, country_name, continent,
+             1 if is_admin else 0, now],
         )
     except Exception as e:
         print(f"Usage log failed (non-fatal): {e}")
@@ -547,7 +564,12 @@ def get_usage_summary() -> List[Dict[str, Any]]:
     """Per-tool totals for the admin stats page: how many times each tool was
     used, by roughly how many distinct people (a salted, non-reversible hash
     of their IP -- no raw IP is ever stored), how much data they uploaded,
-    and how many lines/pages/files were processed."""
+    and how many lines/pages/files were processed.
+
+    unique_users and events exclude activity from the site owner's own known
+    devices (see admin_devices / is_admin) so testing/building the tools
+    doesn't inflate "distinct people" -- that admin activity is reported
+    separately as admin_events/admin_users instead."""
     client = _get_client()
     if client is None:
         return []
@@ -555,8 +577,10 @@ def get_usage_summary() -> List[Dict[str, Any]]:
         rs = client.execute("""
             SELECT
                 tool,
-                COUNT(*) AS events,
-                COUNT(DISTINCT NULLIF(user_hash, '')) AS unique_users,
+                COUNT(CASE WHEN is_admin = 0 THEN 1 END) AS events,
+                COUNT(DISTINCT CASE WHEN is_admin = 0 THEN NULLIF(user_hash, '') END) AS unique_users,
+                COUNT(CASE WHEN is_admin = 1 THEN 1 END) AS admin_events,
+                COUNT(DISTINCT CASE WHEN is_admin = 1 THEN NULLIF(user_hash, '') END) AS admin_users,
                 COALESCE(SUM(bytes_in), 0) AS total_bytes,
                 COALESCE(SUM(units), 0) AS total_units,
                 MAX(unit_label) AS unit_label,
@@ -568,12 +592,15 @@ def get_usage_summary() -> List[Dict[str, Any]]:
     except Exception as e:
         print(f"Error loading usage summary: {e}")
         return []
-    cols = ["tool", "events", "unique_users", "total_bytes", "total_units", "unit_label", "last_used"]
+    cols = ["tool", "events", "unique_users", "admin_events", "admin_users",
+            "total_bytes", "total_units", "unit_label", "last_used"]
     return [dict(zip(cols, row)) for row in rs.rows]
 
 
 def get_usage_by_country() -> List[Dict[str, Any]]:
-    """Per-country totals for the 'where in the world' admin view."""
+    """Per-country totals for the 'where in the world' admin view. Excludes
+    the site owner's own known devices (see admin_devices) from events/unique_users,
+    same as get_usage_summary."""
     client = _get_client()
     if client is None:
         return []
@@ -583,8 +610,8 @@ def get_usage_by_country() -> List[Dict[str, Any]]:
                 country,
                 MAX(country_name) AS country_name,
                 MAX(continent) AS continent,
-                COUNT(*) AS events,
-                COUNT(DISTINCT NULLIF(user_hash, '')) AS unique_users
+                COUNT(CASE WHEN is_admin = 0 THEN 1 END) AS events,
+                COUNT(DISTINCT CASE WHEN is_admin = 0 THEN NULLIF(user_hash, '') END) AS unique_users
             FROM usage_events
             WHERE country IS NOT NULL AND country != ''
             GROUP BY country
@@ -598,7 +625,9 @@ def get_usage_by_country() -> List[Dict[str, Any]]:
 
 
 def get_usage_by_continent() -> List[Dict[str, Any]]:
-    """Per-continent totals for the 'where in the world' admin view."""
+    """Per-continent totals for the 'where in the world' admin view. Excludes
+    the site owner's own known devices (see admin_devices) from events/unique_users,
+    same as get_usage_summary."""
     client = _get_client()
     if client is None:
         return []
@@ -606,8 +635,8 @@ def get_usage_by_continent() -> List[Dict[str, Any]]:
         rs = client.execute("""
             SELECT
                 continent,
-                COUNT(*) AS events,
-                COUNT(DISTINCT NULLIF(user_hash, '')) AS unique_users
+                COUNT(CASE WHEN is_admin = 0 THEN 1 END) AS events,
+                COUNT(DISTINCT CASE WHEN is_admin = 0 THEN NULLIF(user_hash, '') END) AS unique_users
             FROM usage_events
             WHERE continent IS NOT NULL AND continent != ''
             GROUP BY continent
@@ -618,6 +647,69 @@ def get_usage_by_continent() -> List[Dict[str, Any]]:
         return []
     cols = ["continent", "events", "unique_users"]
     return [dict(zip(cols, row)) for row in rs.rows]
+
+
+def register_admin_device(device_hash: str, label: str) -> bool:
+    """Marks a hashed device (browser anon_id, see _device_hash in app.py) as
+    one of the site owner's own (home laptop, phone, etc.), so future usage
+    from it is excluded from the 'distinct people' estimate. Deliberately
+    keyed on the device, not the network: two different people sharing the
+    same Wi-Fi/router have two different anon_ids, so only the registered
+    device is affected, not everyone else on that network. Only the salted
+    hash is ever stored, never the anon_id itself."""
+    client = _get_client()
+    if client is None or not device_hash:
+        return False
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    try:
+        client.execute(
+            "INSERT INTO admin_devices (device_hash, label, added_at) VALUES (?, ?, ?) "
+            "ON CONFLICT(device_hash) DO UPDATE SET label = excluded.label",
+            [device_hash, label, now],
+        )
+        return True
+    except Exception as e:
+        print(f"register_admin_device failed: {e}")
+        return False
+
+
+def list_admin_devices() -> List[Dict[str, Any]]:
+    client = _get_client()
+    if client is None:
+        return []
+    try:
+        rs = client.execute("SELECT device_hash, label, added_at FROM admin_devices ORDER BY added_at DESC")
+    except Exception as e:
+        print(f"list_admin_devices failed: {e}")
+        return []
+    cols = ["device_hash", "label", "added_at"]
+    return [dict(zip(cols, row)) for row in rs.rows]
+
+
+def remove_admin_device(device_hash: str) -> bool:
+    client = _get_client()
+    if client is None or not device_hash:
+        return False
+    try:
+        client.execute("DELETE FROM admin_devices WHERE device_hash = ?", [device_hash])
+        return True
+    except Exception as e:
+        print(f"remove_admin_device failed: {e}")
+        return False
+
+
+def get_admin_device_hashes() -> set:
+    """All currently-registered admin device_hashes, for the in-process cache
+    in app.py (_is_admin_device) to check incoming requests against."""
+    client = _get_client()
+    if client is None:
+        return set()
+    try:
+        rs = client.execute("SELECT device_hash FROM admin_devices")
+        return {row[0] for row in rs.rows}
+    except Exception as e:
+        print(f"get_admin_device_hashes failed: {e}")
+        return set()
 
 
 def add_feedback(tool: str, message: str, contact: str = "") -> Optional[int]:

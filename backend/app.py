@@ -156,6 +156,45 @@ def _user_hash(request: Optional[Request]) -> str:
         return ""
 
 
+def _device_hash(request: Optional[Request]) -> str:
+    """Salted hash of the request's persisted anon_id only -- never a
+    fallback to the IP. This is deliberately the device-identity half of
+    _user_hash: for a browser that sends an anon_id it's the exact same
+    value that ends up in usage_events.user_hash for that browser, so a
+    registered admin device matches only that specific browser's own rows
+    -- never anyone else's device on the same Wi-Fi/router, which is the
+    whole point of keying on the device instead of the network."""
+    anon_id = _anon_client_id(request)
+    if not anon_id:
+        return ""
+    try:
+        return hmac.new(USAGE_SALT.encode("utf-8"), f"anon:{anon_id}".encode("utf-8"), hashlib.sha256).hexdigest()[:16]
+    except Exception:
+        return ""
+
+
+_ADMIN_DEVICE_CACHE: Dict[str, Any] = {"hashes": set(), "loaded_at": 0.0}
+_ADMIN_DEVICE_CACHE_TTL_SECS = 60.0
+
+
+def _is_admin_device(request: Optional[Request]) -> bool:
+    """Whether this request's browser matches one of the site owner's own
+    registered devices (see /api/admin/admin-devices). Cached in-process for
+    a minute so logging a usage event never costs an extra DB round trip on
+    every single request. A request with no anon_id (storage disabled, an
+    API-only caller) can never match -- there's nothing to identify it by,
+    so it's simply never counted as admin, which is the safe default."""
+    now = time.monotonic()
+    if now - _ADMIN_DEVICE_CACHE["loaded_at"] > _ADMIN_DEVICE_CACHE_TTL_SECS:
+        try:
+            _ADMIN_DEVICE_CACHE["hashes"] = db.get_admin_device_hashes()
+        except Exception:
+            pass
+        _ADMIN_DEVICE_CACHE["loaded_at"] = now
+    device_hash = _device_hash(request)
+    return bool(device_hash) and device_hash in _ADMIN_DEVICE_CACHE["hashes"]
+
+
 def _geo_kwargs(request: Optional[Request]) -> Dict[str, str]:
     """Country/continent kwargs for db.log_usage(), resolved from a small
     offline IP-range table bundled in the repo -- no raw IP is stored, and
@@ -259,7 +298,7 @@ async def internal_log_usage(req: InternalLogUsageRequest, request: Request):
         raise HTTPException(status_code=400, detail="Unknown tool for usage logging.")
     db.log_usage(
         req.tool, bytes_in=req.bytes_in or 0, units=req.units or 0, unit_label=req.unit_label or "",
-        user_hash=_user_hash(request), **_geo_kwargs(request),
+        user_hash=_user_hash(request), is_admin=_is_admin_device(request), **_geo_kwargs(request),
     )
     return JSONResponse(content={"success": True})
 
@@ -392,7 +431,7 @@ async def phonetic_convert(req: PhoneticConvertRequest, request: Request):
     word_count = len(req.text.split())
     db.log_usage(
         "phonetic", bytes_in=len(req.text.encode("utf-8")), units=word_count, unit_label="words",
-        user_hash=_user_hash(request), **_geo_kwargs(request),
+        user_hash=_user_hash(request), is_admin=_is_admin_device(request), **_geo_kwargs(request),
     )
     return JSONResponse(content={"success": True, "html": result["html"], "plainText": result["plainText"]})
 
@@ -433,6 +472,50 @@ async def admin_usage_geo(x_admin_token: Optional[str] = Header(default=None)):
         "countries": db.get_usage_by_country(),
         "continents": db.get_usage_by_continent(),
     })
+
+
+class RegisterAdminDeviceRequest(BaseModel):
+    label: str
+
+
+@app.post("/api/admin/admin-devices")
+async def admin_register_admin_device(
+    req: RegisterAdminDeviceRequest, request: Request, x_admin_token: Optional[str] = Header(default=None),
+):
+    """Registers *this browser* (the one this request came from) as one of
+    the site owner's own devices, so usage from it stops counting toward
+    'distinct people'. Open the admin panel on the phone/laptop you want
+    registered and submit this from there -- it keys on that browser's
+    persisted anon_id, salted and hashed the same way as every other usage
+    record, never on its IP, so a colleague or family member sharing the
+    same Wi-Fi is unaffected."""
+    require_admin(x_admin_token)
+    label = (req.label or "").strip()
+    if not label:
+        raise HTTPException(status_code=400, detail="Please name this device (e.g. 'My phone', 'Work laptop').")
+    if len(label) > 60:
+        raise HTTPException(status_code=400, detail="Name is too long (60 characters max).")
+    device_hash = _device_hash(request)
+    if not device_hash:
+        raise HTTPException(status_code=400, detail="Could not identify this browser. Make sure cookies/storage aren't blocked, then reload and try again.")
+    if not db.register_admin_device(device_hash, label):
+        raise HTTPException(status_code=500, detail="Could not save this device.")
+    _ADMIN_DEVICE_CACHE["loaded_at"] = 0.0  # force an immediate refresh, not a stale minute-old one
+    return JSONResponse(content={"success": True})
+
+
+@app.get("/api/admin/admin-devices")
+async def admin_list_admin_devices(x_admin_token: Optional[str] = Header(default=None)):
+    require_admin(x_admin_token)
+    return JSONResponse(content={"success": True, "devices": db.list_admin_devices()})
+
+
+@app.delete("/api/admin/admin-devices/{device_hash}")
+async def admin_remove_admin_device(device_hash: str, x_admin_token: Optional[str] = Header(default=None)):
+    require_admin(x_admin_token)
+    db.remove_admin_device(device_hash)
+    _ADMIN_DEVICE_CACHE["loaded_at"] = 0.0
+    return JSONResponse(content={"success": True})
 
 
 @app.post("/api/feedback")
@@ -698,7 +781,7 @@ async def convert_document(
             tool_name = "doubletap" if preset == "doubletap" else "converter"
             bytes_in = len(content) if content else len((text or "").encode("utf-8"))
             line_count = raw_text.count("\n") + 1 if raw_text.strip() else 0
-            db.log_usage(tool_name, bytes_in=bytes_in, units=line_count, unit_label="lines", user_hash=_user_hash(request), **_geo_kwargs(request))
+            db.log_usage(tool_name, bytes_in=bytes_in, units=line_count, unit_label="lines", user_hash=_user_hash(request), is_admin=_is_admin_device(request), **_geo_kwargs(request))
 
         return JSONResponse(content={
             "success": True,
@@ -846,7 +929,7 @@ async def add_page_numbers(
 
         result_bytes, media_type = await asyncio.to_thread(add_page_numbers_any, content, filename, options)
 
-        db.log_usage("pagination", bytes_in=len(content), units=1, unit_label="documents", user_hash=_user_hash(request), **_geo_kwargs(request))
+        db.log_usage("pagination", bytes_in=len(content), units=1, unit_label="documents", user_hash=_user_hash(request), is_admin=_is_admin_device(request), **_geo_kwargs(request))
 
         base_name = os.path.splitext(filename)[0]
         ascii_filename = f"Paginated_Document.{ext}"
@@ -1128,7 +1211,7 @@ async def awraq_convert(payload: AwraqConvertRequest, request: Request):
 
         db.log_usage(
             "awraq", bytes_in=len(content), units=result["total_source_pages"],
-            unit_label="pages", user_hash=_user_hash(request), **_geo_kwargs(request),
+            unit_label="pages", user_hash=_user_hash(request), is_admin=_is_admin_device(request), **_geo_kwargs(request),
         )
 
         return JSONResponse(content={
@@ -1199,7 +1282,7 @@ async def add_page_numbers_from_blob(payload: PaginationFromBlobRequest, request
             _delete_blob_safe(payload.blob_url),
         )
 
-        db.log_usage("pagination", bytes_in=len(content), units=1, unit_label="documents", user_hash=_user_hash(request), **_geo_kwargs(request))
+        db.log_usage("pagination", bytes_in=len(content), units=1, unit_label="documents", user_hash=_user_hash(request), is_admin=_is_admin_device(request), **_geo_kwargs(request))
 
         base_name = os.path.splitext(filename)[0]
         output_pathname = f"pagination-outputs/{uuid.uuid4().hex}/{base_name}_paginated.{ext}"
@@ -1320,7 +1403,7 @@ async def office_convert(
         print(f"Office convert error ({source_ext} -> {target_format}): {e}")
         raise HTTPException(status_code=500, detail=f"Conversion failed: {str(e)}")
 
-    db.log_usage("office", bytes_in=len(content), units=1, unit_label="files", user_hash=_user_hash(request), **_geo_kwargs(request))
+    db.log_usage("office", bytes_in=len(content), units=1, unit_label="files", user_hash=_user_hash(request), is_admin=_is_admin_device(request), **_geo_kwargs(request))
 
     headers = {"Content-Disposition": disposition} if disposition else {}
     return Response(content=result_bytes, media_type=media_type, headers=headers)
