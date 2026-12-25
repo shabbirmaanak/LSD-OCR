@@ -161,32 +161,37 @@ globalThis.tailwind.config = {
                 <span>Download file</span>
             </a>
         </section>
+        <section id="office-redirect-card" class="hidden bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg text-center flex flex-col items-center gap-gutter-md">
+            <p class="font-body text-title-md text-light-on-surface flex items-center gap-gutter-xs">
+                <span class="material-symbols-outlined text-title-lg text-light-secondary" aria-hidden="true">auto_fix_high</span>
+                Use the Document &amp; OCR Converter for this file
+            </p>
+            <p id="office-redirect-message" class="font-body text-body-md text-light-on-surface-variant text-pretty"></p>
+            <a href="/converter" class="inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+                <span>Go to Document &amp; OCR Converter</span>
+            </a>
+        </section>
+        <section id="office-legacy-warning" class="hidden font-body text-body-md rounded-md p-gutter-md border bg-[#fff8e6] border-[#d4a53a]/40 text-[#8a6a1e] flex items-start gap-gutter-sm">
+            <span class="material-symbols-outlined text-title-md shrink-0" aria-hidden="true">warning</span>
+            <span id="office-legacy-warning-text"></span>
+        </section>
 
-        <!-- Two-Column Workspace -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
-            <div class="lg:col-span-7 flex flex-col gap-gutter-lg">
-                <div id="office-drop-zone" class="cursor-pointer bg-light-surface-container-lowest border-2 border-dashed border-light-outline-variant hover:border-light-primary rounded-md p-gutter-xl flex flex-col items-center justify-center text-center gap-gutter-md min-h-60 transition-colors duration-state-change">
-                    <input type="file" id="office-file-input" accept=".pdf,.docx,.xlsx,.pptx" class="sr-only">
-                    <span class="inline-flex items-center justify-center w-14 h-14 rounded-md bg-light-surface-variant text-light-primary">
-                        <span class="material-symbols-outlined text-headline-lg" aria-hidden="true">swap_horiz</span>
-                    </span>
-                    <div class="flex flex-col gap-gutter-xs">
-                        <span class="font-body text-title-lg text-light-on-surface">Click to upload, or drag &amp; drop a file here</span>
-                        <span class="font-mono text-mono-md text-light-on-surface-variant">Accepts PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx)</span>
-                        <span id="office-file-name" class="font-body text-label-lg text-light-primary"></span>
-                    </div>
+        <!-- Two-Column Workspace: on mobile, "Convert to format" (order-2) sits right
+             after the upload area (order-1) so picking a format and converting needs
+             no scrolling past "Good to know" (order-3); desktop keeps the original
+             7/5 two-column layout via lg:row-start/lg:row-span, ignoring order. -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_auto] gap-gutter-xl items-start">
+            <div id="office-drop-zone" class="order-1 lg:order-none lg:col-span-7 lg:row-start-1 cursor-pointer bg-light-surface-container-lowest border-2 border-dashed border-light-outline-variant hover:border-light-primary rounded-md p-gutter-xl flex flex-col items-center justify-center text-center gap-gutter-md min-h-60 transition-colors duration-state-change">
+                <input type="file" id="office-file-input" accept=".pdf,.docx,.xlsx,.pptx" class="sr-only">
+                <span class="inline-flex items-center justify-center w-14 h-14 rounded-md bg-light-surface-variant text-light-primary">
+                    <span class="material-symbols-outlined text-headline-lg" aria-hidden="true">swap_horiz</span>
+                </span>
+                <div class="flex flex-col gap-gutter-xs">
+                    <span class="font-body text-title-lg text-light-on-surface">Click to upload, or drag &amp; drop a file here</span>
+                    <span class="font-mono text-mono-md text-light-on-surface-variant">Accepts PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx)</span>
+                    <span id="office-file-name" class="font-body text-label-lg text-light-primary"></span>
                 </div>
-
-                <article class="bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
-                    <h2 class="font-body text-title-md text-light-on-surface">Good to know</h2>
-                    <p class="font-body text-body-md text-light-on-surface-variant text-pretty">
-                        Converting a PDF back to Word, Excel or PowerPoint rebuilds a new, editable file from the PDF's layout — it is not literally
-                        recovering the original file, since a PDF does not store that structure. Fidelity is strongest for Word, HTML and Markdown;
-                        Excel works best when the PDF has a clean table; PowerPoint approximates the original text box positions. If a page has no
-                        selectable text (e.g. it was exported as a flattened image), text is recovered with OCR instead, which can take a few minutes
-                        per page and may misread a stray character here and there.
-                    </p>
-                </article>
             </div>
 
             <!-- Target format + convert: Stitch's mockup shows a fixed 4-card grid, but the
@@ -194,7 +199,7 @@ globalThis.tailwind.config = {
                  office.js from /api/office/formats), so the real <select> office.js
                  already populates is kept, driving a Stitch-styled card grid rendered
                  from its own live options. -->
-            <aside id="office-target-section" class="hidden lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-lg">
+            <aside id="office-target-section" class="hidden order-2 lg:order-none lg:col-span-5 lg:row-start-1 lg:row-span-2 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-lg">
                 <h2 class="font-headline text-headline-md text-light-on-surface">Convert to format</h2>
 
                 <select id="office-target-format" class="sr-only"></select>
@@ -205,6 +210,19 @@ globalThis.tailwind.config = {
                     <span>Convert File</span>
                 </button>
             </aside>
+
+            <article class="order-3 lg:order-none lg:col-span-7 lg:row-start-2 bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+                <h2 class="font-body text-title-md text-light-on-surface">Good to know</h2>
+                <p class="font-body text-body-md text-light-on-surface-variant text-pretty">
+                    Converting a PDF back to Word, Excel or PowerPoint rebuilds a new, editable file from the PDF's layout — it is not literally
+                    recovering the original file, since a PDF does not store that structure. If a page has no selectable text (e.g. it was
+                    exported as a flattened image), text is recovered with OCR instead, which can take a few minutes per page and may misread a
+                    stray character here and there. A PDF typeset in a legacy Lisan al-Dawat font (Al-Fatemi, Al-Kanz, Kanz-al-Marjaan,
+                    Kanz-al-Yaqoot, Kanz-al-Lulu) is detected automatically: Markdown and HTML are repaired properly, Word is handed off to the
+                    Document &amp; OCR Converter (which has the full review-and-correct pipeline for it), and Excel/PowerPoint will warn you first
+                    since those two don't repair that encoding yet.
+                </p>
+            </article>
         </div>
     </main>
 

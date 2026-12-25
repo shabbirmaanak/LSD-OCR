@@ -24,7 +24,7 @@ from backend.converter_engine import convert_text, PRESETS, ALKANZ_NORMAL_RULES
 from backend.docx_generator import generate_lsd_docx, generate_lsd_docx_structured
 from backend import font_embedder
 from backend.doc_parser import extract_text_from_file, extract_structured_pdf, pdf_looks_scanned
-from backend.legacy_font_decoder import strip_low_confidence_markers
+from backend.legacy_font_decoder import strip_low_confidence_markers, decode_pdf_with_legacy_fonts
 from backend.awraq_engine import generate_awraq_sets, MIN_PAGES_PER_SET, MAX_PAGES_PER_SET
 from backend.paginator import add_page_numbers_any, SUPPORTED_EXTENSIONS as PAGINATOR_EXTENSIONS
 from backend import db
@@ -1349,6 +1349,47 @@ def _office_get_ext(filename: str) -> str:
     return filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
 
 
+def generate_lsd_markdown(text: str, title: str) -> str:
+    """Builds a Markdown document from decoded+rule-corrected flat text (the
+    same text /api/convert's own `converted_text` returns - proven correct
+    by the Jafar-ni-Fitnat regression test). Deliberately NOT built from
+    extract_structured_pdf's per-line layout data: that path has its own,
+    separate ordering bug for this same fixture (see the comment on the
+    "built" branch below) and isn't safe to build on without its own fix
+    first."""
+    paragraphs = [p.strip() for p in text.split("\n") if p.strip()]
+    body = "\n\n".join(paragraphs)
+    return f"# {title}\n\n{body}\n"
+
+
+def generate_lsd_html(text: str, title: str) -> str:
+    """Builds a self-contained HTML document from decoded+rule-corrected
+    flat text (see generate_lsd_markdown's docstring for why this uses the
+    flat-text path rather than extract_structured_pdf's per-line layout)."""
+    import html as html_lib
+
+    paragraphs = [p.strip() for p in text.split("\n") if p.strip()]
+    body = "\n".join(f"<p>{html_lib.escape(p)}</p>" for p in paragraphs)
+    escaped_title = html_lib.escape(title)
+    return f"""<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8">
+<title>{escaped_title}</title>
+<style>
+  body {{ font-family: "Scheherazade New", "Noto Naskh Arabic", "Amiri", serif; max-width: 800px; margin: 2em auto; padding: 0 1em; line-height: 1.8; color: #1a1a1a; }}
+  p {{ margin: 0.6em 0; font-size: 14pt; }}
+  h1 {{ text-align: center; }}
+</style>
+</head>
+<body>
+<h1>{escaped_title}</h1>
+{body}
+</body>
+</html>
+"""
+
+
 def _relay_convert(content: bytes, filename: str, target_format: str):
     """Sends the file to the Render conversion microservice and returns its
     response (content bytes, media type, content-disposition header)."""
@@ -1364,6 +1405,112 @@ def _relay_convert(content: bytes, filename: str, target_format: str):
     )
     resp.raise_for_status()
     return resp.content, resp.headers.get("Content-Type", "application/octet-stream"), resp.headers.get("Content-Disposition")
+
+
+@app.post("/api/office/convert-lsd")
+async def office_convert_lsd(
+    request: Request,
+    file: UploadFile = File(...),
+    target_format: str = Form(...),
+):
+    """
+    Pre-flight step the frontend calls for a PDF source before handing the
+    file to the external conversion relay (which has no awareness of legacy
+    Lisan al-Dawat font encoding and would silently return mangled text for
+    one). Checks whether the PDF is typeset in a known legacy LSD font
+    (Al-Fatemi, Al-Kanz, Kanz-al-Marjaan, Kanz-al-Yaqoot, Kanz-al-Lulu, or a
+    renamed font with the same broken ToUnicode bug) and tells the frontend
+    what to do next:
+    - no legacy font, or target is JPG (a rendered picture, unaffected by
+      text encoding either way): proceed to the relay as normal.
+    - target is Word: the Document & OCR Converter already has a full,
+      reviewed decode pipeline for this - redirect there instead of
+      duplicating it half-built.
+    - target is Excel or PowerPoint: neither has an equivalent repair
+      pipeline yet (Excel needs table/column structure detection that
+      doesn't exist in this codebase; PowerPoint needs its own relay
+      service - see backend/paginator.py's docstring for why python-pptx
+      can't be bundled into this same Vercel function). Proceed to the
+      relay, but tell the frontend to warn the user first.
+    - target is Markdown or HTML: build the file directly from the same
+      decode-and-correct pipeline the Document Converter uses (via
+      extract_structured_pdf), and return it in place of the relay - these
+      formats need no new heavy dependency, so there's no reason to leave
+      them broken too.
+    """
+    filename = file.filename or "upload"
+    source_ext = _office_get_ext(filename)
+    target_format = target_format.lower().strip()
+
+    if source_ext != "pdf" or target_format == "jpg":
+        return JSONResponse(content={"success": True, "action": "relay"})
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
+    try:
+        legacy_text = await asyncio.to_thread(decode_pdf_with_legacy_fonts, content, True)
+    except Exception as e:
+        print(f"Legacy-font pre-flight check error (falling back to the relay): {e}")
+        legacy_text = None
+
+    if not legacy_text:
+        return JSONResponse(content={"success": True, "action": "relay"})
+
+    if target_format == "docx":
+        return JSONResponse(content={
+            "success": True,
+            "action": "redirect_converter",
+            "message": "This PDF is typeset in a legacy Lisan al-Dawat font. The Document & OCR Converter is built to repair that encoding - this tool isn't. Use it instead for a correctly converted Word file."
+        })
+
+    if target_format in ("xlsx", "pptx"):
+        pretty = "Excel" if target_format == "xlsx" else "PowerPoint"
+        return JSONResponse(content={
+            "success": True,
+            "action": "relay_with_warning",
+            "message": f"This PDF is typeset in a legacy Lisan al-Dawat font. {pretty} conversion doesn't repair that encoding yet, so Lisan al-Dawat text in the result may come out incorrect."
+        })
+
+    if target_format not in ("markdown", "html"):
+        return JSONResponse(content={"success": True, "action": "relay"})
+
+    # Deliberately uses the flat decoded text (legacy_text, from the
+    # pre-flight check above) rather than extract_structured_pdf's per-line
+    # layout data: a direct comparison against this exact fixture found
+    # that path still produces gibberish for it (the RTL cluster/span
+    # ordering fix that made the flat path correct was never carried into
+    # the per-line path - the regression test only ever covered the flat
+    # one). That's a separate, pre-existing bug - also affecting the
+    # "preserve layout" Word export - that needs its own dedicated fix, not
+    # one rushed in here. The flat path is proven correct by that same
+    # regression test, so it's what this builds on; the tradeoff is no
+    # per-line bold/italic/font-size styling.
+    rules_dict = get_merged_rules("alkanz_normal")
+    converted_text, _ = convert_text(legacy_text, rules=rules_dict, preset_key="alkanz_normal")
+    converted_text, _ = strip_low_confidence_markers(converted_text)
+
+    title = os.path.splitext(filename)[0] or "Lisan al Dawat Document"
+
+    if target_format == "markdown":
+        result_bytes = generate_lsd_markdown(converted_text, title).encode("utf-8")
+        media_type = "text/markdown; charset=utf-8"
+        out_ext = "md"
+    else:
+        result_bytes = generate_lsd_html(converted_text, title).encode("utf-8")
+        media_type = "text/html; charset=utf-8"
+        out_ext = "html"
+
+    db.log_usage("office", bytes_in=len(content), units=1, unit_label="files", user_hash=_user_hash(request), is_admin=_is_admin_device(request), **_geo_kwargs(request))
+
+    ascii_filename = f"LSD_Converted_Document.{out_ext}"
+    encoded_filename = quote(f"{title}.{out_ext}")
+    return Response(
+        content=result_bytes,
+        media_type=media_type,
+        headers={"Content-Disposition": f"attachment; filename=\"{ascii_filename}\"; filename*=UTF-8''{encoded_filename}"}
+    )
 
 
 @app.post("/api/office/convert")

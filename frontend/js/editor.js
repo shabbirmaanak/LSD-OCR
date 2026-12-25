@@ -410,7 +410,7 @@ class TextEditor {
             .then(() => {
                 const btn = document.getElementById('btn-copy-text');
                 const orig = btn.innerHTML;
-                btn.innerHTML = `<i class="fa-solid fa-check text-emerald-400"></i> <span>Copied!</span>`;
+                btn.innerHTML = `<span class="material-symbols-outlined text-emerald-400" aria-hidden="true">check</span> <span>Copied!</span>`;
                 setTimeout(() => { btn.innerHTML = orig; }, 2000);
             })
             .catch(err => console.error("Clipboard copy error:", err));

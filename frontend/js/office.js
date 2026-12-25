@@ -31,6 +31,10 @@ const convertBtn = document.getElementById("office-convert-btn");
 const statusBox = document.getElementById("office-status-box");
 const resultBox = document.getElementById("office-result-box");
 const downloadLink = document.getElementById("office-download-link");
+const redirectCard = document.getElementById("office-redirect-card");
+const redirectMessageEl = document.getElementById("office-redirect-message");
+const legacyWarningBox = document.getElementById("office-legacy-warning");
+const legacyWarningTextEl = document.getElementById("office-legacy-warning-text");
 
 let currentFile = null;
 let supportedConversions = {};
@@ -86,7 +90,8 @@ function showStatus(message, isError = false, isLoading = false) {
 
   if (isLoading) {
     statusBox.innerHTML =
-      '<i class="fa-solid fa-spinner fa-spin"></i><span>' + escapeHtml(message) + "</span>";
+      '<span class="material-symbols-outlined animate-spin" aria-hidden="true">progress_activity</span><span>' +
+      escapeHtml(message) + "</span>";
   } else {
     statusBox.textContent = message;
   }
@@ -98,6 +103,66 @@ function hideStatus() {
 
 function resetResult() {
   resultBox.classList.add("hidden");
+  redirectCard.classList.add("hidden");
+  legacyWarningBox.classList.add("hidden");
+}
+
+function showRedirectCard(message) {
+  redirectMessageEl.textContent = message || "";
+  redirectCard.classList.remove("hidden");
+}
+
+function showLegacyWarning(message) {
+  legacyWarningTextEl.textContent = message || "";
+  legacyWarningBox.classList.remove("hidden");
+}
+
+// For a PDF source, asks the backend whether the file is typeset in a
+// legacy Lisan al-Dawat font before handing it to the external relay (which
+// has no awareness of that encoding). Returns one of:
+//   { action: "relay" }                      - proceed exactly as before
+//   { action: "relay_with_warning", message } - proceed, but warn first
+//   { action: "redirect_converter", message } - don't call the relay at all
+//   { action: "built", blob, filename }       - backend already built the
+//                                               file itself (Markdown/HTML)
+async function checkLegacyFontBeforeConvert(file, targetFormat) {
+  const ext = getExtension(file.name);
+  if (ext !== "pdf" || targetFormat === "jpg") {
+    return { action: "relay" };
+  }
+
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("target_format", targetFormat);
+
+  let res;
+  try {
+    res = await fetch("/api/office/convert-lsd", { method: "POST", body: formData });
+  } catch (e) {
+    // Couldn't reach our own backend for the pre-flight check - don't block
+    // the user over it, just fall back to the relay as before.
+    return { action: "relay" };
+  }
+
+  if (!res.ok) {
+    return { action: "relay" };
+  }
+
+  const contentType = res.headers.get("Content-Type") || "";
+  if (contentType.includes("application/json")) {
+    return await res.json();
+  }
+
+  // The backend built the file itself (Markdown/HTML from the decode
+  // pipeline) instead of returning a JSON directive.
+  const blob = await res.blob();
+  const disposition = res.headers.get("Content-Disposition") || "";
+  let outName = "converted_file";
+  const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+  if (match && match[1]) {
+    outName = decodeURIComponent(match[1]);
+  }
+  return { action: "built", blob, filename: outName };
 }
 
 async function handleFile(file) {
@@ -211,13 +276,36 @@ convertBtn.addEventListener("click", async () => {
   convertBtn.disabled = true;
   convertBtn.classList.add("opacity-60");
   resetResult();
-  showStatus(`Uploading ${currentFile.name}...`, false, true);
-
-  const formData = new FormData();
-  formData.append("file", currentFile);
-  formData.append("target_format", targetFormat);
+  showStatus(`Checking ${currentFile.name}...`, false, true);
 
   try {
+    const preflight = await checkLegacyFontBeforeConvert(currentFile, targetFormat);
+
+    if (preflight.action === "redirect_converter") {
+      hideStatus();
+      showRedirectCard(preflight.message);
+      return;
+    }
+
+    if (preflight.action === "built") {
+      const url = URL.createObjectURL(preflight.blob);
+      downloadLink.href = url;
+      downloadLink.download = preflight.filename;
+      hideStatus();
+      resultBox.classList.remove("hidden");
+      return;
+    }
+
+    if (preflight.action === "relay_with_warning" && preflight.message) {
+      showLegacyWarning(preflight.message);
+    }
+
+    showStatus(`Uploading ${currentFile.name}...`, false, true);
+
+    const formData = new FormData();
+    formData.append("file", currentFile);
+    formData.append("target_format", targetFormat);
+
     const startRes = await fetch(`${CONVERTER_BASE_URL}/api/convert/start`, {
       method: "POST",
       body: formData,

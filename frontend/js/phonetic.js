@@ -129,7 +129,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const plain = phoneticOutput.textContent || '';
             navigator.clipboard.writeText(plain).then(() => {
                 const orig = btnPhoneticCopy.innerHTML;
-                btnPhoneticCopy.innerHTML = `<i class="fa-solid fa-check text-emerald-600"></i> Copied!`;
+                btnPhoneticCopy.innerHTML = `<span class="material-symbols-outlined text-emerald-600" aria-hidden="true">check</span> Copied!`;
                 setTimeout(() => { btnPhoneticCopy.innerHTML = orig; }, 1500);
             }).catch(err => console.error("Copy error:", err));
         });

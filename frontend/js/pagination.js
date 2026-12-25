@@ -283,7 +283,7 @@ if (btnApply) {
         const originalHtml = btnApply.innerHTML;
         btnApply.disabled = true;
         const setLabel = (text) => {
-            btnApply.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>${text}</span>`;
+            btnApply.innerHTML = `<span class="material-symbols-outlined animate-spin" aria-hidden="true">progress_activity</span><span>${text}</span>`;
         };
         setLabel('Applying...');
         hideStatus();

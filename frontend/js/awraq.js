@@ -187,7 +187,7 @@
         eyeBtn.type = 'button';
         eyeBtn.title = `Preview ${label}`;
         eyeBtn.className = 'px-2 py-1.5 hover:bg-black/5 text-slate-600';
-        eyeBtn.innerHTML = '<i class="fa-solid fa-eye text-[11px]"></i>';
+        eyeBtn.innerHTML = '<span class="material-symbols-outlined text-[11px]" aria-hidden="true">visibility</span>';
         eyeBtn.addEventListener('click', () => openPreview(b64, previewUrl));
         wrap.appendChild(eyeBtn);
 
@@ -195,7 +195,7 @@
         dlBtn.type = 'button';
         dlBtn.title = `Download ${label}`;
         dlBtn.className = 'px-2 py-1.5 hover:bg-black/5 text-slate-600 border-l border-[#d6cbba] flex items-center gap-1 text-[11px] font-semibold';
-        dlBtn.innerHTML = `<i class="fa-solid fa-download"></i><span>${label}</span>`;
+        dlBtn.innerHTML = `<span class="material-symbols-outlined text-[11px]" aria-hidden="true">download</span><span>${label}</span>`;
         dlBtn.addEventListener('click', () => downloadFile(b64, previewUrl, filename));
         wrap.appendChild(dlBtn);
 
@@ -230,7 +230,7 @@
 
         const originalLabel = downloadSelectedBtn.innerHTML;
         downloadSelectedBtn.disabled = true;
-        downloadSelectedBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Zipping&hellip;</span>';
+        downloadSelectedBtn.innerHTML = '<span class="material-symbols-outlined animate-spin" aria-hidden="true">progress_activity</span><span>Zipping&hellip;</span>';
 
         try {
             const base = baseName(lastResultData.filename);
@@ -284,7 +284,7 @@
 
         const restoredNotice = restored ? `
             <div class="flex items-center justify-between gap-3 flex-wrap mb-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl px-3 py-2 text-xs">
-                <span><i class="fa-solid fa-clock-rotate-left mr-1"></i>Showing your last converted sets (links like these stay usable for about an hour).</span>
+                <span><span class="material-symbols-outlined text-[11px] mr-1" aria-hidden="true">history</span>Showing your last converted sets (links like these stay usable for about an hour).</span>
                 <button type="button" id="awraq-start-new" class="shrink-0 bg-white hover:bg-amber-100 border border-amber-300 text-amber-800 font-semibold px-2.5 py-1 rounded-lg">Start a new conversion</button>
             </div>` : '';
 
@@ -393,7 +393,7 @@
                 throw new Error('Upload module failed to load. Please refresh the page and try again.');
             }
 
-            convertBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Uploading&hellip;</span>';
+            convertBtn.innerHTML = '<span class="material-symbols-outlined animate-spin" aria-hidden="true">progress_activity</span><span>Uploading&hellip;</span>';
 
             const uploadController = new AbortController();
             const STALL_TIMEOUT_MS = 45000;
@@ -412,7 +412,7 @@
                     abortSignal: uploadController.signal,
                     onUploadProgress: ({ percentage }) => {
                         resetStallTimer();
-                        convertBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>Uploading&hellip; ${Math.round(percentage)}%</span>`;
+                        convertBtn.innerHTML = `<span class="material-symbols-outlined animate-spin" aria-hidden="true">progress_activity</span><span>Uploading&hellip; ${Math.round(percentage)}%</span>`;
                     },
                 });
             } catch (uploadErr) {
@@ -424,7 +424,7 @@
                 clearTimeout(stallTimer);
             }
 
-            convertBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Converting&hellip;</span>';
+            convertBtn.innerHTML = '<span class="material-symbols-outlined animate-spin" aria-hidden="true">progress_activity</span><span>Converting&hellip;</span>';
 
             const resp = await fetch('/api/awraq/convert', {
                 method: 'POST',

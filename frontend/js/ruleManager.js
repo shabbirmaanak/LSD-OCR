@@ -101,7 +101,7 @@ class RuleManager {
                     <span class="font-bold text-amber-900">${this.rules[key]}</span>
                 </div>
                 <button data-key="${key}" class="btn-remove-rule text-rose-500 hover:text-rose-700 transition">
-                    <i class="fa-solid fa-xmark text-xs"></i>
+                    <span class="material-symbols-outlined text-xs" aria-hidden="true">close</span>
                 </button>
             `;
             this.grid.appendChild(row);
