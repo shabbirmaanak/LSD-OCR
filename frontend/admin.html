@@ -325,10 +325,11 @@ globalThis.tailwind.config = {
                         <p id="admin-device-empty-msg" class="hidden font-body text-label-sm text-light-on-surface-variant">No devices registered yet — every visit currently counts as a distinct person, including your own testing.</p>
                     </div>
 
-                    <div id="usage-totals" class="grid grid-cols-2 sm:grid-cols-4 gap-gutter-md"></div>
+                    <div id="usage-totals" class="grid grid-cols-2 sm:grid-cols-5 gap-gutter-md"></div>
 
                     <div id="usage-compare-card" class="hidden bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
                         <h3 class="font-body text-title-md text-light-on-surface flex items-center gap-gutter-xs"><span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">balance</span> Uses by tool</h3>
+                        <p class="font-body text-label-sm text-light-on-surface-variant">"Uses" counts raw logged actions, which aren't the same size for every tool: Phonetic Typing and Lisanly log one per keystroke pause while typing, the rest log one per uploaded file. Each tool's card below also shows <strong>sessions</strong> (one person's run of activity, with a 30-minute gap starting a new one) — a steadier way to compare how much a tool actually gets used.</p>
                         <div id="usage-compare-bars" class="flex flex-col gap-gutter-sm"></div>
                     </div>
 
@@ -1028,10 +1029,12 @@ globalThis.tailwind.config = {
             }
 
             const grandEvents = tools.reduce((s, t) => s + t.events, 0);
+            const grandSessions = tools.reduce((s, t) => s + (t.sessions || 0), 0);
             const grandUsers = tools.reduce((s, t) => s + t.unique_users, 0);
             const grandAdminEvents = tools.reduce((s, t) => s + (t.admin_events || 0), 0);
             const grandBytes = tools.reduce((s, t) => s + t.total_bytes, 0);
             renderTotalCard(totalsEl, 'ads_click', 'Total uses', formatNumber(grandEvents), 'across all tools, excl. your own devices');
+            renderTotalCard(totalsEl, 'event_available', 'Total sessions', formatNumber(grandSessions), 'visits, not raw actions — see note below');
             renderTotalCard(totalsEl, 'group', 'Distinct people (est.)', formatNumber(grandUsers), 'by hashed device, excl. your own');
             renderTotalCard(totalsEl, 'smartphone', 'Your own testing', formatNumber(grandAdminEvents), 'from devices registered above');
             renderTotalCard(totalsEl, 'cloud_upload', 'Data uploaded', formatBytes(grandBytes), 'total across all tools');
@@ -1150,10 +1153,14 @@ globalThis.tailwind.config = {
                 <h3 class="font-body text-title-md text-light-on-surface">${escapeHtml(t.display_name)}</h3>
                 <span class="font-body text-label-sm text-light-on-surface-variant">last used ${timeAgo(t.last_used)}</span>
             </div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm text-center">
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-gutter-sm text-center">
                 <div class="bg-light-surface-container-low border border-light-outline-variant rounded-sm p-gutter-sm">
                     <div class="font-mono text-title-lg text-light-primary">${formatNumber(t.events)}</div>
                     <div class="font-body text-label-sm text-light-on-surface-variant">uses</div>
+                </div>
+                <div class="bg-light-surface-container-low border border-light-outline-variant rounded-sm p-gutter-sm">
+                    <div class="font-mono text-title-lg text-light-primary">${formatNumber(t.sessions || 0)}</div>
+                    <div class="font-body text-label-sm text-light-on-surface-variant">sessions</div>
                 </div>
                 <div class="bg-light-surface-container-low border border-light-outline-variant rounded-sm p-gutter-sm">
                     <div class="font-mono text-title-lg text-light-primary">${formatNumber(t.unique_users)}</div>

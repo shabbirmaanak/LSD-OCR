@@ -597,6 +597,56 @@ def get_usage_summary() -> List[Dict[str, Any]]:
     return [dict(zip(cols, row)) for row in rs.rows]
 
 
+def get_usage_sessions(gap_minutes: int = 30) -> Dict[str, int]:
+    """Per-tool count of usage *sessions*, as a fairer cross-tool comparison
+    than raw event counts: Phonetic Typing and Lisanly log one event per
+    debounced keystroke pause while the document tools (Document Converter,
+    Awraq, Pagination, Office, Double-Tap) log one event per uploaded file,
+    so raw events alone makes the typing tools look far more used than they
+    really are relative to people -- confirmed directly: Phonetic Typing
+    logs ~34 events per session on average, vs 1-4 for the upload-based
+    tools, which inflates its raw event count without meaning more people or
+    more visits.
+
+    A session is: one person's (user_hash) non-admin events on one tool,
+    split into separate sessions wherever the gap between two consecutive
+    events exceeds gap_minutes. Computed from the same raw usage_events rows
+    get_usage_summary() aggregates -- no separate instrumentation or schema
+    change, so it can't drift out of sync with the event log."""
+    client = _get_client()
+    if client is None:
+        return {}
+    try:
+        rs = client.execute(
+            "SELECT tool, user_hash, created_at FROM usage_events "
+            "WHERE is_admin = 0 AND user_hash != '' "
+            "ORDER BY tool, user_hash, created_at"
+        )
+    except Exception as e:
+        print(f"Error loading usage sessions: {e}")
+        return {}
+
+    from datetime import datetime, timezone
+
+    def parse(ts: str) -> datetime:
+        return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+    by_tool_user: Dict[Tuple[str, str], List[datetime]] = {}
+    for tool, user_hash, created_at in rs.rows:
+        by_tool_user.setdefault((tool, user_hash), []).append(parse(created_at))
+
+    sessions_per_tool: Dict[str, int] = {}
+    for (tool, _user_hash), times in by_tool_user.items():
+        times.sort()
+        sessions = 1
+        for i in range(1, len(times)):
+            if (times[i] - times[i - 1]).total_seconds() / 60.0 > gap_minutes:
+                sessions += 1
+        sessions_per_tool[tool] = sessions_per_tool.get(tool, 0) + sessions
+
+    return sessions_per_tool
+
+
 def get_usage_by_country() -> List[Dict[str, Any]]:
     """Per-country totals for the 'where in the world' admin view. Excludes
     the site owner's own known devices (see admin_devices) from events/unique_users,
@@ -651,12 +701,18 @@ def get_usage_by_continent() -> List[Dict[str, Any]]:
 
 def register_admin_device(device_hash: str, label: str) -> bool:
     """Marks a hashed device (browser anon_id, see _device_hash in app.py) as
-    one of the site owner's own (home laptop, phone, etc.), so future usage
-    from it is excluded from the 'distinct people' estimate. Deliberately
-    keyed on the device, not the network: two different people sharing the
-    same Wi-Fi/router have two different anon_ids, so only the registered
-    device is affected, not everyone else on that network. Only the salted
-    hash is ever stored, never the anon_id itself."""
+    one of the site owner's own (home laptop, phone, etc.), so usage from it
+    is excluded from the 'distinct people' estimate. Deliberately keyed on
+    the device, not the network: two different people sharing the same
+    Wi-Fi/router have two different anon_ids, so only the registered device
+    is affected, not everyone else on that network. Only the salted hash is
+    ever stored, never the anon_id itself.
+
+    Also backfills every usage_events row this device already logged (see
+    backfill_admin_device_usage) -- now that the device is known to be the
+    site owner's own, there's no reason its past testing should stay
+    permanently miscounted as a real visitor just because it predates the
+    registration."""
     client = _get_client()
     if client is None or not device_hash:
         return False
@@ -667,10 +723,34 @@ def register_admin_device(device_hash: str, label: str) -> bool:
             "ON CONFLICT(device_hash) DO UPDATE SET label = excluded.label",
             [device_hash, label, now],
         )
-        return True
     except Exception as e:
         print(f"register_admin_device failed: {e}")
         return False
+    backfill_admin_device_usage(device_hash)
+    return True
+
+
+def backfill_admin_device_usage(device_hash: str) -> int:
+    """Retroactively marks every usage_events row already logged under this
+    device's hash as is_admin=1. A device being registered as the site
+    owner's own means it always was -- there's no reason its past testing
+    (logged before registration, or occasionally right after it, if the
+    in-process admin-device cache in app.py hadn't yet refreshed on
+    whichever server instance handled that request) should stay counted as
+    a real visitor forever. Only flips the flag; never deletes a row.
+    Returns how many rows were changed."""
+    client = _get_client()
+    if client is None or not device_hash:
+        return 0
+    try:
+        rs = client.execute(
+            "UPDATE usage_events SET is_admin = 1 WHERE user_hash = ? AND is_admin = 0",
+            [device_hash],
+        )
+        return rs.affected_row_count or 0
+    except Exception as e:
+        print(f"backfill_admin_device_usage failed: {e}")
+        return 0
 
 
 def list_admin_devices() -> List[Dict[str, Any]]:

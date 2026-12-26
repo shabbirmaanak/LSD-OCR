@@ -174,23 +174,31 @@ def _device_hash(request: Optional[Request]) -> str:
 
 
 _ADMIN_DEVICE_CACHE: Dict[str, Any] = {"hashes": set(), "loaded_at": 0.0}
-_ADMIN_DEVICE_CACHE_TTL_SECS = 60.0
+_ADMIN_DEVICE_CACHE_TTL_SECS = 10.0
 
 
 def _is_admin_device(request: Optional[Request]) -> bool:
     """Whether this request's browser matches one of the site owner's own
     registered devices (see /api/admin/admin-devices). Cached in-process for
-    a minute so logging a usage event never costs an extra DB round trip on
-    every single request. A request with no anon_id (storage disabled, an
-    API-only caller) can never match -- there's nothing to identify it by,
-    so it's simply never counted as admin, which is the safe default."""
+    a few seconds so logging a usage event almost never costs an extra DB
+    round trip. A request with no anon_id (storage disabled, an API-only
+    caller) can never match -- there's nothing to identify it by, so it's
+    simply never counted as admin, which is the safe default.
+
+    loaded_at only advances on a *successful* refresh: confirmed in
+    production that stamping it unconditionally (the previous behaviour)
+    let a transient DB hiccup silently leave the cache empty or stale for
+    the whole TTL window, which was enough for a handful of a just-registered
+    device's own events to slip through uncounted as admin in the middle of
+    a rapid burst. On failure this keeps the old cache and retries on the
+    very next call instead of waiting out the TTL blind."""
     now = time.monotonic()
     if now - _ADMIN_DEVICE_CACHE["loaded_at"] > _ADMIN_DEVICE_CACHE_TTL_SECS:
         try:
             _ADMIN_DEVICE_CACHE["hashes"] = db.get_admin_device_hashes()
+            _ADMIN_DEVICE_CACHE["loaded_at"] = now
         except Exception:
             pass
-        _ADMIN_DEVICE_CACHE["loaded_at"] = now
     device_hash = _device_hash(request)
     return bool(device_hash) and device_hash in _ADMIN_DEVICE_CACHE["hashes"]
 
@@ -459,8 +467,10 @@ TOOL_DISPLAY_NAMES = {
 async def admin_usage_summary(x_admin_token: Optional[str] = Header(default=None)):
     require_admin(x_admin_token)
     rows = db.get_usage_summary()
+    sessions = db.get_usage_sessions()
     for row in rows:
         row["display_name"] = TOOL_DISPLAY_NAMES.get(row["tool"], row["tool"])
+        row["sessions"] = sessions.get(row["tool"], 0)
     return JSONResponse(content={"success": True, "tools": rows})
 
 

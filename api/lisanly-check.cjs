@@ -67,11 +67,18 @@ const list = v => new Set((Array.isArray(v) ? v : []).slice(0, 5000).map(w => E.
 // This function runs separately from backend/app.py and has no access to
 // db.log_usage or this site's geo/hash helpers, so it asks the Python side to
 // record the usage instead, forwarding the real visitor's IP header (not this
-// function's own) so the admin stats attribute it correctly. Awaited (with a
-// short timeout) rather than fire-and-forget: Vercel can freeze this function
-// right after the response is sent, before an un-awaited call completes, which
-// silently drops the log. A logging failure or timeout never affects the
-// actual check response.
+// function's own) so the admin stats attribute it correctly, and the real
+// visitor's X-Anon-Id header (see frontend/js/anon-id.js) so the Python
+// side's admin-device check (deliberately anon-id-only, never IP - see
+// _device_hash in app.py) can actually match a registered admin device for
+// this tool. Confirmed in production that dropping this header meant no
+// Lisanly usage, ever, could be excluded as the site owner's own testing,
+// for this tool's entire history - registering a device had no effect here
+// no matter how many times it ran. Awaited (with a short timeout) rather
+// than fire-and-forget: Vercel can freeze this function right after the
+// response is sent, before an un-awaited call completes, which silently
+// drops the log. A logging failure or timeout never affects the actual
+// check response.
 async function logUsage(req, units) {
   try {
     const proto = (req.headers["x-forwarded-proto"] || "https").split(",")[0];
@@ -83,7 +90,8 @@ async function logUsage(req, units) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-forwarded-for": req.headers["x-forwarded-for"] || req.socket?.remoteAddress || ""
+        "x-forwarded-for": req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "",
+        "x-anon-id": req.headers["x-anon-id"] || ""
       },
       body: JSON.stringify({ tool: "lisanly", units, unit_label: "words" }),
       signal: controller.signal
