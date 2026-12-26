@@ -1128,6 +1128,55 @@ async def _cleanup_old_blobs(prefix: str, max_age_hours: float = 1.0) -> int:
     return len(stale)
 
 
+_MANAGED_BLOB_PREFIXES = ("awraq-previews/", "pagination-outputs/")
+
+
+async def _cleanup_orphaned_uploads(max_age_hours: float = 24.0) -> int:
+    """
+    Deletes any blob NOT under one of _MANAGED_BLOB_PREFIXES (i.e. not one of
+    the short-lived preview/output blobs _cleanup_old_blobs already handles)
+    once it's older than max_age_hours.
+
+    These are original documents a browser uploaded straight to Blob for
+    Awraq or Pagination (see api/awraq-blob-auth.js, api/pagination-blob-auth.js)
+    before handing the resulting URL to the backend to fetch-and-delete. The
+    backend does delete them right after a conversion finishes - but if the
+    browser never follows through (the tab is closed, the connection drops,
+    the request errors before it gets that far), nothing else ever revisits
+    that upload, and it sits in the store indefinitely. Found exactly this in
+    production via /api/awraq/cleanup?stats=1: several-hundred-MB of such
+    uploads, some duplicated, going back further than any reasonable
+    in-flight conversion -- plus files left over under converter-uploads/ and
+    uploads/ from the Document Converter's old direct-to-Blob upload path
+    (superseded by api/chunked-upload.mjs; see the "Previously uploaded
+    straight from the browser" comment in frontend/js/app.js), which no
+    longer has any code that would ever reference or clean them up.
+
+    24h is deliberately generous: a legitimate upload is read and deleted
+    within seconds of the conversion request that follows it, so anything
+    still sitting here a day later was abandoned, not merely slow.
+    """
+    if not vercel_blob or not BLOB_READ_WRITE_TOKEN:
+        return 0
+    from datetime import datetime, timedelta, timezone
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
+    stale = []
+    try:
+        async for item in vercel_blob.query_blobs():
+            if item.pathname.startswith(_MANAGED_BLOB_PREFIXES):
+                continue
+            uploaded_at = item.uploaded_at
+            if uploaded_at.tzinfo is None:
+                uploaded_at = uploaded_at.replace(tzinfo=timezone.utc)
+            if uploaded_at < cutoff:
+                stale.append(item.pathname)
+        if stale:
+            await vercel_blob.delete_blob(stale)
+    except Exception as e:
+        print(f"Blob cleanup sweep failed for orphaned uploads: {e}")
+    return len(stale)
+
+
 @app.get("/api/awraq/cleanup")
 async def awraq_cleanup(stats: bool = False):
     """Deletes stale set-preview PDFs and paginated-document outputs. Called by a daily Vercel Cron as a backstop.
@@ -1152,11 +1201,12 @@ async def awraq_cleanup(stats: bool = False):
             return JSONResponse(content={"success": False, "error": str(e)})
         return JSONResponse(content={"success": True, "by_prefix": totals})
 
-    deleted_previews, deleted_pagination = await asyncio.gather(
+    deleted_previews, deleted_pagination, deleted_orphans = await asyncio.gather(
         _cleanup_old_blobs("awraq-previews/", max_age_hours=1.0),
         _cleanup_old_blobs("pagination-outputs/", max_age_hours=0.25),
+        _cleanup_orphaned_uploads(max_age_hours=24.0),
     )
-    return JSONResponse(content={"success": True, "deleted": deleted_previews + deleted_pagination})
+    return JSONResponse(content={"success": True, "deleted": deleted_previews + deleted_pagination + deleted_orphans})
 
 
 @app.post("/api/awraq/convert")
