@@ -149,8 +149,12 @@ globalThis.tailwind.config = {
             </div>
         </div>
 
-        <!-- Status / Result (hidden until a conversion starts; real JS-driven, not part of Stitch's pre-upload mockup) -->
-        <section id="office-status-box" class="hidden font-body text-body-md rounded-md p-gutter-md border bg-light-secondary-container/20 border-light-secondary text-light-secondary"></section>
+        <!-- Status / Result (hidden until a conversion starts; real JS-driven, not part of Stitch's pre-upload mockup).
+             office-status-box is a transient progress message (uploading/converting) - it floats as an overlay
+             instead of sitting in document flow, so its appearance/disappearance never shifts the footer or
+             triggers an unwanted scrollbar. office-result-box is the actual outcome (a download link the
+             person needs to find and click), so it stays in normal flow like any other page content. -->
+        <section id="office-status-box" class="hidden fixed bottom-[94px] right-gutter-lg left-gutter-lg sm:left-auto w-auto sm:w-[26rem] max-w-[calc(100%-48px)] z-40 font-body text-body-md rounded-md p-gutter-md border bg-light-secondary-container shadow-lg border-light-secondary text-light-secondary"></section>
         <section id="office-result-box" class="hidden bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg text-center flex flex-col items-center gap-gutter-md">
             <p class="font-body text-title-md text-light-primary flex items-center gap-gutter-xs">
                 <span class="material-symbols-outlined text-title-lg" aria-hidden="true">check_circle</span>

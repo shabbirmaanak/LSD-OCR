@@ -61,12 +61,25 @@ document.addEventListener('DOMContentLoaded', () => {
     let renderDebounceTimer = null;
     let renderAbortController = null;
 
+    // The "Open in Converter" hand-off only ever makes sense with real
+    // Lisanul Dawat script in hand -- which box holds that depends on which
+    // direction is currently active (see applyDirectionUI/direction above).
+    function getLsdScriptText() {
+        return (direction === 'en-to-lsd' ? phoneticOutput.textContent : phoneticInput.value) || '';
+    }
+
+    function updateOpenConverterVisibility() {
+        const btn = document.getElementById('btn-phonetic-open-converter');
+        if (btn) btn.classList.toggle('hidden', !getLsdScriptText().trim());
+    }
+
     function renderPhoneticOutput() {
         if (!phoneticInput || !phoneticOutput) return;
         if (renderDebounceTimer) clearTimeout(renderDebounceTimer);
         if (!phoneticInput.value) {
             if (renderAbortController) renderAbortController.abort();
             phoneticOutput.innerHTML = '';
+            updateOpenConverterVisibility();
             return;
         }
         renderDebounceTimer = setTimeout(doRenderPhoneticOutput, 120);
@@ -76,6 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const text = phoneticInput.value;
         if (!text) {
             phoneticOutput.innerHTML = '';
+            updateOpenConverterVisibility();
             return;
         }
         if (renderAbortController) renderAbortController.abort();
@@ -96,11 +110,19 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } catch (e) {
             if (e.name !== 'AbortError') console.error("Error converting phonetic text:", e);
+        } finally {
+            updateOpenConverterVisibility();
         }
     }
 
     if (phoneticInput) {
-        phoneticInput.addEventListener('input', renderPhoneticOutput);
+        phoneticInput.addEventListener('input', () => {
+            renderPhoneticOutput();
+            // In lsd-to-en mode the input box itself holds the LSD text, so
+            // visibility can update immediately without waiting on the
+            // debounced fetch above.
+            updateOpenConverterVisibility();
+        });
     }
 
     if (btnSwapDirection) {
@@ -112,6 +134,7 @@ document.addEventListener('DOMContentLoaded', () => {
             phoneticInput.value = prevOutputText || '';
             applyDirectionUI();
             renderPhoneticOutput();
+            updateOpenConverterVisibility();
         });
     }
 
@@ -119,10 +142,22 @@ document.addEventListener('DOMContentLoaded', () => {
         btnPhoneticClear.addEventListener('click', () => {
             phoneticInput.value = '';
             renderPhoneticOutput();
+            updateOpenConverterVisibility();
+        });
+    }
+
+    const btnOpenConverter = document.getElementById('btn-phonetic-open-converter');
+    if (btnOpenConverter) {
+        btnOpenConverter.addEventListener('click', () => {
+            const text = getLsdScriptText().trim();
+            if (!text) return;
+            sessionStorage.setItem('lsd_handoff_text', text);
+            window.location.href = '/converter';
         });
     }
 
     applyDirectionUI();
+    updateOpenConverterVisibility();
 
     if (btnPhoneticCopy) {
         btnPhoneticCopy.addEventListener('click', () => {

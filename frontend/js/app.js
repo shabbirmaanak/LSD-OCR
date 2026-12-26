@@ -522,6 +522,21 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
 
+        // Hand-off from the Phonetic Typing page's "Open in Converter" link:
+        // it already produced real Lisanul Dawat script (not raw English), so
+        // this is the same path as a clipboard paste, not a from-scratch
+        // conversion. Read-then-remove so a later plain visit to /converter
+        // never picks up stale text from an old tab.
+        const handoffText = sessionStorage.getItem('lsd_handoff_text');
+        if (handoffText) {
+            sessionStorage.removeItem('lsd_handoff_text');
+            editor.setOutputText(handoffText);
+            setLayoutBlocks(null);
+            setUploadedImage(null, null);
+            performLiveConversion();
+            updateStatus("Loaded from Phonetic Typing - ready to check spelling, fix up, or export.", false);
+        }
+
         const btnFixSpaced = document.getElementById('btn-fix-spaced');
         if (btnFixSpaced) {
             btnFixSpaced.addEventListener('click', () => {
