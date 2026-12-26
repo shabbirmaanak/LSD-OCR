@@ -474,6 +474,27 @@ async def admin_usage_summary(x_admin_token: Optional[str] = Header(default=None
     return JSONResponse(content={"success": True, "tools": rows})
 
 
+@app.get("/api/admin/blob-health")
+async def admin_blob_health(x_admin_token: Optional[str] = Header(default=None)):
+    """Whether the Blob storage cleanup sweep (daily Cron + manual
+    /api/awraq/cleanup calls) is actually still running, and what the store
+    currently holds -- so a runaway store (e.g. the ~450MB of orphaned
+    uploads found and swept on 2026-12-26) shows up here on its own instead
+    of needing someone to notice a Vercel billing alert first."""
+    require_admin(x_admin_token)
+    latest = db.get_latest_blob_cleanup()
+    if not latest:
+        return JSONResponse(content={"success": True, "latest": None, "stale": True})
+    from datetime import datetime, timezone
+    ran_at = datetime.strptime(latest["ran_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    hours_since = (datetime.now(timezone.utc) - ran_at).total_seconds() / 3600
+    # The Cron runs daily; two missed days in a row (not one slow/delayed
+    # run) is what should actually raise an eyebrow.
+    latest["stale"] = hours_since > 50
+    latest["hours_since"] = round(hours_since, 1)
+    return JSONResponse(content={"success": True, "latest": latest})
+
+
 @app.get("/api/admin/usage-geo")
 async def admin_usage_geo(x_admin_token: Optional[str] = Header(default=None)):
     require_admin(x_admin_token)
@@ -1206,6 +1227,27 @@ async def awraq_cleanup(stats: bool = False):
         _cleanup_old_blobs("pagination-outputs/", max_age_hours=0.25),
         _cleanup_orphaned_uploads(max_age_hours=24.0),
     )
+
+    # Records what the store looks like right after this sweep, so the admin
+    # dashboard can show whether the daily Cron is actually still running and
+    # how big the store currently is -- without anyone needing to check the
+    # Vercel dashboard by hand (see get_latest_blob_cleanup).
+    store_bytes = store_count = None
+    log_error = None
+    if vercel_blob and BLOB_READ_WRITE_TOKEN:
+        try:
+            store_bytes, store_count = 0, 0
+            async for item in vercel_blob.query_blobs():
+                store_count += 1
+                store_bytes += item.size
+        except Exception as e:
+            store_bytes = store_count = None
+            log_error = str(e)
+    db.log_blob_cleanup(
+        deleted_previews=deleted_previews, deleted_pagination=deleted_pagination, deleted_orphans=deleted_orphans,
+        store_bytes=store_bytes, store_count=store_count, error=log_error,
+    )
+
     return JSONResponse(content={"success": True, "deleted": deleted_previews + deleted_pagination + deleted_orphans})
 
 

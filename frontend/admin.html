@@ -346,6 +346,13 @@ globalThis.tailwind.config = {
                         <div id="geo-countries" class="flex flex-col gap-gutter-xs mt-gutter-xs"></div>
                         <p id="geo-empty-msg" class="hidden text-center font-body text-body-md text-light-on-surface-variant py-gutter-md">No location data yet.</p>
                     </div>
+
+                    <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+                        <h3 class="font-body text-title-md text-light-on-surface flex items-center gap-gutter-xs"><span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">cloud_queue</span> Blob storage cleanup</h3>
+                        <p class="font-body text-label-sm text-light-on-surface-variant">Awraq and Pagination upload originals straight to Vercel Blob storage and delete them again once processed. This tracks whether the daily sweep that catches anything left behind is still actually running — so a runaway store shows up here, not as a billing alert.</p>
+                        <div id="blob-health-content" class="flex flex-col gap-gutter-sm"></div>
+                        <p id="blob-health-error-msg" class="hidden font-body text-label-sm text-light-error"></p>
+                    </div>
                 </div>
 
             </main>
@@ -1064,6 +1071,51 @@ globalThis.tailwind.config = {
         }
 
         loadUsageGeo();
+        loadBlobHealth();
+    }
+
+    async function loadBlobHealth() {
+        const el = document.getElementById('blob-health-content');
+        const errorEl = document.getElementById('blob-health-error-msg');
+        el.innerHTML = '';
+        errorEl.classList.add('hidden');
+        try {
+            const res = await adminFetch('/api/admin/blob-health');
+            const data = await res.json();
+            if (!res.ok) {
+                errorEl.textContent = data.detail || 'Request failed.';
+                errorEl.classList.remove('hidden');
+                return;
+            }
+            const latest = data.latest;
+            if (!latest) {
+                el.innerHTML = `<p class="font-body text-body-md text-light-on-surface-variant">The cleanup sweep hasn't run yet.</p>`;
+                return;
+            }
+            const sizeWarn = latest.store_bytes != null && latest.store_bytes > 300 * 1024 * 1024;
+            const warn = latest.stale || sizeWarn;
+            const statusText = latest.stale
+                ? `Hasn't run in ${latest.hours_since}h — the daily Cron may have stopped firing.`
+                : sizeWarn
+                    ? 'Store is larger than normal use should leave behind — worth a look.'
+                    : 'Running normally.';
+            const deleted = (latest.deleted_previews || 0) + (latest.deleted_pagination || 0) + (latest.deleted_orphans || 0);
+            el.innerHTML = `
+                <div class="flex items-center gap-gutter-xs ${warn ? 'text-light-error' : 'text-light-primary'}">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">${warn ? 'warning' : 'check_circle'}</span>
+                    <span class="font-body text-body-md">${escapeHtml(statusText)}</span>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm font-body text-label-sm text-light-on-surface-variant">
+                    <div>Last ran <span class="text-light-on-surface">${timeAgo(latest.ran_at)}</span></div>
+                    <div>Current size <span class="text-light-on-surface">${latest.store_bytes != null ? formatBytes(latest.store_bytes) : 'unknown'}</span></div>
+                    <div>Files in store <span class="text-light-on-surface">${latest.store_count != null ? formatNumber(latest.store_count) : 'unknown'}</span></div>
+                    <div>Deleted last run <span class="text-light-on-surface">${formatNumber(deleted)}</span></div>
+                </div>
+            `;
+        } catch (e) {
+            errorEl.textContent = e.message || 'Network error.';
+            errorEl.classList.remove('hidden');
+        }
     }
 
     function countryCodeToFlag(code) {

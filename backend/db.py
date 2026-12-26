@@ -188,6 +188,18 @@ def init_schema() -> bool:
             submitted_at TEXT NOT NULL
         )
     """)
+    client.execute("""
+        CREATE TABLE IF NOT EXISTS blob_cleanup_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ran_at TEXT NOT NULL,
+            deleted_previews INTEGER NOT NULL DEFAULT 0,
+            deleted_pagination INTEGER NOT NULL DEFAULT 0,
+            deleted_orphans INTEGER NOT NULL DEFAULT 0,
+            store_bytes INTEGER,
+            store_count INTEGER,
+            error TEXT
+        )
+    """)
     return True
 
 
@@ -882,6 +894,49 @@ def update_feedback_status(feedback_id: int, status: str) -> bool:
         [status, feedback_id],
     )
     return True
+
+
+def log_blob_cleanup(
+    deleted_previews: int = 0, deleted_pagination: int = 0, deleted_orphans: int = 0,
+    store_bytes: Optional[int] = None, store_count: Optional[int] = None, error: Optional[str] = None,
+) -> None:
+    """Records one run of the Blob cleanup sweep (/api/awraq/cleanup), whether
+    it was the daily Cron or a manual trigger, so the admin dashboard can show
+    whether it's actually still running and what the store currently holds --
+    rather than that only being checkable by hand against the Vercel
+    dashboard. Never raises, same reasoning as log_usage: a logging failure
+    here must never break the cleanup it's recording."""
+    client = _get_client()
+    if client is None:
+        return
+    try:
+        now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        client.execute(
+            "INSERT INTO blob_cleanup_log "
+            "(ran_at, deleted_previews, deleted_pagination, deleted_orphans, store_bytes, store_count, error) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [now, int(deleted_previews or 0), int(deleted_pagination or 0), int(deleted_orphans or 0),
+             store_bytes, store_count, error],
+        )
+    except Exception as e:
+        print(f"Blob cleanup log failed (non-fatal): {e}")
+
+
+def get_latest_blob_cleanup() -> Optional[Dict[str, Any]]:
+    """The most recent blob-cleanup run, for the admin dashboard's storage
+    health card. None if the sweep has never run (or logging isn't
+    configured) rather than a stale/misleading default."""
+    client = _get_client()
+    if client is None:
+        return None
+    rs = client.execute(
+        "SELECT ran_at, deleted_previews, deleted_pagination, deleted_orphans, store_bytes, store_count, error "
+        "FROM blob_cleanup_log ORDER BY ran_at DESC LIMIT 1"
+    )
+    if not rs.rows:
+        return None
+    cols = ["ran_at", "deleted_previews", "deleted_pagination", "deleted_orphans", "store_bytes", "store_count", "error"]
+    return dict(zip(cols, rs.rows[0]))
 
 
 def is_configured() -> bool:
