@@ -1110,6 +1110,7 @@ globalThis.tailwind.config = {
                     <span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">${CONTINENT_ICONS[c.continent] || 'public'}</span>
                     <div class="font-mono text-title-lg text-light-on-surface">${formatNumber(c.events)}</div>
                     <div class="font-body text-label-sm text-light-on-surface-variant">${escapeHtml(c.continent)}</div>
+                    ${c.top_tool_display ? `<div class="font-body text-label-sm text-light-outline">mostly ${escapeHtml(c.top_tool_display)} (${c.top_tool_pct}%)</div>` : ''}
                 `;
                 continentsEl.appendChild(card);
             });
@@ -1125,6 +1126,7 @@ globalThis.tailwind.config = {
                     <span class="flex-1 bg-light-surface-container rounded-full h-2 overflow-hidden"><span class="block h-full bg-light-primary rounded-full" style="width:${pct}%"></span></span>
                     <span class="w-20 text-right text-light-on-surface-variant">${formatNumber(c.events)} uses</span>
                     <span class="w-24 text-right text-light-on-surface-variant">${formatNumber(c.unique_users)} people</span>
+                    <span class="w-44 shrink-0 text-right text-light-outline truncate">${c.top_tool_display ? `mostly ${escapeHtml(c.top_tool_display)} (${c.top_tool_pct}%)` : ''}</span>
                 `;
                 countriesEl.appendChild(row);
             });

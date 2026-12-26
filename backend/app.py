@@ -477,10 +477,25 @@ async def admin_usage_summary(x_admin_token: Optional[str] = Header(default=None
 @app.get("/api/admin/usage-geo")
 async def admin_usage_geo(x_admin_token: Optional[str] = Header(default=None)):
     require_admin(x_admin_token)
+    countries = db.get_usage_by_country()
+    continents = db.get_usage_by_continent()
+    top_tools = db.get_top_tool_by_region()
+    for row in countries:
+        top = top_tools["countries"].get(row["country"])
+        if top:
+            row["top_tool"] = top["tool"]
+            row["top_tool_display"] = TOOL_DISPLAY_NAMES.get(top["tool"], top["tool"])
+            row["top_tool_pct"] = top["pct"]
+    for row in continents:
+        top = top_tools["continents"].get(row["continent"])
+        if top:
+            row["top_tool"] = top["tool"]
+            row["top_tool_display"] = TOOL_DISPLAY_NAMES.get(top["tool"], top["tool"])
+            row["top_tool_pct"] = top["pct"]
     return JSONResponse(content={
         "success": True,
-        "countries": db.get_usage_by_country(),
-        "continents": db.get_usage_by_continent(),
+        "countries": countries,
+        "continents": continents,
     })
 
 

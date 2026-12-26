@@ -699,6 +699,49 @@ def get_usage_by_continent() -> List[Dict[str, Any]]:
     return [dict(zip(cols, row)) for row in rs.rows]
 
 
+def get_top_tool_by_region() -> Dict[str, Dict[str, Any]]:
+    """Which tool dominates each country and continent, for the 'where in the
+    world' admin view -- confirmed from live data that e.g. India/Pakistan/
+    Kenya/Egypt use this almost entirely as a phonetic typing tool while the
+    US is almost entirely Lisanly, which is useful for deciding where to
+    prioritize development. Excludes the site owner's own registered
+    devices, same as get_usage_summary. Returns
+    {"countries": {country_code: {"tool", "events", "pct"}}, "continents": {...}}."""
+    client = _get_client()
+    empty: Dict[str, Dict[str, Any]] = {"countries": {}, "continents": {}}
+    if client is None:
+        return empty
+    try:
+        rs = client.execute("""
+            SELECT country, continent, tool, COUNT(*) AS events
+            FROM usage_events
+            WHERE is_admin = 0 AND country IS NOT NULL AND country != ''
+            GROUP BY country, continent, tool
+        """)
+    except Exception as e:
+        print(f"Error loading top-tool-by-region: {e}")
+        return empty
+
+    country_totals: Dict[str, Dict[str, int]] = {}
+    continent_totals: Dict[str, Dict[str, int]] = {}
+    for country, continent, tool, events in rs.rows:
+        country_totals.setdefault(country, {})
+        country_totals[country][tool] = country_totals[country].get(tool, 0) + events
+        if continent:
+            continent_totals.setdefault(continent, {})
+            continent_totals[continent][tool] = continent_totals[continent].get(tool, 0) + events
+
+    def top_tool(totals: Dict[str, Dict[str, int]]) -> Dict[str, Dict[str, Any]]:
+        result = {}
+        for key, tool_counts in totals.items():
+            total = sum(tool_counts.values())
+            top, top_events = max(tool_counts.items(), key=lambda kv: kv[1])
+            result[key] = {"tool": top, "events": top_events, "pct": round(100 * top_events / total) if total else 0}
+        return result
+
+    return {"countries": top_tool(country_totals), "continents": top_tool(continent_totals)}
+
+
 def register_admin_device(device_hash: str, label: str) -> bool:
     """Marks a hashed device (browser anon_id, see _device_hash in app.py) as
     one of the site owner's own (home laptop, phone, etc.), so usage from it
