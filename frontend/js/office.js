@@ -26,6 +26,7 @@ const dropZone = document.getElementById("office-drop-zone");
 const fileInput = document.getElementById("office-file-input");
 const fileNameEl = document.getElementById("office-file-name");
 const targetSection = document.getElementById("office-target-section");
+const idleTips = document.getElementById("office-idle-tips");
 const targetFormatSelect = document.getElementById("office-target-format");
 const convertBtn = document.getElementById("office-convert-btn");
 const statusBox = document.getElementById("office-status-box");
@@ -199,6 +200,7 @@ async function handleFile(file) {
   });
 
   targetSection.classList.remove("hidden");
+  if (idleTips) idleTips.classList.add("hidden");
 }
 
 dropZone.addEventListener("click", () => fileInput.click());

@@ -21,6 +21,7 @@ const dropZone = document.getElementById('pn-drop-zone');
 const fileInput = document.getElementById('pn-file-input');
 const fileNameEl = document.getElementById('pn-file-name');
 const optionsSection = document.getElementById('pn-options-section');
+const idleTips = document.getElementById('pn-idle-tips');
 const previewEl = document.getElementById('pn-preview');
 const docxNoteEl = document.getElementById('pn-docx-digit-note');
 const digitStyleEl = document.getElementById('pn-digit-style');
@@ -66,6 +67,7 @@ function handleFile(file) {
     if (!SUPPORTED_EXTENSIONS.includes(ext)) {
         showStatus(`Unsupported file type: .${ext}. Please upload a .docx, .pdf or image (.png/.jpg/.webp/.bmp/.tiff) file.`, true);
         optionsSection.classList.add('hidden');
+        if (idleTips) idleTips.classList.remove('hidden');
         return;
     }
 
@@ -74,6 +76,7 @@ function handleFile(file) {
     hideStatus();
     resetResult();
     optionsSection.classList.remove('hidden');
+    if (idleTips) idleTips.classList.add('hidden');
     updateDocxNote();
     updatePreview();
 }

@@ -4,7 +4,7 @@
   /* The word list stays on the server: text is sent to /api/lisanly/check and issues come back. */
   var HAR = /[\u064B-\u0670\u065F\u0640\u06D6-\u06ED]/g;
   function bare(w) { return w.replace(HAR, ""); }
-  var EXAMPLE = "سيدنا نا دعوت ما مومنين نماذ ادا كري چھے.\nهر مؤمن نے علم نو شوق چھے، اني ماٹے کتاب پڑھے چھے.\nخدمت نو ثواپ بهوت چھے.";
+  var EXAMPLE = "سيدنا نا دعوت ما مومنين نماذ ادا كري چھے.\nهر مؤمن نے علم نو شوق چھے، اني ماٹے کتاب پڑھے چھے.\nخدمت نو ثواپ گھنو چھے.";
   var PAIRS = [["آج", "اْج"], ["قرآن", "قراْن"], ["مأتم", "ماتم"], ["كرئيے", "كريئے"]];
 
   function $(id) { return document.getElementById(id); }

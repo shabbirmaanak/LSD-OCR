@@ -198,6 +198,19 @@ globalThis.tailwind.config = {
                 </div>
             </div>
 
+            <!-- Idle-state placeholder for the right column: office-target-section stays
+                 hidden until a file is picked, which otherwise leaves this whole column
+                 blank next to the upload area - unlike Converter/Awraq, whose aside is
+                 always populated. office.js hides this the moment a file is chosen. -->
+            <aside id="office-idle-tips" class="order-2 lg:order-none lg:col-span-5 lg:row-start-1 lg:row-span-2 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+                <h2 class="font-headline text-headline-md text-light-on-surface">What this does</h2>
+                <ul class="flex flex-col gap-gutter-sm font-body text-body-md text-light-on-surface-variant">
+                    <li class="flex items-start gap-gutter-xs"><span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">swap_horiz</span> Converts between PDF, Word, Excel and PowerPoint, picking the formats your file can become once it's uploaded.</li>
+                    <li class="flex items-start gap-gutter-xs"><span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">font_download</span> Detects a legacy Lisan al-Dawat font automatically and repairs its encoding.</li>
+                    <li class="flex items-start gap-gutter-xs"><span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">visibility_off</span> Nothing is stored — the file is converted and then discarded.</li>
+                </ul>
+            </aside>
+
             <!-- Target format + convert: Stitch's mockup shows a fixed 4-card grid, but the
                  real set of target formats depends on the uploaded file (served by
                  office.js from /api/office/formats), so the real <select> office.js

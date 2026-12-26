@@ -196,6 +196,20 @@ globalThis.tailwind.config = {
                 </article>
             </div>
 
+            <!-- Idle-state placeholder for the right column: pn-options-section stays
+                 hidden until a file is picked, which otherwise leaves this whole column
+                 blank next to the upload area and "Good to know" card. pagination.js
+                 hides this the moment a supported file is chosen, and re-shows it if an
+                 unsupported file clears the options section again. -->
+            <aside id="pn-idle-tips" class="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+                <h2 class="font-headline text-headline-md text-light-on-surface">What this does</h2>
+                <ul class="flex flex-col gap-gutter-sm font-body text-body-md text-light-on-surface-variant">
+                    <li class="flex items-start gap-gutter-xs"><span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">format_list_numbered</span> Stamps page numbers onto a Word document, PDF or image — pick the digit style, font, position and start page once the file's uploaded.</li>
+                    <li class="flex items-start gap-gutter-xs"><span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">visibility</span> A live preview shows the number placement before you download.</li>
+                    <li class="flex items-start gap-gutter-xs"><span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">visibility_off</span> Nothing is stored — the file is processed and then discarded.</li>
+                </ul>
+            </aside>
+
             <!-- Right: Numbering options (every real control preserved; Stitch's mockup only
                  shows Digit Style, Font, Position and Start Page, so the extra real controls
                  here — Format, Margin, Text Size, Align, odd/even Placement, custom Text
