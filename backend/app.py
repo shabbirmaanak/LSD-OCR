@@ -1129,8 +1129,29 @@ async def _cleanup_old_blobs(prefix: str, max_age_hours: float = 1.0) -> int:
 
 
 @app.get("/api/awraq/cleanup")
-async def awraq_cleanup():
-    """Deletes stale set-preview PDFs and paginated-document outputs. Called by a daily Vercel Cron as a backstop."""
+async def awraq_cleanup(stats: bool = False):
+    """Deletes stale set-preview PDFs and paginated-document outputs. Called by a daily Vercel Cron as a backstop.
+
+    ?stats=1 is read-only: it does no deleting and instead reports how many
+    bytes sit under each top-level path in the whole store (not just the two
+    prefixes this cleanup manages), to diagnose Blob storage usage that the
+    normal sweep isn't accounting for. No pathnames or content are returned,
+    only aggregate counts/bytes per top-level folder.
+    """
+    if stats:
+        if not vercel_blob or not BLOB_READ_WRITE_TOKEN:
+            return JSONResponse(content={"success": False, "error": "Blob storage is not configured."})
+        totals: Dict[str, Dict[str, int]] = {}
+        try:
+            async for item in vercel_blob.query_blobs():
+                top = item.pathname.split("/", 1)[0]
+                bucket = totals.setdefault(top, {"count": 0, "bytes": 0})
+                bucket["count"] += 1
+                bucket["bytes"] += item.size
+        except Exception as e:
+            return JSONResponse(content={"success": False, "error": str(e)})
+        return JSONResponse(content={"success": True, "by_prefix": totals})
+
     deleted_previews, deleted_pagination = await asyncio.gather(
         _cleanup_old_blobs("awraq-previews/", max_age_hours=1.0),
         _cleanup_old_blobs("pagination-outputs/", max_age_hours=0.25),
